@@ -1,3 +1,4 @@
+# Modified 2026-11-21 (design-intent prototype, NOT FOR MERGING; with DESIGN_SOURCE_CHECK=1): on a mesh that states its surfaces, a blend whose corners lie on a neighbouring simple patch's surface at the measured precision becomes a patch of it (_onto_neighbours).
 """
 Smooth blends: curved areas that no cylinder, cone, sphere or torus explains.
 
@@ -8,6 +9,8 @@ an N-sided patch spanning the area's outline (shared exactly with its neighbours
 passing through its mesh corners.
 """
 import copy
+from mmm import faults
+from mmm.fidelity import designed_flats
 import math
 from collections import deque
 
@@ -134,6 +137,9 @@ def add_blends(mesh, features):
     # (first the pieces of fillets along curved edges joined into pipes: they are pieces
     # of tori, cylinders and spheres the passes below would take for scraps)
     features = pipes.add_pipes(mesh, features)
+    from .features import PIPE_SIMPLE as _PS
+    if _PS and mesh.__dict__.get("source_p"):
+        features = pipes.simple_pipes(mesh, features)
     features = _transitions(mesh, features)
     nf = len(mesh.farea)
     owner = np.full(nf, -1)
@@ -173,7 +179,7 @@ def add_blends(mesh, features):
     dropped.update(ext_parts)
     soft -= ext_taken
     free -= ext_taken
-    pieces =[p for area in _areas(mesh, soft, unit) for p in _freeform_pieces(mesh, area, unit)]
+    pieces =[p for area in _without_planes(mesh, soft, free, owner, unit) for p in _freeform_pieces(mesh, area, unit)]
     pieces = _absorb_strips(mesh, features, owner, pieces, ext_parts)
     pieces = _grown(mesh, pieces, soft, unit)
     for facets, model, dev in pieces:
@@ -188,9 +194,19 @@ def add_blends(mesh, features):
     # triangles that no guess from their normals found: see features.corner_surface)
     found = iter(_exact_all(mesh, [f for f in out if f.kind == "blend"]))
     out = [(next(found) or f) if f.kind == "blend" else f for f in out]
+    from .features import SOURCE_CHECK as _SC
+    if _SC and mesh.__dict__.get("source_p"):
+        # (DESIGN_SOURCE_CHECK: simple before freeform. A blend whose corners lie on a neighbouring patch's surface as
+        # closely as the mesh states its surfaces is that surface: 00006051's three gaps in a fillet ring, refused as
+        # cylinders, lie on the ring's torus at 0.013 of the precision)
+        out = _onto_neighbours(mesh, out, [f for k, f in enumerate(features) if k not in dropped])
     out = _grow_exact(mesh, out)
     kept = [f for k, f in enumerate(features) if k not in dropped] + out
-    return _islands(mesh, _between_walls(mesh, kept))
+    done = _islands(mesh, _between_walls(mesh, kept))
+    if _PS and mesh.__dict__.get("source_p"):
+        # (and the pipes rolled between two walls, made just above: 00006051's fillet ring is two of them)
+        done = pipes.simple_pipes(mesh, done)
+    return done
 
 
 def _islands(mesh, features):
@@ -377,7 +393,8 @@ def _transitions(mesh, features):
         from .features import corner_surface
         try:
             exact = corner_surface(mesh, facets)
-        except Exception:
+        except Exception as fault:
+            faults.caught(fault)
             exact = None
         if exact is not None:
             exact.corner_fit = True
@@ -416,12 +433,69 @@ def _exact(mesh, blend):
     from .features import corner_surface
     try:
         found = corner_surface(mesh, blend.facets)
-    except Exception:
+    except Exception as fault:
+        faults.caught(fault)
         return None
     if found is not None:
         found.corner_fit = True
         found.parts = tuple(blend.parts)   # (put back if its face can't be built)
     return found
+
+
+def _onto_neighbours(mesh, out, kept):
+    """DESIGN_SOURCE_CHECK, on a mesh that states its surfaces (mesh.source_p): each blend whose corners lie on the
+    surface of a simple patch touching it (a cylinder, cone, torus or sphere among `kept` and `out`), its median corner
+    within features.SOURCE_LIM of the precision and its facets' middles within MAX_SAG, becomes a patch of that surface
+    (the nearest such, by median corner); its pieces are kept to be put back, as a blend's are."""
+    from .features import SOURCE_LIM, MAX_SAG, Region, _feature
+    p = mesh.source_p
+    simple = [f for f in kept + out if f.kind != "blend" and isinstance(f.model, (Revolved, Sphere))]
+    if not simple:
+        return out
+    owner_v = {}
+    for k, f in enumerate(simple):
+        for v in np.unique(np.concatenate([mesh.fverts[a] for a in f.facets])).tolist():
+            owner_v.setdefault(v, set()).add(k)
+    res = []
+    for f in out:
+        if f.kind != "blend":
+            res.append(f)
+            continue
+        fac = np.asarray(f.facets)
+        vs = np.unique(np.concatenate([mesh.fverts[a] for a in fac]))
+        P = mesh.pts[vs]
+        near = sorted({k for v in vs.tolist() for k in owner_v.get(v, ())})
+        best = None
+        for k in near:
+            model = simple[k].model
+            try:
+                d = np.abs(model.signed(P))
+            except Exception as fault:
+                faults.caught(fault)
+                continue
+            med = float(np.median(d))
+            if med > SOURCE_LIM * p or (best is not None and med >= best[0]):
+                continue
+            if (np.abs(model.signed(mesh.fcent[fac])) > MAX_SAG).any():
+                continue
+            best = (med, model)
+        if best is None:
+            res.append(f)
+            continue
+        region = Region(mesh, fac)
+        ok, outward, _ = region._test(best[1], np.arange(len(fac)))
+        if (outward != outward[0]).any():
+            res.append(f)
+            continue
+        from . import features as F
+        F._loose, F._anchored = True, True      # (as corner_surface: the corners are the evidence)
+        try:
+            g = _feature(mesh, best[1], fac, bool(outward[0]))
+        finally:
+            F._loose, F._anchored = False, False
+        g.parts = tuple(f.parts)        # (put back if its face can't be built)
+        res.append(g)
+    return res
 
 
 def _exact_all(mesh, blends):
@@ -444,7 +518,8 @@ def _exact_all(mesh, blends):
                     found.parts = tuple(blend.parts)   # (put back if its face can't be built)
                 out.append(found)
             return out
-        except Exception:
+        except Exception as fault:
+            faults.caught(fault)
             workers.broken()            # (then done here)
     return [_exact(mesh, f) for f in blends]
 
@@ -458,7 +533,8 @@ def _exact_job(job):
     saved, F._mesh_tol = F._mesh_tol, tol
     try:
         return F.corner_surface(mesh, facets)
-    except Exception:
+    except Exception as fault:
+        faults.caught(fault)
         return None
     finally:
         F._mesh_tol = saved
@@ -483,7 +559,8 @@ def _grow_exact(mesh, out):
                 from .features import corner_surface
                 try:
                     trial = corner_surface(mesh, np.r_[out[i].facets, g.facets])
-                except Exception:
+                except Exception as fault:
+                    faults.caught(fault)
                     trial = None
                 if trial is not None:
                     trial.corner_fit = True
@@ -605,7 +682,8 @@ def _rolled_ahead(mesh, features, pairs):
                                                 pair, pieces, F._mesh_tol))
                 for pair, pieces in pairs}
         return {pair: (True, job.result()) for pair, job in jobs.items()}
-    except Exception:
+    except Exception as fault:
+        faults.caught(fault)
         workers.broken()                # (then each worked out here)
         return {}
 
@@ -696,7 +774,8 @@ def merge(mesh, features, facets):
     merged = None
     try:
         best = _whole_region(mesh, Region(mesh, area))
-    except Exception:
+    except Exception as fault:
+        faults.caught(fault)
         best = None
     if best is not None and len(best[1]) == len(area):
         merged = best[0]
@@ -891,6 +970,21 @@ def _areas(mesh, free, unit):
                 stack += u
         out.append(np.array(sorted(area)))
     return out
+
+
+def _without_planes(mesh, soft, free, owner, unit):
+    """The smooth areas (_areas), without the designed planes in them, which go back to the flat faces (out of soft and
+    free, so nothing takes them later).
+
+    "Small" is measured against the part's biggest facet, so one big floor makes every other flat facet small, and
+    where they run smoothly into a blend they joined it as one freeform area. On test17 five planes of 127 mm2, 95% of their
+    areas, went to B-splines, and of the 2,543 such planes checked against the designers' files, 2,394 (40,390 mm2) were
+    open to this (see fidelity.designed_flats)."""
+    designed = designed_flats(mesh.pts, mesh.tris, mesh.tn, mesh.tarea, mesh.facet_of, len(mesh.farea))
+    planes = {f for f in soft if owner[f] < 0 and designed[f]}
+    soft -= planes
+    free -= planes
+    return _areas(mesh, soft, unit)
 
 
 def _regions(mesh, free, unit, owner_of):

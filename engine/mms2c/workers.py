@@ -1,3 +1,4 @@
+# Modified 2026-11-24 (profile surfaces; measurement only, EFF_POOL_LATE=1): get(wait=False) finds no pool, as before the pool has started.
 """
 Worker processes for the slow steps that split into independent pieces: the surface
 passes over separate smooth regions (features.py) and the blend fills (build.py).
@@ -10,6 +11,7 @@ first surfaces found. Big data they all need (the mesh) is written once to a fil
 (share) and read by each worker once (load).
 """
 import atexit
+from mmm import faults
 import multiprocessing
 import os
 import pickle
@@ -80,6 +82,16 @@ def _free_memory():
             if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
                 return None
             return status.free
+        # (Linux counts the files it has cached as used, and gives them up when asked: on a machine that has run a
+        # while almost nothing is "free", and going by that alone the engine gave itself one worker, or none.
+        # MemAvailable is what a program can still have)
+        try:
+            with open("/proc/meminfo", encoding="ascii") as f:
+                for line in f:
+                    if line.startswith("MemAvailable:"):
+                        return int(line.split()[1]) * 1024
+        except (OSError, ValueError, IndexError):
+            pass
         return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
     except (AttributeError, OSError, ValueError):
         return None
@@ -95,6 +107,7 @@ def _start(n):
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     try:
         pool = _launching = ProcessPoolExecutor(n, initializer=_watch_parent)
+        _quiet_when_stopped(pool)
         # (on Windows a worker is only launched when a job finds none idle, one at a
         # time, in the middle of sending work out: they are all launched here instead,
         # one by one, minding stop() meanwhile. Each launch takes a second or so, however
@@ -109,20 +122,24 @@ def _start(n):
                 if _pool is None and not _cancel:
                     pool.submit(int).result()
                     _pool = pool
-        except Exception:
-            pass
+        except Exception as fault:
+            faults.caught(fault)
         _guard(pool)
         if _pool is None and not _cancel and pool._processes:
             pool.submit(int).result()
             _pool = pool
-    except Exception:
+    except Exception as fault:
+        faults.caught(fault)
         _pool = None                # (no worker processes to be had: the work is done here)
+        faults.event("the worker processes couldn't be started, so everything was done on one core, which takes longer")
 
 
 def get(wait=True):
     """The pool of worker processes once started, or None. If it is still starting, wait
     for it (wait True) or not (None: small jobs are quicker done in this process)."""
     global _starting
+    if not wait and os.environ.get("EFF_POOL_LATE") == "1":
+        return None     # (measurement: every caller that won't wait finds no pool, as when it hasn't started yet)
     if _starting is not None:
         # (usable once its first worker is up: see _start)
         while _pool is None and _starting.is_alive():
@@ -152,10 +169,12 @@ def finish():
 
 
 def broken():
-    """The pool failed: stop using it (the work falls back to this process)."""
+    """The pool failed: stop using it (the work falls back to this process, slower, with the
+    same results)."""
     global _pool
     pool, _pool = _pool, None
     if pool is not None:
+        faults.event("the worker processes broke down, so the rest was done on one core, which takes longer")
         _terminate(pool)
 
 
@@ -202,7 +221,26 @@ def _stop_launching():
 threading._register_atexit(_stop_launching)
 
 
+def _quiet_when_stopped(pool):
+    """The pool's call queue says nothing when its pipe fails because the pool is being stopped on purpose: the
+    workers are terminated at once (_terminate), and the queue's feeder thread may still be writing a cancelled job
+    into a worker's pipe, which then fails with "handle is closed" and printed a traceback into the log (two parts
+    of 278 in a full run, results unharmed). Every other feeder error goes to the queue's own hook as before."""
+    q = getattr(pool, "_call_queue", None)
+    if q is None:
+        return
+    orig = q._on_queue_feeder_error
+
+    def on_error(e, obj):
+        if getattr(pool, "_stopping_on_purpose", False) and isinstance(e, OSError):
+            return
+        orig(e, obj)
+
+    q._on_queue_feeder_error = on_error
+
+
 def _terminate(pool):
+    pool._stopping_on_purpose = True
     for p in list((getattr(pool, "_processes", None) or {}).values()):
         p.terminate()
     pool.shutdown(wait=False, cancel_futures=True)
@@ -252,8 +290,8 @@ def _guard(pool):
                 # (a Process's sentinel on Windows is its process handle)
                 if kernel.AssignProcessToJobObject(wintypes.HANDLE(_job), wintypes.HANDLE(p.sentinel)):
                     _guarded.add(pid)
-    except Exception:
-        pass                        # (no job: the workers are only stopped at a normal exit)
+    except Exception as fault:
+        faults.caught(fault)                        # (no job: the workers are only stopped at a normal exit)
 
 
 def _watch_parent():
@@ -276,6 +314,17 @@ def share(obj):
     return path
 
 
+def unshare(key):
+    """A shared object isn't needed any more: its file is removed now, not at stop() (a segmenter is shared for
+    every seed loop of every segmentation, and on a big mesh each file is hundreds of megabytes). A file a worker
+    is reading at this moment stays until stop()."""
+    try:
+        os.remove(key)
+        _files.remove(key)
+    except (OSError, ValueError):
+        pass
+
+
 def load(key):
     """In a worker: the object shared under this key (read once, then kept)."""
     if key not in _loaded:
@@ -286,3 +335,35 @@ def load(key):
     else:
         _loaded[key] = _loaded.pop(key)     # (most recently used last)
     return _loaded[key]
+
+
+def numbers():
+    """A fingerprint of this process's linear algebra: the bits a few small fits' worth of sums, solves and
+    decompositions come to. Two processes on the same OpenBLAS kernel give the same one (the thread count doesn't
+    change sums this small); a worker on another kernel than the process that started it (numpy loaded there before
+    stl2curves could pin it, see mms2c/__init__.py) doesn't, and its answers differ in the last digits."""
+    import hashlib
+
+    import numpy as np
+    rng = np.random.default_rng(7)
+    A = rng.standard_normal((400, 6))
+    b = rng.standard_normal(400)
+    M = A.T @ A
+    parts = [M, A @ b[:6], b @ b, np.linalg.svd(A, full_matrices=False)[1], np.linalg.lstsq(A, b, rcond=None)[0],
+             np.linalg.eigh(M)[0], np.linalg.solve(M, b[:6]), np.linalg.norm(A, axis=1)]
+    return hashlib.md5(b"".join(np.ascontiguousarray(x, dtype=float).tobytes() for x in parts)).hexdigest()
+
+
+def same_numbers(pool):
+    """Whether this pool's workers compute the same bits as this process (asked of one worker, once a pool): only
+    then may an answer worked out there stand for the one worked out here."""
+    same = getattr(pool, "_same_numbers", None)
+    if same is None:
+        try:
+            job = pool.submit(numbers)
+            same = bool(faults.clean(job) and job.result() == numbers())
+        except Exception as fault:
+            faults.caught(fault)
+            same = False
+        pool._same_numbers = same
+    return same

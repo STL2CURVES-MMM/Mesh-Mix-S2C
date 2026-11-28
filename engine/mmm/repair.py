@@ -1,3 +1,5 @@
+# Modified 2026-11-23 (with DESIGN_REPAIR_SOUND=1; CHANGES RESULTS, a gated step): a repair step is never kept when it opens a closed shell or loses soundness.
+# Modified 2026-11-15 (design intent): each repair step is recorded in the fault file with its time and outcome (patch 101).
 """Automatic repair of a saved STEP file.
 
 CAD programs such as Fusion, SolidWorks and Onshape heal small errors when
@@ -18,6 +20,8 @@ the same number of solids and the same volume, so a repair never makes a
 file worse. Nothing runs when the first check finds no problems.
 """
 import os
+# Modified 2026-11-02: broad handlers call faults.caught.
+from . import faults
 import shutil
 import tempfile
 
@@ -45,7 +49,16 @@ def _score(check):
     )
 
 
+REPAIR_SOUND = os.environ.get("DESIGN_REPAIR_SOUND") == "1"   # a repair never opens or loses a closed shell (gated)
+
+
 def _better(new, old):
+    if REPAIR_SOUND and (new.get("open_shells", 0) > old.get("open_shells", 0)
+                         or (old.get("sound") and not new.get("sound"))):
+        # (2026-11-23) _score doesn't count open shells: on pod_body_top-mount shape healing removed a face of no area
+        # and left a shell open, scored as no problems left, and a closed file that CAD programs mend on import was
+        # replaced by one that can't be used as a solid (faults/repair_opens_shell)
+        return False
     if _score(new) >= _score(old):
         return False
     if new.get("solids", 0) < old.get("solids", 0):
@@ -136,17 +149,24 @@ def repair(items, path, check, write, verify, tol, report=NULL):
     tol = max(float(tol), 1e-6)
     tmpdir = tempfile.mkdtemp(prefix="mmm-repair-")
     try:
+        from . import faultlog
+        import time as _time
+
         for label, step in STEPS:
             if not needs_repair(check):
                 break
+            t0 = _time.time()
             try:
                 cand = step(items, path, tol)
                 cpath = os.path.join(tmpdir, "candidate.step")
                 write(cand, cpath)
                 c = verify(cpath)
             except Exception as e:
+                faults.caught(e)
                 report.log(f"Repair step '{label}' didn't work ({e})")
+                faultlog.repair_step(label, f"failed: {type(e).__name__}: {e}", None, _time.time() - t0)
                 continue
+            faultlog.repair_step(label, "helped" if _better(c, check) else "didn't help", c, _time.time() - t0)
             if _better(c, check):
                 part = path + ".part"
                 shutil.copyfile(cpath, part)

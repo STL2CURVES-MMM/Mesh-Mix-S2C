@@ -1,3 +1,4 @@
+# Modified 2026-11-23 (efficiency, Freeform Face agent; with EFF_PROJECT_ONCE=1): approximate measures each try with one projector.
 """
 Freeform surfaces: big smooth areas that no cylinder, cone, sphere or torus explains (a
 crown that fades out round a bend, the walls of a slot milled along a curve), each as
@@ -32,6 +33,7 @@ MAX_INTERVALS = 128     # knot intervals along each direction at most
 MIN_SPAN = 0.25         # mm: knots no closer than this
 SMOOTHING = 1e-7        # penalty weight: only settles the surface where corners are sparse
 SAMPLE_WEIGHT = 0.01    # weight of points on the facets between their corners (corners: 1)
+LATTICE_MAX = 16        # intervals along a triangle's edge in the even lattice of those points; longer ones go in rows
 RIM_WEIGHT = 10.0       # weight of the corners on the area's outline
 MARGIN = 0.05           # share of the area's extent (plus MARGIN_MM) the surface reaches past it
 MARGIN_MM = 0.5
@@ -192,18 +194,42 @@ def _solve(u, v, h, tu, tv, w):
     return c.reshape(mu, mv), A
 
 
+def _long_samples(tri, step):
+    """Points on one long triangle, in rows along its longest edge, about half a knot apart both
+    ways. Their number goes with its area, not the square of its length: a 120 mm sliver 0.05 mm
+    wide gets one row of a few hundred points, where a lattice over it would hold many thousands."""
+    edges = np.linalg.norm(tri - tri[[1, 2, 0]], axis=1)
+    i = int(np.argmax(edges))
+    o, end, apex = tri[i], tri[(i + 1) % 3], tri[(i + 2) % 3]
+    along = (end - o) / edges[i]
+    height = np.linalg.norm((apex - o) - ((apex - o) @ along) * along)
+    rows = max(1, math.ceil(2 * height / step))
+    out = []
+    for r in range(rows):       # (the last row would be the apex alone, a corner)
+        s = r / rows
+        left, right = o + s * (apex - o), end + s * (apex - end)
+        n = max(2, math.ceil(2 * np.linalg.norm(right - left) / step))
+        w = np.linspace(0, 1, n + 1)[1:-1] if r == 0 else np.linspace(0, 1, n + 1)      # (not the corners)
+        out.append(left + w[:, None] * (right - left))
+    return np.vstack(out)
+
+
 def _inner_samples(corners, step):
     """Points on the triangles (corners (n, 3, 3)) no further apart than about half the
     knot spacing (at least each one's middle and edge midpoints): a long sliver of a
-    triangle leaves the surface free to bow between its far-apart corners otherwise."""
+    triangle leaves the surface free to bow between its far-apart corners otherwise.
+    A knot span with neither corners nor points in it is held by nothing: Solar Panel Bracket's
+    120 mm strip, all its corners at its two ends and 51 spans along it, dipped 0.69 mm where
+    points on the facets stood 7.5 mm apart and the knots 2.4 mm."""
     size = np.linalg.norm(corners - corners[:, [1, 2, 0]], axis=2).max(axis=1)
-    out = []
-    for n in np.unique(np.clip(np.ceil(2 * size / step), 2, 16).astype(int)):
+    count = np.ceil(2 * size / step).astype(int)
+    out = [_long_samples(tri, step) for tri in corners[count > LATTICE_MAX]]
+    count = np.maximum(count, 2)
+    for n in np.unique(count[count <= LATTICE_MAX]):
         a, b = np.meshgrid(np.arange(n + 1), np.arange(n + 1), indexing="ij")
         keep = (a + b <= n) & (a < n) & (b < n) & (a + b > 0)      # (not the corners)
         bary = np.c_[a[keep], b[keep], n - a[keep] - b[keep]] / n
-        group = corners[np.clip(np.ceil(2 * size / step), 2, 16).astype(int) == n]
-        out.append(np.einsum("kj,tjd->tkd", bary, group).reshape(-1, 3))
+        out.append(np.einsum("kj,tjd->tkd", bary, corners[count == n]).reshape(-1, 3))
     return np.vstack(out)
 
 
@@ -383,6 +409,12 @@ def _sampled_surface(model):
 APPROX_TRIES = 4        # ways of laying a B-spline surface through a grid of points, tried in turn
 APPROX_GOOD = 0.0004    # mm: the first passing this close to the surface between the points is taken
 APPROX_CHECKS = 80      # points between the grid points it is measured at
+# (EFF_PROJECT_ONCE, third efficiency review finding 5: a projection made anew samples the whole surface again, 0.36 s a
+# point on 00006231's 243 x 251 poles, 73 of the hand-over's 133 s there. One projector per surface, Init once and Perform
+# per point, measures the same distances to round-off (1e-13 mm; on a try 1.8 mm off, one point found another minimum
+# 0.005 mm away, its gap unchanged): checks 92 s -> 13.5 s. The try kept can change only where two tries' gaps tie to
+# round-off.)
+PROJECT_ONCE = __import__("os").environ.get("EFF_PROJECT_ONCE") == "1"
 
 
 def approximate(point, U, V):
@@ -416,8 +448,15 @@ def approximate(point, U, V):
             continue
         surface = approx.Surface()
         gap = 0.0
+        if PROJECT_ONCE:
+            u0, u1, v0, v1 = surface.Bounds()
+            project = GeomAPI_ProjectPointOnSurf()
+            project.Init(surface, u0, u1, v0, v1)
         for p in checks:
-            project = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, p)), surface)
+            if PROJECT_ONCE:
+                project.Perform(gp_Pnt(*map(float, p)))
+            else:
+                project = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, p)), surface)
             gap = max(gap, project.LowerDistance() if project.NbPoints() else math.inf)
             if gap >= best_gap:
                 break

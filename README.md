@@ -2,14 +2,12 @@
 
 # Mesh Mix-S2C (formerly Manifold Mesh Mix)
 
-> **Manifold Mesh Mix is merging with [stl2curves](https://github.com/Duvdivan/stl2curves) and is now called Mesh Mix-S2C.**
-> The two projects were built separately and turned out to be good at different things. Manifold Mesh Mix has the desktop apps, the mesh check and repair, smooth surfaces for organic shapes and scans, and the check of every result against the mesh. stl2curves, by Duvdivan, has very precise detection of holes, fillets and screw threads, and spots parts that were scaled or drawn in inches so it can snap them back to round sizes. Together they make one converter that is better than either one alone.
+> **Mesh Mix-S2C 2.0 is out: Manifold Mesh Mix and [stl2curves](https://github.com/Duvdivan/stl2curves) are now one converter.**
+> The two projects were built separately and turned out to be good at different things. Manifold Mesh Mix had the desktop apps, the mesh check and repair, smooth surfaces for organic shapes and scans, and the check of every result against the mesh. stl2curves, by Duvdivan, had very precise detection of holes, fillets and screw threads, and spots parts that were scaled or drawn in inches so it can snap them back to round sizes. In 2.0 they are one engine: stl2curves finds the features and Manifold Mesh Mix builds and checks the solid.
 >
-> The project now lives in a shared GitHub organization run by both authors, Tuna-The-First and Duvdivan, and stays free and open source (AGPL-3.0).
+> The project lives in the shared GitHub organization [STL2CURVES-MMM](https://github.com/STL2CURVES-MMM), run by both authors, Tuna-The-First and Duvdivan, and stays free and open source (AGPL-3.0).
 >
-> - **Right now:** the latest release is still **1.6.0**, the Manifold Mesh Mix engine described below.
-> - **Coming next: 2.0.0**, the first release with the merged engine. Early tests on more than 170 files are very promising, and it's still being tested and tuned.
-> - **Already have the app?** You don't need to do anything. The ⬇ update button finds 2.0.0 automatically when it's released, because GitHub forwards the old address to this one.
+> **Already have Manifold Mesh Mix 1.6?** Click the update button in the app: it finds 2.0 by itself, because GitHub forwards the old address to this one. Your settings carry over.
 
 An app for **macOS, Windows and Linux** that turns 3D-printing meshes (**STL, 3MF, OBJ, PLY**) into **editable STEP files** you can open in Fusion, SolidWorks, FreeCAD or Onshape. The STEP files are made of real CAD surfaces: flat faces, holes and cylinders, cones, spheres, fillets, gear teeth and smooth freeform surfaces. You can select, measure and edit them like a part you modelled yourself.
 
@@ -17,7 +15,40 @@ It's made for real-world files, including messy ones: CAD exports, coarse OpenSC
 
 <a href="https://buymeacoffee.com/tunathefirst"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=TunaTheFirst&button_colour=5F7FFF&font_colour=ffffff&font_family=Poppins&outline_colour=000000&coffee_colour=FFDD00" alt="Buy Me a Coffee" height="40"></a>
 
-## What's new in 1.6
+## In development since 2.0.1 (not released yet)
+
+The code on `main` is ahead of the 2.0.1 download: it has the engine work done since then, which will ship as 2.0.2. Build it from source (below) to try it now. Daily progress reports are in the pinned **Progress reports** issue.
+
+Measured on 387 real parts of our test set (no scans, no duplicates, each STEP file read back and judged), against 2.0.1:
+
+| | 2.0.1 | In development |
+|---|---|---|
+| Detail lost (summed over the parts) | 14.3 | **3.3** |
+| Faces | **87,309** | 93,468 |
+
+The extra faces are mostly detail 2.0.1 left out. By current estimates the development code takes about 1.6 times as long as 2.0.1. Still to do before 2.0.2: making it faster, four parts that come out invalid (2.0.1: none), and six saved as "poor" or timed out.
+
+- **Surfaces that agree with each other:** directions that agree to within the fit's noise become one direction, and the coordinate axes when they're that close. Faces at the same place share one level, and a fillet that nearly touches its neighbour touches it exactly. A CAD program then finds real edges to edit, not tiny gaps.
+- **Fewer loose edges and tiny faces:** pieces of one surface that the mesh's triangles had split are pooled back into it, so the parts edit more cleanly in CAD programs.
+- **Closer to the mesh:** threads, fillets, holes and freeform areas follow the mesh more closely.
+- **Files every program reads the same way:** no surface of revolution is saved in the form some CAD programs misread (a body could come out with the wrong volume), and the saved file is read back and must be sound solids before it counts.
+- **Sturdier:** OpenCASCADE's own checks run in a watched helper process, so a crash inside one fails only that face, not the whole conversion. Each error is recorded and reported plainly.
+- **Screw threads read from their own motion:** a thread, worm, spring or helical gear is found by the screw motion its surface follows, and its outline is read from the mesh's own corners, so each flank becomes one face at the thread's true lead. This came after the measurements above, which don't include it yet.
+- **Experimental, switched off:** work on recovering the exact surfaces a designer drew (the `DESIGN_*` settings in `engine/mmm/cad.py`) is in the code with its main steps off by default.
+- **Precise is retired:** the engine converts it as Auto and says so. Auto's checks now cover what Precise was for. The app's menu still lists Precise until 2.0.2.
+
+## What's new in 2.0
+
+Measured on our test set of 150 real parts (CAD exports, community prints, coarse OpenSCAD models, scans and slicer projects), with each STEP file read back and judged strictly: **144 of 150 come out good** (a valid closed solid, its volume within 1% of the mesh's, and 99% of the surface within 0.1 mm both ways). On the parts both engines were run on, 2.0 fixes 18 of the 22 that 1.6.0 got wrong and uses **31% fewer faces** on the ones both get right. A USB plug's M12 thread went from 1,341 faces to 45; a worm gear from 358 to 23.
+
+- **Screw threads, holes, radii and fillets** are rebuilt as true threads, cylinders and rounded faces at their designed sizes, including parts drawn in inches or scaled in a slicer.
+- **Every file type** (STL, OBJ, PLY, 3MF plates and 3MF projects split into parts) goes through the new engine with Auto and CAD. Smooth and Precise work as in 1.6.
+- **Themes:** Dark (the default), Light, Original (1.6's look) or Match system, with an accent colour, under the **gear button** at the top of the file list.
+- **Add Files remembers the folder** you last picked from, and the update window has a **Credits** page.
+
+The [2.0.0 release notes](.github/release-notes/v2.0.0.md) have the details, the known problems and how the project was made.
+
+## What came in 1.6
 
 1.6 rebuilds the CAD side of the converter. In 1.5.1, mechanical parts often came out as hundreds or thousands of small freeform patches, sometimes crumpled or with flaps. In 1.6 they come out as the few clean faces a CAD program would make. In each picture below, every face has its own color: fewer, larger colors mean a cleaner, more editable part.
 
@@ -55,22 +86,22 @@ Get the newest version from the [Releases page](https://github.com/STL2CURVES-MM
 
 | System | File | Notes |
 |---|---|---|
-| **macOS** 14+ (Apple silicon) | `ManifoldMeshMix-<version>-macOS-arm64.zip` | Unzip and drag **Manifold Mesh Mix** into Applications. The app isn't notarized, so the first time, right-click it and choose **Open**. |
-| **Windows** 10/11 (64-bit) | `ManifoldMeshMix-<version>-Windows-x64-Setup.exe` | Installs just for your user account (no administrator password). Windows SmartScreen may warn about an unknown publisher the first time: click **More info → Run anyway**. |
-| **Linux** (x86-64; Ubuntu 22.04, Fedora 36, Debian 12 or newer) | `ManifoldMeshMix-<version>-Linux-x86_64.AppImage` | Make it executable (`chmod +x`, or Properties → Permissions) and double-click it. If it doesn't start, install `libfuse2` (Ubuntu: `sudo apt install libfuse2`). **File → Add to Applications Menu** puts it in your app menu and in "Open With" for meshes. |
+| **macOS** 14+ (Apple silicon) | `MeshMix-S2C-<version>-macOS-arm64.zip` | Unzip and drag **Mesh Mix-S2C** into Applications. The app isn't notarized, so the first time, right-click it and choose **Open**. |
+| **Windows** 10/11 (64-bit) | `MeshMix-S2C-<version>-Windows-x64-Setup.exe` | Installs just for your user account (no administrator password). Windows SmartScreen may warn about an unknown publisher the first time: click **More info → Run anyway**. |
+| **Linux** (x86-64; Ubuntu 22.04, Fedora 36, Debian 12 or newer) | `MeshMix-S2C-<version>-Linux-x86_64.AppImage` | Make it executable (`chmod +x`, or Properties → Permissions) and double-click it. If it doesn't start, install `libfuse2` (Ubuntu: `sudo apt install libfuse2`). **File → Add to Applications Menu** puts it in your app menu and in "Open With" for meshes. |
 
 ### Updates
 
-Every version can update itself. Click the **⬇ button** next to the app name (or **Check for Updates…** in the menu or in Preferences/Settings). The app looks up the newest release on GitHub, downloads the file for your system, checks it against the release's checksums, installs it and opens again. A few seconds after opening, the app also checks once by itself and shows **Version X is available** under the app name; it never installs anything without a click (turn the check off in Preferences/Settings).
+Every version can update itself. Click the **⬇ button** next to the app name (or **Check for Updates…** in the menu or in Settings, the gear button). The app looks up the newest release on GitHub, downloads the file for your system, checks it against the release's checksums, installs it and opens again. A few seconds after opening, the app also checks once by itself and shows **Version X is available** under the app name; it never installs anything without a click (turn the check off in Preferences/Settings).
 
 - **Windows:** the installer runs silently and the app restarts.
 - **Linux:** the AppImage replaces itself (the folder it is in must be writable) and restarts.
-- **macOS:** the app replaces itself in its folder (normally Applications) and restarts. If macOS asks, allow Manifold Mesh Mix under **System Settings → Privacy & Security → App Management**.
+- **macOS:** the app replaces itself in its folder (normally Applications) and restarts. If macOS asks, allow Mesh Mix-S2C under **System Settings → Privacy & Security → App Management**.
 
 ## Using it
 
-1. Open **Manifold Mesh Mix** (Applications on the Mac, the Start menu on Windows, the AppImage on Linux).
-2. Drop files or whole folders onto the window, or click the drop area to browse. You can also right-click a file and choose **Open With → Manifold Mesh Mix** (Finder on the Mac, Explorer on Windows).
+1. Open **Mesh Mix-S2C** (Applications on the Mac, the Start menu on Windows, the AppImage on Linux).
+2. Drop files or whole folders onto the window, or click the drop area to browse. You can also right-click a file and choose **Open With → Mesh Mix-S2C** (Finder on the Mac, Explorer on Windows).
 3. Pick a **preset** (Auto is fine for almost everything) and set the **Speed ↔ Quality** slider.
 4. Press **Convert** (⌘↩ on the Mac, Ctrl+Enter on Windows/Linux). The STEP files stay inside the app until you export them; nothing is saved into your folders yet.
 5. Click a file in the queue to compare the **Mesh** and **STEP** views. The STEP view shows the body the way a CAD program does; the palette button gives every face its own color, so you can see how the surfaces were split up.
@@ -108,7 +139,7 @@ If a conversion fails, the app says what went wrong and **why**, in plain words 
 | **Auto** | Everything | Checks every part and picks CAD or Smooth for it. After converting, the preset Auto used is marked **Auto used** in its own color. |
 | **CAD** | Mechanical parts, brackets, enclosures, wheels | Planes, holes, cylinders, cones, fillets (tori) and spheres as exact CAD faces you can select, measure and edit. Anything else becomes fitted NURBS. |
 | **Smooth** | Sculpts, figurines, organic shapes, scans | Large smooth NURBS surfaces fitted to the mesh. |
-| **Precise** | When accuracy matters most | Like Auto, but with a tighter tolerance and more detail. |
+| **Precise** | When accuracy matters most | Like Auto, but with a tighter tolerance and more detail. (Retired in the development code on `main`: converted as Auto.) |
 
 ### 3MF projects (Bambu Studio, OrcaSlicer, Snapmaker Orca, PrusaSlicer)
 
@@ -127,6 +158,10 @@ Higher quality tightens the fitting tolerance and adds surface detail, but takes
 
 **Best quality keeps fine detail.** In the *Best quality* part of the slider (85% and up), organic shapes get more surfaces the denser the mesh is, so sculpted texture like cracks, scales and tool marks survives. At the far right the surfaces stay within a few hundredths of a millimeter of a typical sculpt. Dense meshes then make much bigger STEP files and take a lot longer: a 2-million-triangle bust took about 20 minutes and made a 130 MB file, instead of about 8 minutes and 25 MB. When that's about to happen, a warning under the slider gives the expected file size. It needs a few GB of memory. A **Smooth surface limit** (Advanced) turns it off.
 
+### Themes
+
+The gear button at the top of the file list opens Settings, where you can pick Dark (the default), Light, Original (1.6.0's look) or Match system, and an accent colour.
+
 ## Building from source
 
 **Getting the code:** download only the latest version, not the whole history:
@@ -135,7 +170,7 @@ Higher quality tightens the fitting tolerance and adds surface detail, but takes
 git clone --depth 1 https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C
 ```
 
-The current files are under 4 MB. The full history is about 120 MB, because it still contains large test files that were removed later, so a plain `git clone` downloads far more than you need. If you only want to use the app, download it from the [Releases page](https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C/releases/latest) instead; no cloning needed.
+The current files are about 6 MB. The full history is about 120 MB, because it still contains large test files that were removed later, so a plain `git clone` downloads far more than you need. If you only want to use the app, download it from the [Releases page](https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C/releases/latest) instead; no cloning needed.
 
 All three versions share the conversion engine in `engine/`. The version number lives in `VERSION`.
 
@@ -146,7 +181,7 @@ Needs macOS 14 or newer on Apple silicon, the Xcode command line tools and Pytho
 ```
 python3.14 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-./build.sh            # builds dist/Manifold Mesh Mix.app (Swift app + bundled engine)
+./build.sh            # builds dist/Mesh Mix-S2C.app (Swift app + bundled engine)
 ./build.sh --install  # also copies it to /Applications
 ./build.sh --zip      # also makes the release download
 ```
@@ -161,21 +196,23 @@ python3.14 -m venv .venv                       # Windows: py -3.14 -m venv .venv
 .venv/bin/python desktop/build.py               # Windows: .venv\Scripts\python desktop\build.py
 ```
 
-This builds `dist-desktop/ManifoldMeshMix/` (the app with its engine) and the installer (Windows) or AppImage (Linux). To run the app straight from the source code: `.venv/bin/python -m mmm_app` inside `desktop/`.
+This builds `dist-desktop/ManifoldMeshMix/` (the app with its engine; hidden names like this one stay as they were so settings and updates carry over) and the installer (Windows) or AppImage (Linux). To run the app straight from the source code: `.venv/bin/python -m mmm_app` inside `desktop/`.
 
 ### Releases
 
-Pushing a tag such as `v1.0.1` (matching `VERSION`) makes GitHub Actions build and test all three versions and publish a release with their downloads and `SHA256SUMS.txt`, which the apps' updaters use. Every push runs the same builds and tests (`.github/workflows/build.yml`).
+Pushing a tag such as `v2.0.1` (matching `VERSION`), or running the workflow with **publish** ticked on `main`, makes GitHub Actions build and test all three versions and publish a release with their downloads and `SHA256SUMS.txt`, which the apps' updaters use. Every push runs the same builds and tests (`.github/workflows/build.yml`).
 
 ### Where things are
 
-- `engine/mmm/`: the Python conversion engine (OpenCASCADE via OCP). Run it directly with `.venv/bin/python engine/mmm_engine.py convert part.stl --preset auto`.
+- `engine/mmm/` and `engine/mms2c/`: the Python conversion engine (OpenCASCADE via OCP): Manifold Mesh Mix's, and what came from stl2curves together with the merged pipeline (`engine/mms2c/merged.py`). Run it directly with `.venv/bin/python engine/mmm_engine.py convert part.stl --preset auto`.
 - `app/Sources/`: the SwiftUI Mac app. `app/Tests/update_test.py` tests its self-update.
 - `desktop/mmm_app/`: the Windows/Linux app; `desktop/packaging/`: its installer and AppImage files; `desktop/tests/`: unit tests, the scripted self-test checker and update tests.
-- `tests/`: test-model generator (`make_models.py`, creates `tests/models/`), test suite (`run_suite.py`, with `render.py` for its pictures) and `measure_detail.py`, which measures how closely a STEP file follows its mesh.
+- `tests/`: test-model generator (`make_models.py`, creates `tests/models/`), test suite (`run_suite.py`, with `render.py` for its pictures), `measure_detail.py`, which measures how closely a STEP file follows its mesh, the engine's unit tests (`tests/engine/`) and a smoke test of the merged engine (`smoke_merged.py`).
+- `tools/`: the icon and logo makers, and `tools/diagnostics/`, one-off scripts kept from past investigations.
 
 ### How the engine works (short version)
 
+- **Merged engine** (`engine/mms2c/merged.py`), for Auto and CAD: stl2curves' front end mends the mesh and finds screw threads, fillets, radii at their design size, freeform patches and pipes along curved edges. Each of these becomes a region with a locked surface in the segmentation below, which covers what's left; then the steps below carry on. Before faces are built, surfaces are settled with each other (`engine/mmm/regular.py`: directions that agree made one, levels shared, fillets and cones made to touch their neighbours exactly), and pieces of one surface are pooled back into it (`cad.py`, `_pool_pieces`). The descriptions below come from Manifold Mesh Mix's engine (`engine/mmm/`), which also does Smooth and Precise alone.
 - **Mesh check** (`engine/mmm/meshcheck.py`): runs on every part before converting. Each problem has its own detector (zero-volume pieces and coincident opposite sheets for internal walls, union-find over corner fans for pinched points, a uniform grid with exact triangle–triangle tests for self-intersections, Manifold booleans for overlapping pieces) and is fixed in an order where each fix makes the next one easier. MeshFix repairs crossing surfaces, but its result is compared with the original patch by patch, using winding numbers to tell inside from outside, and only kept where no material is added or removed. A second pass (`verify_bodies`) checks the fixed mesh again without fixing anything; the engine's `fix` command saves the fixed mesh.
 
 - **CAD:** the mesh is segmented by region growing with robust, area-weighted fits of planes, cylinders, cones, spheres and tori. Simpler surface types are preferred, and fits are checked between mesh vertices, not just at them, within the mesh's own faceting (measured from its curved areas; shallow creases don't count). Coarse cylinders made of a few long facets (typical of OpenSCAD) are recognised from the edges that run along them.
@@ -188,13 +225,15 @@ Pushing a tag such as `v1.0.1` (matching `VERSION`) makes GitHub Actions build a
 
 ## Support the project
 
-Manifold Mesh Mix is free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/tunathefirst): it helps pay for the AI credits that go into building and improving it. **Help → Support the Project** in the app opens the same page.
+Mesh Mix-S2C is free. If it saves you time, you can [buy us a coffee](https://buymeacoffee.com/tunathefirst): it helps pay for the AI credits that go into building and improving it. **Help → Support the Project** in the app opens the same page.
+
+Supporters are thanked on the app's **Credits** page (the Credits button in the Software Update window). If you'd like your name there, write the name you want shown in your donation message; otherwise you're listed as an anonymous supporter.
 
 ## License
 
 Copyright © 2026 Tuna-The-First, Duvdivan and Claude (Anthropic's AI assistant).
 
-Manifold Mesh Mix is free and open-source software, licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). See [LICENSE](LICENSE) for the full text.
+Mesh Mix-S2C is free and open-source software, licensed under the **GNU Affero General Public License v3.0** (AGPL-3.0). See [LICENSE](LICENSE) for the full text.
 
 In short: you may use, study, change and share it. If you give the app (or a changed version of it) to others, or run a changed version for others over a network, you must make its source code available to them under the same license. It comes with no warranty.
 
