@@ -110,6 +110,20 @@ def _segmented(sh, ahead, monkeypatch, held=False):
     return seg
 
 
+def _fresh_workers():
+    """Stops the workers an earlier test left, which would be on the kernel they pinned for themselves, and on Linux
+    the fork server too. Python starts worker processes there from one server process, launched with the first pool
+    and kept: it hands every later worker the environment it was launched in, so a kernel set afterwards never
+    reached them, and their numbers weren't this process's."""
+    workers.stop()
+    try:
+        from multiprocessing import forkserver
+
+        forkserver._forkserver._stop()
+    except (ImportError, AttributeError):
+        pass
+
+
 def _blas_core():
     """The OpenBLAS kernel family numpy runs in this process, or None if it can't be asked."""
     import ctypes
@@ -163,7 +177,7 @@ def test_seeds_ahead_give_the_plain_loops_segmentation(shape, tiers, held, monke
         if core is None:
             pytest.skip("the workers can't be put on this process's BLAS kernel")
         monkeypatch.setenv("OPENBLAS_CORETYPE", core)
-    workers.stop()      # (workers an earlier test left would be on the kernel they pinned for themselves)
+    _fresh_workers()
     monkeypatch.setattr(cad, "SEEDS_AHEAD_MIN", 8)
     monkeypatch.setattr(cad, "CLAIM_POOL_SEEDS", 8)
     sh = shape()

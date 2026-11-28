@@ -16,7 +16,7 @@ from mms2c import workers  # noqa: E402
 from mmm import cad, meshio  # noqa: E402
 from mmm.pipeline import auto_tolerance  # noqa: E402
 from mmm.report import NULL  # noqa: E402
-from test_seeds_ahead import _blas_core  # noqa: E402
+from test_seeds_ahead import _blas_core, _fresh_workers  # noqa: E402
 
 
 def _outline(kind):
@@ -71,7 +71,7 @@ def test_the_sketch_switches_leave_the_segmentation_as_it_was(kind, monkeypatch,
         if core is None:
             pytest.skip("the workers can't be put on this process's BLAS kernel")
         monkeypatch.setenv("OPENBLAS_CORETYPE", core)
-    workers.stop()      # (workers an earlier test left would be on the kernel they pinned for themselves)
+    _fresh_workers()
     sh = _shell(kind)
     plain, said0 = _segmented(sh, monkeypatch)
     assert said0, "the sketch step never ran"
