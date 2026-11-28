@@ -196,7 +196,11 @@ def test_unsure_pieces_of_one_smooth_area_give_way_to_mmms_one_surface():
     regs = [r for r in seg.regions if len(r.faces)]
     assert not any(getattr(r.prim, "locked", False) for r in regs)
     assert len(regs) < 3
-    assert any("tried there as well" in m and "kept in 1," in m for m in logs)
+    # Either way the cylinders give way to one surface: the second segmentation is kept, or (with the stated rules on
+    # this float-grid mesh, DESIGN_STATED_COARSE) the stated pass inside the first already opens the three cylinders,
+    # which hold their corners only to the ordinary tolerance, and the second, the same torus, has nothing to win.
+    assert any("tried there as well" in m and "kept in 1," in m for m in logs) or \
+        any(m.startswith("STATED 3 feature(s) of ours") and "segmented again" in m for m in logs)
 
 
 # ---- the method per body, chosen before any feature is looked for (merged._Route) ----

@@ -1,3 +1,4 @@
+# Modified 2026-11-23 (efficiency, Freeform Face agent; with EFF_PROJECT_ONCE=1): approximate measures each try with one projector.
 """
 Freeform surfaces: big smooth areas that no cylinder, cone, sphere or torus explains (a
 crown that fades out round a bend, the walls of a slot milled along a curve), each as
@@ -408,6 +409,12 @@ def _sampled_surface(model):
 APPROX_TRIES = 4        # ways of laying a B-spline surface through a grid of points, tried in turn
 APPROX_GOOD = 0.0004    # mm: the first passing this close to the surface between the points is taken
 APPROX_CHECKS = 80      # points between the grid points it is measured at
+# (EFF_PROJECT_ONCE, third efficiency review finding 5: a projection made anew samples the whole surface again, 0.36 s a
+# point on 00006231's 243 x 251 poles, 73 of the hand-over's 133 s there. One projector per surface, Init once and Perform
+# per point, measures the same distances to round-off (1e-13 mm; on a try 1.8 mm off, one point found another minimum
+# 0.005 mm away, its gap unchanged): checks 92 s -> 13.5 s. The try kept can change only where two tries' gaps tie to
+# round-off.)
+PROJECT_ONCE = __import__("os").environ.get("EFF_PROJECT_ONCE") == "1"
 
 
 def approximate(point, U, V):
@@ -441,8 +448,15 @@ def approximate(point, U, V):
             continue
         surface = approx.Surface()
         gap = 0.0
+        if PROJECT_ONCE:
+            u0, u1, v0, v1 = surface.Bounds()
+            project = GeomAPI_ProjectPointOnSurf()
+            project.Init(surface, u0, u1, v0, v1)
         for p in checks:
-            project = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, p)), surface)
+            if PROJECT_ONCE:
+                project.Perform(gp_Pnt(*map(float, p)))
+            else:
+                project = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, p)), surface)
             gap = max(gap, project.LowerDistance() if project.NbPoints() else math.inf)
             if gap >= best_gap:
                 break

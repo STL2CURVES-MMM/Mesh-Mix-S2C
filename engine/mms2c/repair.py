@@ -109,6 +109,7 @@ def repair(pts, tris):
         notes.append(f"{welded} corners of triangles crossing each other joined")
 
     specks = 0
+    moved = []      # (each kept speck patch: how far it strays from what it replaced, mm, and where; recorded only)
     for _ in range(3):
         cut = _self_crossing_specks(pts, tris, SPECK * size)
         if cut is None:
@@ -142,6 +143,13 @@ def repair(pts, tris):
         if len(_open_edges(patched)) > holes or (
                 not _self_crossing_specks.between and len(_overused(patched)) > over):
             break
+        # (recorded, nothing changed by it: the farthest the kept patch strays from the triangles it replaced, both
+        # ways, and where. A patch moved 00008697's true surface 0.255 mm, tc-hotend's 0.83, and the faces followed it,
+        # unseen by a judge that measures the mended mesh; the verdict reads this, see repair.moved)
+        new = patched[int((~cut).sum()):]
+        if len(new):
+            T = pts[tris[cut]]
+            moved.append((_strays(patched_pts[new], T), [float(x) for x in T.reshape(-1, 3).mean(axis=0)]))
         pts, tris = patched_pts, patched
         specks += 1
     if specks:
@@ -158,6 +166,7 @@ def repair(pts, tris):
             (_self_crossing_specks.__dict__.get("pairs", 0), "pair{} of triangles crossing each other"),
             (len(_open_edges(tris)), "open edge{}")]
     repair.left = [f"{n} {text.format('s' if n > 1 else '')}" for n, text in left if n]
+    repair.moved = moved
     return pts, tris, notes
 
 

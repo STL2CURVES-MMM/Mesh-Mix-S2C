@@ -13,6 +13,8 @@ the cell and is trimmed by the cell's boundary edges, exactly like a
 reverse-engineered CAD surface.
 """
 import heapq
+# Modified 2026-11-27 (Freeform Face): fit_cell holds its long-triangle samples to LONG_SAMPLE_BUDGET (_long_step).
+# 00000071 mount_PETG asked for 4.6e8 samples in one cell (54.8 GiB) and the MemoryError ended the whole file.
 # Modified 2026-11-04: a cell is held along long triangles (fit_cell, stl2curves freeform._long_samples).
 # Modified 2026-11-02: broad handlers call faults.caught.
 from . import faults
@@ -28,6 +30,8 @@ from OCP.gp import gp_Pnt
 from OCP.collections import Array1_double, Array1_int, Array2_gp_Pnt
 
 from mms2c.freeform import _long_samples
+
+LONG_SAMPLE_BUDGET = 200_000    # points: the most long-triangle samples one cell's fit may add (about 50 MB of matrix)
 from .fitting import perp_basis
 
 
@@ -416,7 +420,7 @@ def fit_cell(V, F, faces, n, tol, detail=0.6, max_ctrl=40):
         step = min(du / max(nu - 3, 1), dv / max(nv - 3, 1))
         far = longest > 2.0 * step
         if far.any():
-            more = np.vstack([_long_samples(t, step) for t in tri[far]])
+            more = np.vstack([_long_samples(t, s_) for t, s_ in zip(tri[far], _long_step(tri[far], step))])
             S = np.vstack([S0, more])
             Q = more - origin
             u, v = np.r_[u0, Q @ e1], np.r_[v0, Q @ e2]
@@ -454,6 +458,49 @@ def fit_cell(V, F, faces, n, tol, detail=0.6, max_ctrl=40):
         nu = min(max_ctrl, int(nu * 1.6) + 1)
         nv = min(max_ctrl, int(nv * 1.6) + 1)
     return best
+
+
+def _long_count(tri, step, exact_rows=4096):
+    """The number of points _long_samples puts on all these triangles at this step, counted as it lays them (rows
+    along the longest edge, each about half a step apart), without laying them. When a triangle would have more than
+    ``exact_rows`` rows the count isn't walked row by row: an upper bound (every row as long as the base) is returned,
+    which is far past any budget there."""
+    tri = np.asarray(tri, dtype=float)
+    edges = np.linalg.norm(tri - tri[:, [1, 2, 0]], axis=2)
+    i = np.argmax(edges, axis=1)
+    k = np.arange(len(tri))
+    o, end, apex = tri[k, i], tri[k, (i + 1) % 3], tri[k, (i + 2) % 3]
+    base = edges[k, i]
+    along = (end - o) / base[:, None]
+    rel = apex - o
+    height = np.linalg.norm(rel - (rel * along).sum(1)[:, None] * along, axis=1)
+    rows = np.maximum(1, np.ceil(2 * height / step))
+    if rows.max() > exact_rows:
+        return float((rows * (np.maximum(2, np.ceil(2 * base / step)) + 1)).sum())
+    # (row r runs from o + s (apex - o) to end + s (apex - end), s = r / rows: its length shrinks linearly from the
+    # base; row 0 leaves out its two corners, n - 1 points, the others take n + 1)
+    total = 0.0
+    for r in range(int(rows.max())):
+        on = r < rows
+        n = np.maximum(2, np.ceil(2 * base * (1 - r / rows) / step))
+        total += float(np.where(on, n - 1 if r == 0 else n + 1, 0).sum())
+    return total
+
+
+def _long_step(tri, step, budget=None):
+    """The step the long triangles are sampled at: ``step``, unless the cell's samples at that step would pass
+    LONG_SAMPLE_BUDGET; then one coarser step for all of them, so their count stays within it. (2026-11-27: their
+    number goes with area / step^2, and step comes from the cell's extent in its own plane while the triangles are
+    measured in 3D, so a cell thin in projection but not in space asked for 4.6e8 points: 00000071 mount_PETG.)
+    A cell within the budget is sampled exactly as before."""
+    budget = LONG_SAMPLE_BUDGET if budget is None else budget
+    total = _long_count(tri, step)
+    s = step
+    if total > budget:
+        s = step * np.sqrt(total / budget)
+        while _long_count(tri, s) > budget:
+            s *= 1.25
+    return np.full(len(tri), s)
 
 
 def _tensor_rows(Bu, Bv, nu, nv):

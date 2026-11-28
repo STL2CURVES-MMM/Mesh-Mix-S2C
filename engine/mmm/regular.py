@@ -12,7 +12,14 @@ agree in place become one place, and a cylinder, torus or cone that nearly touch
 smoothly is moved to touch it exactly. (Constraint recovery after fitting, as in GlobFit, Li et al.
 2011, here only for relations found between neighbours and only within small limits.) A surface whose
 own triangles would no longer fit after the change keeps its fit."""
+# Modified 2026-11-23 (efficiency review group C/D; with EFF_REG_STEADY=1): a surface regularise would move only by rounding
+# (STEADY_REL) keeps its prim, so the build rounds see the same surface each time (_rounding_only).
+# Modified 2026-11-14, night (design intent; only with DESIGN_TIERS=1): _touch_cylinder holds a radius that lies on the design grid and moves only the axis to touch the neighbours (patch 87; docs/design-intent/probes/patch_touchkeeps87.py).
+# Modified 2026-11-15 (design intent; with DESIGN_DIR_CONSENSUS=1): a group's direction is the one the most member area still fits, not the area-weighted mean (_directions).
+# Modified 2026-11-12 (design intent; with DESIGN_TIERS=1): a cone is settled in one move, its neighbour's axis, a whole-degree angle and its apex to suit, when its corners allow (_settle_cone).
+import collections
 import copy
+import os
 
 import numpy as np
 
@@ -23,6 +30,43 @@ TOUCH = 0.3             # tolerances: a surface this far from touching its neigh
 TOUCH_DEG = 1.0         # degrees: a cone's angle may change this much to touch a plane smoothly
 RADIUS_COST = 0.1       # how much a radius gives way against an axis's position, when both must change to touch
 KEEP_FIT = 1.5          # tolerances: its own triangles' corners stay this close to a surface it changes
+DIR_CANDIDATES = 8      # members (largest first) whose own direction is tried as their group's (DESIGN_DIR_CONSENSUS)
+STEADY_REL = 1e-13      # share of a number (of 1, for numbers under 1 mm or unit vectors) a surface may move and still be where it was
+_STEADY = os.environ.get("EFF_REG_STEADY", "0") in ("1", "2")     # group D trial (efficiency review): see _rounding_only
+_STEADY_STILL = os.environ.get("EFF_REG_STEADY") == "2"           # ... and a move too small to tell (_moves_too_little)
+STEADY_TOL = 1e-5       # tolerances: (EFF_REG_STEADY=2) a surface whose own corners are moved less than this keeps its place
+STEADY = collections.Counter()      # (EFF_REG_STEADY) prims kept and moved, for the build's log
+_STEADY_FIELDS = {"plane": ("origin", "n"), "cylinder": ("a", "d", "r"), "cone": ("apex", "d", "alpha"),
+                  "sphere": ("c", "r"), "torus": ("c", "d", "R", "r")}
+
+
+def _rounding_only(old, new):
+    """Whether new is old moved by rounding alone: the same class, and every number of it (axes, places, radii, angles,
+    and a known axis) within STEADY_REL of old's, relative to the number or 1, whichever is larger.
+
+    regularise runs at every build round on the prims the round before left, and settling an already settled surface
+    again (normalising a unit vector, projecting a point onto an axis it is on) moves it by a few ulps, so every face of
+    the part came out different in its last digits each round, and nothing could be kept from one round to the next
+    (efficiency/GROUP_C.md). A double holds 16 digits; one rounding is 1.1e-16 of the number, and a settle is a few dozen
+    of them at most. 1e-13 is about a thousand times that, and still far under anything a surface is judged by: at
+    1,000 mm it is 1e-10 mm, at 100,000 mm (the largest model the engine expects) 1e-8 mm, against a smallest tolerance
+    of 1e-7 mm (brep.MIN_TOL) and fit limits of 1e-5 mm and up (NOISE_FLOOR); for a direction it is 1e-13 radians. A real
+    settle (two walls made parallel, a fillet made to touch) moves a surface by far more: the smallest step regularise
+    takes on purpose is a direction snapped within AXIS_DEG or SAME_DEG, an axis moved by up to SAME_PLACE tolerances, and
+    those are 1e-4 and up."""
+    if type(old) is not type(new) or old.kind != new.kind or old.kind not in _STEADY_FIELDS:
+        return False
+    names = _STEADY_FIELDS[old.kind] + tuple(n for n in ("ka", "kd") if hasattr(old, n) or hasattr(new, n))
+    for name in names:
+        if not (hasattr(old, name) and hasattr(new, name)):
+            return False
+        x = np.asarray(getattr(old, name), dtype=np.float64)
+        y = np.asarray(getattr(new, name), dtype=np.float64)
+        if x.shape != y.shape or not (np.isfinite(x).all() and np.isfinite(y).all()):
+            return False
+        if (np.abs(x - y) > STEADY_REL * np.maximum(1.0, np.maximum(np.abs(x), np.abs(y)))).any():
+            return False
+    return True
 
 
 def _on_faces(seg, reg):
@@ -39,7 +83,18 @@ def _direction(prim):
 
 
 def _still_fits(seg, reg, prim, lim):
-    return float(prim.distance(_on_faces(seg, reg)).max()) <= lim
+    P = _on_faces(seg, reg)
+    # measurement switch, exact-joins step (2026-11-11), not for merging: a surface moves only as far as its own
+    # corners can't tell (NOISE_K times how far they stand off it now, NOISE_FLOOR at least), not up to the tolerance
+    import os
+    if os.environ.get("DESIGN_NOISE_VETO") == "1":
+        own = float(np.abs(reg.prim.distance(P)).max())
+        lim = min(lim, max(NOISE_K * own, NOISE_FLOOR))
+    return float(np.abs(prim.distance(P)).max()) <= lim
+
+
+NOISE_K = 3.0           # times its corners' present worst distance a changed surface may stand off them
+NOISE_FLOOR = 2e-5      # mm: ... and this much at least (a float32 file's rounding at 100 mm)
 
 
 def _with_axis(prim, d, pivot):
@@ -76,8 +131,36 @@ def _note_axis(p):
         p.ka, p.kd = a - float(a @ p.d) * p.d, p.d
 
 
+def _moves_too_little(seg, reg, prim):
+    """(EFF_REG_STEADY=2) Whether a settle moves a surface, over its own triangles' corners, by less than STEADY_TOL
+    tolerances, the same kind of surface. Each round settles the surfaces anew from the round before's, and some
+    settles don't stand still: a cylinder's axis, solved again against neighbours that moved by as little, comes back
+    1e-9 to 1e-6 mm off where it was (test17, every round). STEADY_TOL is 1e-5 of the tolerance the faces are fitted
+    and judged by: at the finest tolerance in use (1e-3 mm) 1e-8 mm, and at most a ten-thousandth of NOISE_FLOOR's
+    share of any check; such a move is noise of the settle, not a decision."""
+    if type(prim) is not type(reg.prim) or prim.kind != reg.prim.kind:
+        return False
+    P = _on_faces(seg, reg)
+    if not len(P):
+        return False
+    a, b = np.abs(reg.prim.distance(P)), np.abs(prim.distance(P))
+    if not (np.isfinite(a).all() and np.isfinite(b).all()):
+        return False
+    return float(np.abs(a - b).max()) < STEADY_TOL * seg.tol
+
+
 def _set(seg, reg, prim, lim):
+    if _STEADY and prim is not reg.prim:
+        if _rounding_only(reg.prim, prim):
+            STEADY["prims kept (moved by rounding only)"] += 1
+            return True
+        if _STEADY_STILL and _moves_too_little(seg, reg, prim):
+            STEADY["prims kept (moved too little to tell)"] += 1
+            return True
+        STEADY["prims offered a real move"] += 1
     if _still_fits(seg, reg, prim, lim):
+        if getattr(reg.prim, "exact", None) is not None and prim is not reg.prim:
+            prim.exact = reg.prim.exact      # measurement switch, two tiers: tier 1 stays tier 1 when tidied
         reg.prim = prim
         return True
     return False
@@ -103,21 +186,48 @@ def _directions(seg, regs, lim):
         else:
             groups.append({"d": d, "sum": area * d, "members": [reg]})
     sin_axis = np.sin(np.radians(AXIS_DEG))
-    for g in groups:
-        c = g["sum"] / np.linalg.norm(g["sum"])
+
+    def snapped(c):
+        c = c / np.linalg.norm(c)
         # (a wall drawn square to the floor has nothing along the floor's normal, whichever way it faces)
         c = np.where(np.abs(c) < sin_axis, 0.0, c)
-        c = c / np.linalg.norm(c)
-        for reg in g["members"]:
-            P = _on_faces(seg, reg)
-            mid = P.mean(0)
-            if reg.kind == "plane":
-                p = copy.copy(reg.prim)
-                p.n = c if float(c @ reg.prim.n) > 0 else -c
-                p.origin = mid
-                _set(seg, reg, p, lim)
-            else:
-                _set(seg, reg, _with_axis(reg.prim, c, mid), lim)
+        return c / np.linalg.norm(c)
+
+    def turned(reg, c, mid):
+        if reg.kind == "plane":
+            p = copy.copy(reg.prim)
+            p.n = c if float(c @ reg.prim.n) > 0 else -c
+            p.origin = mid
+            return p
+        return _with_axis(reg.prim, c, mid)
+
+    import os as _os_dir
+    consensus = _os_dir.environ.get("DESIGN_DIR_CONSENSUS") == "1"
+    area_of = {id(reg): area for area, reg, _ in items}
+    for g in groups:
+        c = snapped(g["sum"])
+        members = g["members"]
+        mids = [_on_faces(seg, reg).mean(0) for reg in members]
+        if consensus and len(members) > 1:
+            # (the direction the members' corners agree on: the candidate the most area still fits; see
+            # probes/patch_dirconsensus89.py for the trace on part 001)
+            ref = g["d"]
+            cands = [c]
+            for reg in members[:DIR_CANDIDATES]:
+                d = np.asarray(_direction(reg.prim), float)
+                d = d if float(d @ ref) > 0 else -d
+                cands.append(snapped(d))
+            best = None
+            for k, cand in enumerate(cands):
+                if any(float(abs(cand @ o)) > 1.0 - 1e-15 for o in cands[:k]):
+                    continue
+                score = sum(area_of[id(reg)] for reg, mid in zip(members, mids)
+                            if _still_fits(seg, reg, turned(reg, cand, mid), lim))
+                if best is None or score > best[0]:
+                    best = (score, cand)
+            c = best[1]
+        for reg, mid in zip(members, mids):
+            _set(seg, reg, turned(reg, c, mid), lim)
 
 
 def _places(seg, regs, tol, lim):
@@ -241,10 +351,18 @@ def _touch_cylinder(seg, labels, regions, r, done, tol, lim):
                     break
     if not rows:
         return _set(seg, reg, p, lim) if p is not reg.prim else False
-    x = np.linalg.lstsq(np.array(rows), np.array(rhs), rcond=None)[0]
+    rows_ = np.array(rows)
+    import os as _os
+    grid_ = float(_os.environ.get("DESIGN_ROUND_GRID", "0.001"))
+    held_ = (_os.environ.get("DESIGN_TIERS") == "1" and _os.environ.get("DESIGN_TOUCH_KEEPS", "1") == "1"
+             and abs(p.r - round(p.r / grid_) * grid_) <= 1e-12)
+    if held_:
+        # (a radius on the design grid is the designer's: the cylinder is moved to touch, at that radius)
+        rows_[:, 3] = 0.0
+    x = np.linalg.lstsq(rows_, np.array(rhs), rcond=None)[0]
     n = copy.copy(p)
     n.a = p.a + x[:3] - float(x[:3] @ p.d) * p.d
-    n.r = float(p.r + x[3] * RADIUS_COST)
+    n.r = float(p.r) if held_ else float(p.r + x[3] * RADIUS_COST)
     if n.r <= 0:
         return False
     _note_axis(n)
@@ -308,6 +426,65 @@ def _touch_cone(seg, labels, regions, r, tol, lim):
     return False
 
 
+def _settle_cone(seg, labels, regions, r, tol):
+    """Design-intent prototype. A cone in one move: on its own axis, or on a neighbour's that runs beside it, with
+    a whole-degree half-angle and its apex solved along the axis; the candidate its corners fit best is taken if
+    every corner lies on it within the mesh's stated accuracy. A chamfer's two rings of corners fix neither its
+    angle nor its axis to better than a few thousandths of a degree, and designers' cones are whole degrees on
+    the hole's own axis (211 of 228 in the reference sample)."""
+    import os
+    lim = getattr(seg, "exact_lim", None)
+    if lim is None or os.environ.get("DESIGN_TIERS") != "1" or os.environ.get("DESIGN_ROUND_CONE", "1") != "1":
+        return False
+    reg = regions[r]
+    prim = reg.prim
+    whole = float(np.radians(round(float(np.degrees(prim.alpha)))))
+    if not (0.0 < whole < np.pi / 2):
+        return False
+    P = _on_faces(seg, reg)
+    axes = [(prim.apex, prim.d)]
+    cos_same = np.cos(np.radians(SAME_DEG))
+    for q in _next_to(seg, labels, regions, r):
+        o = regions[q]
+        if not _plain(o) or o.kind not in ("cylinder", "cone", "torus"):
+            continue
+        od = np.asarray(o.prim.d, float)
+        c = float(od @ prim.d)
+        if abs(c) < cos_same:
+            continue
+        oa = np.asarray(_axis_point(o.prim), float)
+        off = (prim.apex - oa) - float((prim.apex - oa) @ od) * od
+        if float(np.linalg.norm(off)) <= SAME_PLACE * tol:
+            axes.append((oa, od if c > 0 else -od))
+    best = None
+    for a0, d0 in axes:
+        rel = P - a0
+        h = rel @ d0
+        rho = np.linalg.norm(rel - np.outer(h, d0), axis=1)
+        p = copy.copy(prim)
+        p.d = d0
+        p.alpha = whole
+        p.apex = a0 + float(np.mean(h - rho / np.tan(whole))) * d0
+        worst = float(np.abs(p.distance(P)).max())
+        if best is None or worst < best[0]:
+            best = (worst, p)
+    if best is None or best[0] > lim:
+        return False
+    p = best[1]
+    if abs(p.alpha - prim.alpha) < 1e-12 and float(np.abs(p.d - prim.d).max()) < 1e-15 and float(np.abs(p.apex - prim.apex).max()) < 1e-12:
+        return False
+    if _STEADY:
+        _note_axis(p)
+        if _rounding_only(prim, p):
+            STEADY["prims kept (moved by rounding only)"] += 1
+            return False
+    _note_axis(p)
+    if getattr(prim, "exact", None) is not None:
+        p.exact = prim.exact
+    reg.prim = p
+    return True
+
+
 def regularise(seg, labels, regions):
     """Settles the regions' simple surfaces with each other (see above). Regions' prims are replaced,
     never altered in place, so a surface shared with another pass stays as it was."""
@@ -336,6 +513,7 @@ def regularise(seg, labels, regions):
                 _touch_torus(seg, labels, regions, r, tol, lim)
             elif reg.kind == "cone":
                 _touch_cone(seg, labels, regions, r, tol, lim)
+                _settle_cone(seg, labels, regions, r, tol)
 
 
 def contact_rows(prims, x):

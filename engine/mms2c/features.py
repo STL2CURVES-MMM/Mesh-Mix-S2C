@@ -1,3 +1,5 @@
+# Modified 2026-11-25 (Profile Surfaces; with DESIGN_PRISM=1): analyze reads the extrusion the part is built on (prism.py) before the surface passes (_prism_pass).
+# Modified 2026-11-21 (design-intent prototype, NOT FOR MERGING; with DESIGN_SOURCE_CHECK=1): on a clean mesh whose corners state its surfaces to a measured precision, a cylinder or cone fitted to a blend's corners (corner_surface) is kept only if its median corner lies within 0.65 of that precision (_measure_statement).
 """
 Find curved surfaces in a triangle mesh so they can be rebuilt as true curves.
 
@@ -59,6 +61,19 @@ CORNER_FIT_FACETS = 8       # a smooth area of at least this many facets ...
 CORNER_FIT_DEV = 0.005 * ACCURACY  # mm: ... every corner this near a cylinder fitted to them is
                             # one (at 0.02 the GPS case back's tapped thread failed: 1,502 -> 3,032)
 CORNER_FIT_MAX_R = 1000.0   # mm: ... of at most this radius (more is a plane)
+# DESIGN_SOURCE_CHECK (11-21, design-intent prototype, off by default): on a clean mesh whose corners state its
+# surfaces to a measured precision (_measure_statement), a cylinder or cone fitted to a blend's corners
+# (corner_surface) is kept only if its median corner lies within SOURCE_LIM of that precision, the limit the stated
+# rule (mmm/stated.py, R1) holds every simple surface to later. On the 29 parts where R1 opened features of ours, 202
+# of 214 came from the blends stage (at least 38 of the 61 sampled through corner_surface), held to CORNER_FIT_DEV
+# (0.025 mm at the default accuracy: 1,250 times a 2e-5 mm mesh's precision). Coarse exports and scans keep it.
+SOURCE_CHECK = __import__("os").environ.get("DESIGN_SOURCE_CHECK", "0") == "1"
+SOURCE_LIM = 0.65       # precisions: the median corner of a corner-fitted surface on a clean mesh (stated.STATED_LIM)
+KIND_QUALITY = None     # the run's quality, set by merged._front (the tolerance mesh_kind judges by)
+# DESIGN_PIPE_SIMPLE (11-21, off by default): on such a mesh, a pipe (pipes.add_pipes) whose own corners a torus (a
+# circular spine) or a cylinder (a straight one) holds within SOURCE_LIM of the precision becomes that surface
+# (pipes.simple_pipes). 00006051: the designer's fillet ring, a torus R 3.048 r 0.381, came out as pipes of r 0.214.
+PIPE_SIMPLE = __import__("os").environ.get("DESIGN_PIPE_SIMPLE", "0") == "1"
 LAND_TOL = 0.002     # mm: narrow strips round a known axis with corners this near one radius ...
 LAND_MIN = 3         # ... at least this many of them (and MIN_SPAN_DEG between them) ...
 LAND_MAX_FACETS = 12 # ... of at most this many facets each (bigger ones stand alone) ...
@@ -352,7 +367,9 @@ class _Packed:
 class Mesh:
     """Triangles grouped into flat facets, with which facets meet at a gentle bend."""
 
-    def __init__(self, pts, tris):
+    def __init__(self, pts, tris, facet_of=None):
+        """facet_of: the facet of each triangle, if known already (Mesh.parted); tris are then this mesh's own, with no
+        triangle of zero area."""
         a, b, c = (pts[tris[:, k]] for k in range(3))
         cross = np.cross(b - a, c - a)
         size = np.linalg.norm(cross, axis=1)
@@ -370,10 +387,12 @@ class Mesh:
         dot = np.einsum("ij,ij->i", self.tn[t1], self.tn[t2])
         flat = dot > math.cos(math.radians(COPLANAR_DEG))
 
-        self.facet_of = _labels(len(self.tris), t1[flat], t2[flat])
         self.noise = grid_noise(pts)
-        self.facet_of = _merge_flat(self.pts, self.tris, self.tn, self.tarea, self.facet_of,
-                                    t1[~flat], t2[~flat], self.noise, TOL + FLOAT_TOL * float(np.abs(pts).max()))
+        if facet_of is None:
+            facet_of = _labels(len(self.tris), t1[flat], t2[flat])
+            facet_of = _merge_flat(self.pts, self.tris, self.tn, self.tarea, facet_of,
+                                   t1[~flat], t2[~flat], self.noise, TOL + FLOAT_TOL * float(np.abs(pts).max()))
+        self.facet_of = facet_of
         nf = self.facet_of.max() + 1
         self.ftris = _groups(self.facet_of)
         self.farea = np.bincount(self.facet_of, self.tarea, nf)
@@ -441,6 +460,30 @@ class Mesh:
             value = self.__dict__[name] = lazy.pop(name).unpack()
             return value
         raise AttributeError(name)
+
+    def parted(self, apart):
+        """(mesh, old): this mesh with some of its facets parted, and for each facet of the new mesh the facet it came from.
+        apart: {facet: a label for each of its triangles, in the order of ftris}; a facet is cut between triangles sharing
+        an edge whose labels differ. Each facet keeps its number for the part holding its first triangle, and the other parts
+        are numbered after every facet, so no other facet's number changes."""
+        facet_of = self.facet_of.copy()
+        old = list(range(len(self.fn)))
+        for f in sorted(apart):
+            tris = np.asarray(self.ftris[f])
+            lab = np.asarray(apart[f])
+            e = _edges(self.tris[tris])
+            own = np.repeat(np.arange(len(tris)), 3)
+            order = np.lexsort((e[:, 1], e[:, 0]))
+            e, own = e[order], own[order]
+            sh = np.nonzero(np.all(e[1:] == e[:-1], axis=1))[0]
+            i, j = own[sh], own[sh + 1]
+            same = lab[i] == lab[j]
+            comp = _labels(len(tris), i[same], j[same])
+            for c in np.unique(comp):
+                if c != comp[0]:
+                    facet_of[tris[comp == c]] = len(old)
+                    old.append(f)
+        return Mesh(self.pts, self.tris, facet_of), np.array(old)
 
     def smooth_regions(self):
         nf = len(self.fn)
@@ -1207,51 +1250,89 @@ def analyze(pts, tris):
         if found:
             mesh.mirror = found[0][:2]
             mesh.mirror_skip = symmetry.mirrored(mesh, mesh.mirror)
-    regions = [Region(mesh, g) for g in mesh.smooth_regions()]
-    if mesh.mirror_skip is not None:
-        # (only smooth areas lying wholly on the far side, each a twin of one on the near
-        # side: one crossing the plane is searched as before, from every seed, or another
-        # seed's guess wins there. Skipping the far half of a ring's dome let a cone that
-        # fits it loosely be found first)
-        for region in regions:
-            if not mesh.mirror_skip[region.facets].all():
-                mesh.mirror_skip[region.facets] = False
-        if not mesh.mirror_skip.any():
-            mesh.mirror = mesh.mirror_skip = None
+
+    def regions_of(mesh):
+        regions = [Region(mesh, g) for g in mesh.smooth_regions()]
+        if mesh.mirror_skip is not None:
+            # (only smooth areas lying wholly on the far side, each a twin of one on the near
+            # side: one crossing the plane is searched as before, from every seed, or another
+            # seed's guess wins there. Skipping the far half of a ring's dome let a cone that
+            # fits it loosely be found first)
+            for region in regions:
+                if not mesh.mirror_skip[region.facets].all():
+                    mesh.mirror_skip[region.facets] = False
+            if not mesh.mirror_skip.any():
+                mesh.mirror = mesh.mirror_skip = None
+        return regions
+
+    regions = regions_of(mesh)
     features = []
+
+    # Screw threads first. A crest or root band alone lies on a cylinder, and a whole region
+    # fitted as one has to be cut at every turn, since a cylinder's face can't wind past one:
+    # a thread of 10 turns lost its two bands to 20 faces. Swept along the helix they are one
+    # face each. Only regions no thread has touched are then fitted whole.
+    from . import threads
+    progress.step("looking for screw threads")
+    # (every facet is offered, not only those of smooth regions: a thread is known by the motion
+    # of its whole surface, and a facet is its by lying on one piece of it (threads.patches), not
+    # by how it meets its neighbours. A thread made of pieces that don't quite meet, as OpenSCAD
+    # makes them, has each flank facet fenced off by a step 0.02 mm wide with sharp edges: in no
+    # smooth region, those flanks were never offered, and 2,200 of them on each of two such
+    # threads were left to be built as flat faces, 4,008 planes on one of them)
+    pool = np.arange(len(mesh.farea))
+    if mesh.mirror_skip is not None:
+        # (a facet mirroring onto the mesh is no thread's: mirrored, a thread turns the
+        # other way and lands off the mesh)
+        pool = pool[~mesh.mirror_skip[pool]]
+    found = threads.find(mesh, pool)
+    apart = {}
+    for thread, fids in found:
+        apart.update(threads.parting(mesh, thread, fids))
+    if apart:
+        # (a flat facet lying on a thread across pieces of its profile is parted along them,
+        # before anything else sees the facets: threads.parting)
+        mirror, skip = mesh.mirror, mesh.mirror_skip
+        mesh, old = mesh.parted(apart)
+        mesh.mirror, mesh.mirror_skip = mirror, (None if skip is None else skip[old])
+        regions = regions_of(mesh)
+        found = [(thread, np.nonzero(np.isin(old, fids))[0]) for thread, fids in found]
+    screws = []
+    for thread, fids in found:
+        screws += threads.patches(mesh, thread, fids)
+    claimed = [int(f) for x in screws for f in x.facets]
+    for region in regions:
+        region.free &= ~np.isin(region.facets, claimed)
+
+    if SOURCE_CHECK or PIPE_SIMPLE:
+        _measure_statement(mesh)
+        # (the workers' copy of the mesh must carry the measure: shared before it, by the thread search, it is
+        # shared again; otherwise a pooled run and a sequential one would differ)
+        mesh.__dict__.pop("shared_as", None)
+
+    # The extrusion the part is built on (prism.py, DESIGN_PRISM), before any surface is looked for: its curved walls
+    # are cylinders on its direction, with the radii its outline states. A thread's facets are already taken. (Its
+    # axes then serve pass 0b, and its cylinders are walls for the fillets between flat faces.)
+    from . import prism
+    if prism.ON:
+        progress.step("looking for the extrusion the part is built on")
+        features += _prism_pass(mesh, regions, claimed)
 
     # Pass 0: smooth regions that are all one surface, fitted whole.
     progress.step("fitting whole smooth areas")
     for region in regions:
-        if len(region.facets) >= 6:
+        if len(region.facets) >= 6 and region.free.all():
             best = _whole_region(mesh, region)
             if best:
                 feature, idx, _ = best
                 region.free[idx] = False
                 features.append(feature)
 
-    # Screw threads, among the curved facets still unexplained: before any pass that
-    # tries surfaces round known axes (a thread's crest, root and flanks lie close to a
-    # cylinder or cone on its own axis, which is often a hole's too) or the loose pass
-    # (which would take pieces of them for cylinders and cones)
-    from . import threads
-    progress.step("looking for screw threads")
-    free = [region.facets[region.free] for region in regions]
-    if mesh.mirror_skip is not None:
-        # (a facet mirroring onto the mesh is no thread's: mirrored, a thread turns the
-        # other way and lands off the mesh)
-        free = [f[~mesh.mirror_skip[f]] for f in free]
-    screws = []
-    for thread, fids in threads.find(mesh, np.concatenate(free) if free else np.zeros(0, int)):
-        screws += threads.patches(mesh, thread, fids)
-    claimed = [int(f) for x in screws for f in x.facets]
-    for region in regions:
-        region.free &= ~np.isin(region.facets, claimed)
     # a thread usually ends in a countersink or chamfer round its own axis, and runs on
     # into a plain bore: tried on that axis before pass 1 can cut them into strips that
     # each fit a cylinder of their own. Held to the thread's own tolerance: the CAD
     # program drew them together, both a hundredth or so off true.
-    axes = [(t.a, t.d, 2 * float(t.profile[:, 1].max()) + 3) for t in {id(p.model.thread): p.model.thread for p in screws}.values()]
+    axes = [(t.a, t.d, 2 * t.outer + 3) for t in {id(p.model.thread): p.model.thread for p in screws}.values()]
     ends = _axis_pass(mesh, regions, axes, threads.ON_TOL + mesh.noise) if axes else []
     thread_axes = axes
 
@@ -1954,6 +2035,53 @@ def half_rings(mesh, feature):
     return out
 
 
+def _prism_pass(mesh, regions, claimed):
+    """prism.read on this mesh, its stated arcs made features: a cylinder along the prism's direction through the arc's
+    centre, on the facets wholly made of that arc's wall triangles and still free. Nothing when the part isn't one
+    prism (the reading says why)."""
+    from . import prism
+    try:
+        size = float(np.linalg.norm(mesh.pts.max(0) - mesh.pts.min(0)))
+        taken = np.concatenate([mesh.ftris[f] for f in claimed]) if claimed else None
+        # (tol: MMM's cad tolerance at the default quality, pipeline.auto_tolerance; it only caps tau)
+        got = prism.read(mesh.pts, mesh.tris, 5e-4 * size * (1.4 - 0.6 * 0.7), _mesh_tol + mesh.noise,
+                         groups=mesh.ftris, taken=taken)
+    except Exception as e:
+        faults.caught(e)
+        print(f"  extrusion reading didn't work ({type(e).__name__}: {e}); surfaces are looked for as usual", flush=True)
+        return []
+    if got.refused:
+        print(f"  no extrusion read: {got.refused}", flush=True)
+        return []
+    owner = {}
+    for region in regions:
+        for k, f in enumerate(region.facets):
+            owner[int(f)] = (region, k)
+    out = []
+    for a in got.arcs:
+        if not len(a.tris):
+            continue
+        mine = np.zeros(len(mesh.tris), bool)
+        mine[a.tris] = True
+        fids = [int(f) for f in np.unique(mesh.facet_of[a.tris])
+                if mine[mesh.ftris[f]].all() and int(f) in owner and owner[int(f)][0].free[owner[int(f)][1]]]
+        if not fids:
+            continue
+        feature = _feature(mesh, Revolved(a.axis, got.d, line=(a.radius, 0.0)), fids, a.convex)
+        if feature is None:
+            continue
+        feature.__dict__["rolled"] = True       # (sure of its surface: see _merge_same_surface)
+        feature.__dict__["prism"] = True
+        for f in fids:
+            region, k = owner[f]
+            region.free[k] = False
+        out.append(feature)
+    print(f"  extrusion along ({got.d[0]:.4f}, {got.d[1]:.4f}, {got.d[2]:.4f}): {len(got.levels)} cap levels, "
+          f"{sum(got.stated)} of {len(got.loops)} outline loops stated, {len(out)} curved walls taken as cylinders",
+          flush=True)
+    return out
+
+
 def snap(mesh, features, round_unit=None):
     """Design intent: equal radii made exactly equal, near-axis-aligned axes made exact,
     and (with round_unit "mm" or "inch") radii set to round values. Each change is kept
@@ -2429,9 +2557,69 @@ def _lands(mesh, regions, axes):
     return out
 
 
+def _measure_statement(mesh):
+    """DESIGN_SOURCE_CHECK: how exactly this mesh's corners state its surfaces, measured on the mesh alone, and
+    whether it is a clean mesh. The precision is the stated rule's own measure (mmm/cad.py Segmenter._stated_accuracy,
+    moved here, on this front end's flat facets): four times the lower quartile of how far the corners of its exactly
+    flat facets of four or more triangles stand off their own best plane (thin strips left out), no less than the
+    float32 rounding at the part's size or 2e-5 mm, at most a tenth of the tolerance. The kind is MMM's own
+    (fidelity.mesh_kind: scan, coarse or clean), at the tolerance the pipeline gives the body
+    (pipeline.auto_tolerance, "cad", the run's quality). Sets mesh.source_p on a clean mesh, else None."""
+    from mmm import fidelity
+    from mmm.pipeline import auto_tolerance
+    idx = np.unique(mesh.tris)
+    V = mesh.pts[idx]
+    F = np.searchsorted(idx, mesh.tris)
+    diag = float(np.linalg.norm(V.max(0) - V.min(0)))
+    tol = auto_tolerance(diag, "cad", 0.7 if KIND_QUALITY is None else KIND_QUALITY)
+    M = fidelity.mesh_surface(V, F)[0]
+    kind = fidelity.mesh_kind(M, tol)
+    # (the groups are MMM's own exactly flat groups: planar_regions at the Segmenter's fine tolerance, so this is
+    # the same quantity the stated rule later reads, measured earlier; this front end's facets, joined within
+    # 0.05 deg and by grid noise, read 3 to 15 times higher on 00000492, 00001334, 00001703 and 00004273)
+    from mmm.meshio import EdgeTopology, face_normals_areas
+    from mmm.planar import planar_regions
+    topo = EdgeTopology(V, F)
+    fn, fa = face_normals_areas(V, F)
+    fine = min(tol * 0.05, 2e-6 * diag)
+    lab, _ = planar_regions(V, F, topo, fn, fa, max(fine, 1e-9))
+    counts = np.bincount(lab)
+    big = np.nonzero(counts >= 4)[0]
+    order = np.argsort(lab, kind="stable")
+    starts = np.r_[0, np.cumsum(counts)]
+    worst = []
+    for g in big[np.argsort(-counts[big], kind="stable")][:400]:
+        gf = order[starts[g]:starts[g + 1]]
+        T = F[gf]
+        e = np.sort(np.r_[T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], axis=1)
+        u, c = np.unique(e, axis=0, return_counts=True)
+        out = u[c == 1]
+        if len(out):
+            lmax = float(np.linalg.norm(V[out[:, 0]] - V[out[:, 1]], axis=1).max())
+            if lmax > 0 and lmax >= 3.0 * float(fa[gf].sum()) / lmax:
+                continue        # (a chord's strip on a round: flat only to the grouping's limit)
+        P = V[np.unique(T)]
+        q = P - P.mean(0)
+        n = np.linalg.svd(q, full_matrices=False)[2][2]
+        worst.append(float(np.abs(q @ n).max()))
+    rounding = 4.0 * float(np.spacing(np.float32(np.abs(V).max())))
+    seen = 4.0 * float(np.percentile(worst, 25)) if worst else 0.0
+    p = float(min(max(seen, rounding, 2e-5), 0.1 * tol))
+    mesh.source_info = dict(kind=kind, precision=p, seen=seen / 4.0, groups=len(worst), tol=tol,
+                            noise=float(M.noise), deflection=float(M.deflection), thin=float(M.thin))
+    # (no exactly flat group to measure: the mesh states nothing, whatever its kind. A synthetic scan, a known shape
+    # with 0.005 to 0.02 mm of noise, has none, and its precision would read the 2e-5 mm floor; MMM's noise measure
+    # read it clean twice, 0 on the noisy cam lobe)
+    mesh.source_p = p if kind == "clean" and worst else None
+    progress.step(f"the mesh is {kind} (noise {M.noise:.2g} mm, chordal deflection {M.deflection:.2g} mm, at a "
+                  f"tolerance of {tol:.2g} mm; {len(worst)} exactly flat group(s) measured)" + (f"; its corners state its surfaces to {p:.2g} mm, so a cylinder "
+                  f"fitted to a blend's corners must hold them that closely" if mesh.source_p else
+                  ", so corner-fitted cylinders keep the usual limit and pipes stay pipes"))
+
+
 def corner_surface(mesh, facets):
-    """A cylinder or cone feature through every corner of these facets, its axis fitted
-    to the corners alone, or None. On a coarse export a gentle curve can be a few big
+    """A cylinder feature through every corner of these facets, its axis fitted to the
+    corners alone, or None (only a cylinder is fitted: no cone, torus or sphere). On a coarse export a gentle curve can be a few big
     triangles cutting across it at a slant: their normals aren't square to the axis, so
     the guesses from normals all go astray, and the area came out as fragments of
     cylinders with mismatched radii, then a smooth blend (the gutter mount's slope:
@@ -2469,6 +2657,9 @@ def corner_surface(mesh, facets):
     tol = CORNER_FIT_DEV + mesh.noise
     if np.abs(fit.fun).max() > tol or not 0 < fit.x[4] < CORNER_FIT_MAX_R:
         return None
+    p = mesh.__dict__.get("source_p") if SOURCE_CHECK else None
+    if p and float(np.median(np.abs(fit.fun))) > SOURCE_LIM * p:
+        return None     # (DESIGN_SOURCE_CHECK: a mesh that states its surfaces doesn't state this one)
     axis = d + fit.x[0] * e1 + fit.x[1] * e2
     axis /= np.linalg.norm(axis)
     model = Revolved(c0 + fit.x[2] * e1 + fit.x[3] * e2, axis, line=(float(fit.x[4]), 0))

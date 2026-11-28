@@ -190,6 +190,15 @@ def _remove(path):
 _setup()
 
 
+def own_run():
+    """This process converts a file of its own (one part of a project split into parts, in a process of its own,
+    merged._parts_in_processes): it collects its own faults and its workers', in a file of its own, where a
+    worker would hand them to the process that started it."""
+    os.environ.pop(FILE, None)
+    _own_file[0] = None
+    _setup()
+
+
 def reset():
     """A new conversion in this process (the workers stay up and share the file)."""
     with _lock:

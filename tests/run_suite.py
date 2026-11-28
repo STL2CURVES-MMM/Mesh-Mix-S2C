@@ -89,7 +89,10 @@ def main():
     ap.add_argument("--presets", default="exact,cad")
     ap.add_argument("--only", default="")
     ap.add_argument("--skip", default="huge")
-    ap.add_argument("--timeout", type=int, default=900)
+    # (seconds for one conversion. 900 until 2026-11-28: the organic model under the CAD preset took 790 to 891 s on the
+    # hosted 4-core machines at the sync before, and then ran past it. The engine is slow on large smooth regions,
+    # which is known and not mended yet; the limit is there to catch a hang, not to measure that)
+    ap.add_argument("--timeout", type=int, default=1800)
     ap.add_argument("--render", action="store_true")
     ap.add_argument("--reread", action="store_true")
     ap.add_argument("--json-out", default=os.path.join(OUT, "suite.json"))

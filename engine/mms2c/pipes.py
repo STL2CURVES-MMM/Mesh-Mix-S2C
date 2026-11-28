@@ -1,3 +1,4 @@
+# Modified 2026-11-21 (design-intent prototype, NOT FOR MERGING; with DESIGN_PIPE_SIMPLE=1): on a mesh that states its surfaces, a pipe whose corners a torus or cylinder holds at the measured precision becomes that surface (simple_pipes).
 """
 Fillets along curved edges, as pipes.
 
@@ -20,6 +21,7 @@ import functools
 import math
 
 import numpy as np
+from mmm import faults
 import scipy.sparse as sp
 from scipy.interpolate import BSpline
 from scipy.sparse.csgraph import connected_components, minimum_spanning_tree, shortest_path
@@ -474,6 +476,66 @@ def _long_straight(mesh, f):
         return False
     P = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in f.facets]))]
     return float(np.ptp((P - m.a) @ m.d)) >= LONG_STRAIGHT * m.line[0]
+
+
+def simple_pipes(mesh, features):
+    """DESIGN_PIPE_SIMPLE, on a mesh that states its surfaces (mesh.source_p): each pipe whose own corners a torus (its
+    spine's control points on a circle) or a cylinder (on a line) holds, its median corner within
+    features.SOURCE_LIM of the precision and its facets' middles within MAX_SAG, becomes that surface. A rolling-ball
+    fillet along a circle is a torus; along any other path no simple surface holds it and it stays a pipe."""
+    from . import features as F
+    p = mesh.source_p
+    out, n = [], 0
+    for f in features:
+        if not isinstance(f.model, Pipe):
+            out.append(f)
+            continue
+        fac = np.asarray(f.facets)
+        P = mesh.pts[np.unique(np.concatenate([mesh.fverts[a] for a in fac]))]
+        C = np.asarray(f.model.C, float)
+        guesses = []
+        if len(C) >= 3:
+            c0 = C.mean(0)
+            _, sv, vt = np.linalg.svd(C - c0, full_matrices=False)
+            guesses.append(F.Revolved(c0, vt[0], line=(f.model.r, 0)))       # a straight spine: a cylinder
+            uv = (C - c0) @ vt[:2].T
+            M = np.c_[2 * uv, np.ones(len(uv))]
+            sol = np.linalg.lstsq(M, (uv ** 2).sum(1), rcond=None)[0]
+            R = float(np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 0.0)))
+            if R > f.model.r:
+                cen = c0 + sol[0] * vt[0] + sol[1] * vt[1]
+                guesses.append(F.Revolved(cen, vt[2], circle=(R, float(cen @ vt[2]), f.model.r)))  # a circular one: a torus
+        best = None
+        for g in guesses:
+            try:
+                m = F._tube_fit(P, g)
+                med = float(np.median(np.abs(m.signed(P))))
+            except Exception as fault:
+                faults.caught(fault)
+                continue
+            if med <= F.SOURCE_LIM * p and (best is None or med < best[0])                     and not (np.abs(m.signed(mesh.fcent[fac])) > F.MAX_SAG).any():
+                best = (med, m)
+        if best is None:
+            out.append(f)
+            continue
+        ok, outward, _ = F.Region(mesh, fac)._test(best[1], np.arange(len(fac)))
+        if (outward != outward[0]).any():
+            out.append(f)
+            continue
+        F._loose, F._anchored = True, True      # (the corners are the evidence)
+        try:
+            g = F._feature(mesh, best[1], fac, bool(outward[0]))
+        finally:
+            F._loose, F._anchored = False, False
+        g.parts = tuple(getattr(f, "parts", ()) or ())
+        out.append(g)
+        n += 1
+    if n:
+        from . import progress
+        progress.step(f"{n} pipe(s) replaced by the torus or cylinder their corners lie on, as exactly as the mesh "
+                      f"states its surfaces")
+    mesh.__dict__["pipes_simple"] = mesh.__dict__.get("pipes_simple", 0) + n
+    return out
 
 
 def add_pipes(mesh, features):

@@ -36,3 +36,21 @@ def test_no_import_of_mmm_goes_through_mms2c():
                 text = f.read()
             assert "mms2c.mmm" not in text and "stl2curves.mmm" not in text, name
             assert "from .mmm" not in text, name
+
+
+def test_the_standing_settings_reach_mmm_when_it_is_imported_alone():
+    """The app's engine and these tests import mmm directly. Its modules read the standing settings as they are
+    imported, and mms2c's __init__ sets them, so mmm must load mms2c first (mmm/__init__.py). A fresh process shows
+    it: there the settings are in the environment after `import mmm` alone, and mmm.cad has read one of them."""
+    import subprocess
+    import sys
+
+    code = ("import os, sys\n"
+            f"sys.path.insert(0, {ENGINE!r})\n"
+            "import mmm\n"
+            "missing = [k for k, v in sys.modules['mms2c'].STANDING.items() if os.environ.get(k) != v]\n"
+            "import mmm.cad as cad\n"
+            "print(len(missing), cad.TIER_STRIPS == int(sys.modules['mms2c'].STANDING['DESIGN_TIER_STRIPS']))\n")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("DESIGN_", "EFF_")) and k != "MM_S2C_NO_STANDING"}
+    out = subprocess.run([sys.executable, "-E", "-s", "-c", code], env=env, capture_output=True, text=True, timeout=300)
+    assert out.stdout.split() == ["0", "True"], out.stdout + out.stderr

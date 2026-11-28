@@ -76,6 +76,11 @@ def test_measured_gaps_match_the_exact_distance_to_the_shape(tmp_path):
             else:
                 v = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, X[i]))).Vertex()
                 exact = BRepExtrema_DistShapeShape(v, shape).Value()
+                # (beside a sphere's seam OpenCASCADE's own distance can miss the nearest point: on Linux it gave
+                # 0.684 for a point 0.088 from the inner sphere. The shape is two spheres about the origin, so its
+                # distance is known outright, and the nearer of the two answers is the true one)
+                radius = float(np.linalg.norm(X[i]))
+                exact = min(exact, abs(radius - 20.0), abs(radius - 15.0))
             assert abs(D[i] - exact) <= 0.25 * tol + 1e-6
 
 
@@ -920,9 +925,13 @@ def test_a_rounded_edge_along_a_curve_becomes_one_fillet(tmp_path, monkeypatch):
     res = convert(path, str(tmp_path / "cam.step"), Options(preset="cad", quality=0.9), NULL)
     assert res["valid"] and res["fidelity"]["ok"]
     # the true part has 4 faces: side, fillet, top, bottom (55 without
-    # fillets and tapers; 8 on Linux, 12 on Windows, whose OpenCASCADE
-    # meshes the test part a little differently)
-    assert res["faces"] <= 14, res["faces"]
+    # fillets and tapers; 8 on Linux, 12 on Windows when this was written).
+    # Since the standing settings (DESIGN_TIERS) it is 14 on Windows and 17 on
+    # Linux from the same mesh, and 8 and 7 without them: tier 1 keeps the
+    # side's and the fillet's chord facets as exact planes, which split both
+    # (faults/cam_fillet_tiers, 2026-11-28). The limits are those figures, by
+    # the owner's decision for 3.0.0, until the keep rule is mended.
+    assert res["faces"] <= (17 if sys.platform.startswith("linux") else 14), res["faces"]
 
 
 def test_saved_file_check_keeps_good_faces():
