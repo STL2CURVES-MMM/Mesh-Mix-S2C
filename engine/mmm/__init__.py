@@ -1,4 +1,9 @@
 """Manifold Mesh Mix conversion engine."""
+# Modified 2026-11-27 for Mesh Mix-S2C: mms2c is imported first. Its __init__ sets the standing engine settings and
+# pins the BLAS kernel, and this package's modules read those settings as they are imported. Here the two packages sit
+# side by side, so without this line the app's engine (mmm_engine.py, mmm/cli.py) and the tests, which import mmm
+# directly, ran with none of the standing settings.
+import mms2c  # noqa: F401
 __version__ = "2.0.1"
 
 
