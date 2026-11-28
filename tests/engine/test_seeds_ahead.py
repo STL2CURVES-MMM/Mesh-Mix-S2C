@@ -192,4 +192,12 @@ def test_seeds_ahead_give_the_plain_loops_segmentation(shape, tiers, held, monke
             assert [r.kind for r in ahead.regions] == [r.kind for r in plain.regions]
     finally:
         workers.stop()
-    assert any(used), "the workers never took part: the test showed nothing"
+    if not any(used):       # (say why, since it differs by machine: too little free memory, or other numbers)
+        free = workers._free_memory()
+        workers.start(len(sh.F))
+        pool = workers.get()
+        why = (f"free memory {None if free is None else round(free / 2**30, 2)} GB, {workers._workers_for(len(sh.F))} of "
+               f"{workers.WORKERS} workers wanted, pool {'up' if pool is not None else 'not up'}, same numbers "
+               f"{None if pool is None else workers.same_numbers(pool)}")
+        workers.stop()
+        raise AssertionError("the workers never took part: the test showed nothing (" + why + ")")

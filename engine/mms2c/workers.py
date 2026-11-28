@@ -82,6 +82,16 @@ def _free_memory():
             if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
                 return None
             return status.free
+        # (Linux counts the files it has cached as used, and gives them up when asked: on a machine that has run a
+        # while almost nothing is "free", and going by that alone the engine gave itself one worker, or none.
+        # MemAvailable is what a program can still have)
+        try:
+            with open("/proc/meminfo", encoding="ascii") as f:
+                for line in f:
+                    if line.startswith("MemAvailable:"):
+                        return int(line.split()[1]) * 1024
+        except (OSError, ValueError, IndexError):
+            pass
         return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
     except (AttributeError, OSError, ValueError):
         return None

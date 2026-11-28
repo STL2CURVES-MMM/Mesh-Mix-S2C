@@ -76,6 +76,11 @@ def test_measured_gaps_match_the_exact_distance_to_the_shape(tmp_path):
             else:
                 v = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, X[i]))).Vertex()
                 exact = BRepExtrema_DistShapeShape(v, shape).Value()
+                # (beside a sphere's seam OpenCASCADE's own distance can miss the nearest point: on Linux it gave
+                # 0.684 for a point 0.088 from the inner sphere. The shape is two spheres about the origin, so its
+                # distance is known outright, and the nearer of the two answers is the true one)
+                radius = float(np.linalg.norm(X[i]))
+                exact = min(exact, abs(radius - 20.0), abs(radius - 15.0))
             assert abs(D[i] - exact) <= 0.25 * tol + 1e-6
 
 
