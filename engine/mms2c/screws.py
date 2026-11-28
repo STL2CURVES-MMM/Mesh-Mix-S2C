@@ -1,3 +1,5 @@
+# Modified 2026-11-24 (profile surfaces; with EFF_ROTATED_ONCE=1, the same output): _landed_points takes rotation's reach from _land where it was just measured.
+# Modified 2026-11-24 (profile surfaces; with EFF_THREAD_POOL=1, the same output): _test_axis's lead trials are a module function (_try_lead), run on the worker pool with their rows joined in order.
 """Screw threads found from the surface's own screw motion, whatever made the mesh.
 
 A thread's defining property: moved by its own screw motion, through any angle, a point of it lands back on the
@@ -1052,6 +1054,106 @@ def _untold(r, rho):
     return math.degrees(math.atan(r["lead"] / (2 * math.pi * max(rho, 1e-9)))) < LEAN_TELL
 
 
+def _try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks):
+    """_test_axis's trial of one lead (its readings and the scan's dips): the rows it adds, in order. It reads only these
+    arguments, so trials can run anywhere in any order (EFF_THREAD_POOL) and their rows be joined in the order asked."""
+    rows = []
+    fresh = lambda L_, h_: not any(h_ == h2 and abs(L_ - L2) < SAME_LEAD * L_ for L2, h2 in taken)
+    sure = lambda r: verdict(dict(r, flank_twisted=max(r["flank_twisted"], first_flanks))) and r["sc"] == 1.0 and r["D3"] <= TIGHT * r["Dr"]
+    start = len(rows)
+    # (the reading as read is judged about this axis, on these points: rotation's reach there is Dr0, measured once. Measured again in the judge, it was a tenth of
+    # the whole search's time, timed side by side on 54 parts, with every reading the same)
+    as_read = _judged(S, X, N, c, a, L, h, k, rm, span, Dr0)
+    rows.append(as_read)
+    if sure(as_read) and not k:
+        slope = _crest_slope(X, c, a)
+        if slope is None or abs(slope) < MIN_TAPER:
+            return rows
+    # (then refined, so that an axis a degree off, as facet normals leave it, has a chance: on a fine thread it lands nowhere until it has been. Leaning surfaces rotation doesn't move, cones,
+    # stay out: they land better and better as the lead goes to nothing, which pulled a true 1.000 down to 0.617. Cylinders stay, since they say where the axis is and nothing of the lead)
+    use = ~(flank0 & ~(Dr0 > TWIST_FLOOR * min(L, rm)))
+    if use.sum() < MIN_MEMBERS:
+        return rows
+    nc, na, nL, nk = _refined(S, X[use], N[use], c, a, L, h, k, bool(k), as_read.get("cover"))
+    nk = _no_slight_taper(nk)
+    if fresh(nL, h):
+        rows.append(_judged(S, X, N, nc, na, nL, h, nk, rm, span))
+    # (a taper only if the crest slopes, which is measured, not guessed from how a straight thread lands: on a thread that tapers, a straight reading at a slightly wrong lead can land well)
+    if not nk:
+        slope = _crest_slope(X[use], nc, na)
+        if slope is not None and abs(slope) >= MIN_TAPER:
+            t = _with_taper(S, X[use], N[use], nc, na, nL, h)
+            if t is not None and fresh(t[2], h):
+                tapered = _judged(S, X, N, t[0], t[1], t[2], h, t[3], rm, span)
+                if verdict(tapered):
+                    # (a taper that earned its place is this thread better told, so the straight readings it grew from leave the choice: on a coarse mesh one of them lands
+                    # nearly as well, and won on sharpness by chance, so a 1:16 Acme came out straight at 3.994 for 4.000)
+                    del rows[start:]
+                rows.append(tapered)
+    return rows
+
+
+def _try_lead_job(key, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks):
+    """In a worker: _try_lead on the surface shared under key (EFF_THREAD_POOL)."""
+    from . import workers
+    S = workers.load(key)
+    S.workers = 1           # (the worker's tree queries on its own core: its siblings have the others)
+    return _try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks)
+
+
+def _trials(S, X, N, c, a, jobs, rm, span, Dr0, flank0, taken, first_flanks):
+    """The rows of these trials (L, h, k), joined in the order given: on the worker pool when there is one with this
+    process's numbers and more than one trial (EFF_THREAD_POOL), else one after another here. The same rows either way."""
+    if _THREAD_LOG:
+        _trial_count(jobs)
+    if _THREAD_POOL and len(jobs) >= 2:
+        from . import workers
+        pool = workers.get(wait=False)
+        if _THREAD_LOG:
+            _TRIAL_STATS["pool up" if pool is not None else "no pool yet"] = _TRIAL_STATS.get("pool up" if pool is not None else "no pool yet", 0) + 1
+        if pool is not None and workers.same_numbers(pool):
+            from mmm import faults
+            key = getattr(S, "_pool_key", None)
+            if key is None:
+                try:
+                    key = workers.share(S)
+                    S._pool_key = key
+                except Exception as fault:
+                    faults.caught(fault)
+                    key = None
+            if key is not None:
+                futs = [pool.submit(_try_lead_job, key, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks)
+                        for L, h, k in jobs]
+                out = []
+                for (L, h, k), f in zip(jobs, futs):
+                    try:
+                        out.extend(f.result() if faults.clean(f) else _try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks))
+                    except Exception as fault:
+                        faults.caught(fault)
+                        out.extend(_try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks))
+                return out
+    out = []
+    for L, h, k in jobs:
+        out.extend(_try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks))
+    return out
+
+
+_ROTATED_ONCE = __import__("os").environ.get("EFF_ROTATED_ONCE", "1") == "1"   # (profile surfaces) _landed_points takes rotation's reach from _land where it was just measured (the same numbers)
+_THREAD_LOG = __import__("os").environ.get("EFF_THREAD_LOG", "0") == "1"   # (measurement) how the lead trials were asked: calls by their number of trials, and whether a pool was up
+_TRIAL_STATS = {}
+
+
+def _trial_count(jobs):
+    import atexit
+    if not _TRIAL_STATS:
+        atexit.register(lambda: print("THREADLOG", sorted(_TRIAL_STATS.items(), key=str), flush=True))
+    k = f"{min(len(jobs), 9)} trials"
+    _TRIAL_STATS[k] = _TRIAL_STATS.get(k, 0) + 1
+
+
+_THREAD_POOL = __import__("os").environ.get("EFF_THREAD_POOL", "1") == "1"   # (profile surfaces) an axis's lead trials on the worker pool, their rows joined in order (the same numbers)
+
+
 def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     """Readings first, the scan on demand. Returns the rows, none of them a thread already found."""
     rho, z, th = scanned
@@ -1066,41 +1168,8 @@ def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     Dr0 = rotated(S, X, a, c)
     flank0 = np.abs(N @ c) >= LEAN
 
-    def tried(L, h, k):
-        start = len(rows)
-        # (the reading as read is judged about this axis, on these points: rotation's reach there is Dr0, measured once. Measured again in the judge, it was a tenth of
-        # the whole search's time, timed side by side on 54 parts, with every reading the same)
-        as_read = _judged(S, X, N, c, a, L, h, k, rm, span, Dr0)
-        rows.append(as_read)
-        if sure(as_read) and not k:
-            slope = _crest_slope(X, c, a)
-            if slope is None or abs(slope) < MIN_TAPER:
-                return
-        # (then refined, so that an axis a degree off, as facet normals leave it, has a chance: on a fine thread it lands nowhere until it has been. Leaning surfaces rotation doesn't move, cones,
-        # stay out: they land better and better as the lead goes to nothing, which pulled a true 1.000 down to 0.617. Cylinders stay, since they say where the axis is and nothing of the lead)
-        use = ~(flank0 & ~(Dr0 > TWIST_FLOOR * min(L, rm)))
-        if use.sum() < MIN_MEMBERS:
-            return
-        nc, na, nL, nk = _refined(S, X[use], N[use], c, a, L, h, k, bool(k), as_read.get("cover"))
-        nk = _no_slight_taper(nk)
-        if fresh(nL, h):
-            rows.append(_judged(S, X, N, nc, na, nL, h, nk, rm, span))
-        # (a taper only if the crest slopes, which is measured, not guessed from how a straight thread lands: on a thread that tapers, a straight reading at a slightly wrong lead can land well)
-        if not nk:
-            slope = _crest_slope(X[use], nc, na)
-            if slope is not None and abs(slope) >= MIN_TAPER:
-                t = _with_taper(S, X[use], N[use], nc, na, nL, h)
-                if t is not None and fresh(t[2], h):
-                    tapered = _judged(S, X, N, t[0], t[1], t[2], h, t[3], rm, span)
-                    if verdict(tapered):
-                        # (a taper that earned its place is this thread better told, so the straight readings it grew from leave the choice: on a coarse mesh one of them lands
-                        # nearly as well, and won on sharpness by chance, so a 1:16 Acme came out straight at 3.994 for 4.000)
-                        del rows[start:]
-                    rows.append(tapered)
-
-    for L, h in readings:
-        if fresh(L, h) and L >= 0.1:
-            tried(L, h, 0.0)
+    rows.extend(_trials(S, X, N, c, a, [(L, h, 0.0) for L, h in readings if fresh(L, h) and L >= 0.1], rm, span, Dr0, flank0,
+                        taken, first_flanks))
     # (a reading that passes on long moves and lands tight is sure. One that passes loosely, or only on short moves, may be near the true lead, not on it: the scan looks too. An axis
     # whose surfaces read leads that all failed outright has nothing near a thread to look round, and on parts with none, scanning such axes cost 10 s of every 27; an axis with no
     # reading at all, the whole part's or a stack of cones', is scanned as before, and every known thread only the scan finds came from one. A reading that failed only on how
@@ -1113,10 +1182,12 @@ def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
         cell = max(0.02, 0.004 * rm)
         fit = float(np.polyfit(z, rho, 1)[0])
         longest = min(max(6 * rm, 3.0), max(span / MIN_WINDING, 0.3))
+        jobs = []
         for k0 in ((0.0, fit) if abs(fit) >= 0.004 else (0.0,)):
             for L, h in _dips(rho - k0 * z, z, th, SHORTEST_LEAD, longest, cell):
                 if fresh(L, h):
-                    tried(L, h, _best_taper(rho, z, th, L, h, cell, k0) if k0 else 0.0)
+                    jobs.append((L, h, _best_taper(rho, z, th, L, h, cell, k0) if k0 else 0.0))
+        rows.extend(_trials(S, X, N, c, a, jobs, rm, span, Dr0, flank0, taken, first_flanks))
     rows = _without_unearned_tapers(rows)
     for r in rows:
         r["flank_twisted"] = max(r["flank_twisted"], first_flanks)
@@ -1522,7 +1593,11 @@ def _landed_points(S, V, F, thread, rng):
     tested = (np.asarray(s) != 0)
     # (whether rotation moves a point at all is asked at full angles, as when it was judged. A short rotation moves a steep thread less than that limit, and every point of a 6-start nut was lost.
     # Off a part thread's own runs a point isn't moved at all, and tells nothing)
-    moves = (rotated(S, X, a, c) > TWIST_FLOOR * min(L, float(np.linalg.norm((X - a) - np.outer((X - a) @ c, c), axis=1).max()))) & tested
+    # (EFF_ROTATED_ONCE: where the whole thread moves as one at full angles, _land has just measured rotation's reach on
+    # these very points, about this axis; asked again it was 9 calls on 609,609 points on obj_2_REAR, every one a repeat)
+    whole_ = np.isnan(s).all() if np.ndim(s) else True
+    full_ = Dr if (_ROTATED_ONCE and whole_ and thread["scale"] == 1.0) else rotated(S, X, a, c)
+    moves = (full_ > TWIST_FLOOR * min(L, float(np.linalg.norm((X - a) - np.outer((X - a) @ c, c), axis=1).max()))) & tested
     v = X - a
     z = v @ c
     rho = np.linalg.norm(v - np.outer(z, c), axis=1)

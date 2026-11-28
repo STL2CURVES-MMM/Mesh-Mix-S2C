@@ -1,3 +1,16 @@
+# Modified 2026-11-26 (Profile Surfaces; with DESIGN_VERDICT_FACE=1): compare names the face standing farthest off the mesh where no chord
+# explains it (_face_off), and a Verdict past FACE_OFF_LIMIT is poor (face_poor) without changing ok.
+# Modified 2026-11-26 (Profile Surfaces; with DESIGN_JUDGE_SURFACE=1): compare's shape points are drawn in each face
+# triangulation's (u, v) and evaluated on the face's surface, not taken on its triangles (tessellate keeps the (u, v)).
+# Modified 2026-11-24 (profile surfaces; with EFF_NEAREST_SMALL=1, the same output): Surface.nearest's small calls run their tree queries, the exact pass's too, on one thread.
+# Modified 2026-11-24 (profile surfaces; with EFF_NEAREST_SPLIT=1, the same output): Surface.nearest shares a big call's points out among threads in the main process.
+# Modified 2026-11-23 (efficiency review 3, finding 3, group D; with EFF_JUDGE_HAND=1): the first compare of a shape the
+# last build round measured face for face takes that round's triangles, sample points and distances (cad.handed), and
+# measures nothing again but its own extra tests: the reported numbers come from the round's draw of points.
+# Modified 2026-11-23 (efficiency review 3, finding 3, speed only; with EFF_JUDGE_TESS=1): compare takes each face's
+# triangles from the build rounds' measuring where the face is byte for byte the one they meshed (_tessellate_kept).
+# Modified 2026-11-22 (efficiency review G4, speed only): tessellate can be given a shape already read back from its text
+# form and which faces are blown up (as_read, blown), so a worker process meshes exactly what this process would.
 # Modified 2026-11-05 (threads): a Surface can be told how many threads its nearest-point queries use (Surface.workers).
 """How closely a converted shape follows the mesh it came from.
 
@@ -41,15 +54,88 @@ before it is saved.
 # Modified 2026-11-02: tessellate meshes through meshguard, and says which faces came out rougher
 # than asked or not at all (notes); judge and Verdict carry that, so the verdict says what it stands on.
 # Broad handlers call faults.caught.
+# Modified 2026-11-20 (candidate 120, behind DESIGN_CHORD_JUDGE): a far point whose mesh triangle has its corners on its face's own
+# simple surface is the mesh's chord, not the face's error (_chords_let_off), as the fit check in cad.py already holds.
+# Modified 2026-11-22 (efficiency review, speed only, the same numbers): tessellate reads a face's triangles in fewer
+# calls where the face has no location, and its notes also say which faces were meshed from the shape itself and how many
+# nodes each has (for cad._tessellated_cached).
+import os
+
 import numpy as np
 from . import faults
 from . import meshguard
 from scipy.spatial import cKDTree
+import threading as _threading
+
+_NEAREST_SPLIT = os.environ.get("EFF_NEAREST_SPLIT", "1") == "1"   # (profile surfaces) Surface.nearest shares a big call's points out among threads: the same numbers
+_NEAREST_SMALL = os.environ.get("EFF_NEAREST_SMALL", "1") == "1"   # (profile surfaces) Surface.nearest's small calls query on one thread (the same numbers)
+NEAREST_SMALL_MAX = 5000    # points in a call below which its tree queries run on one thread
+NEAREST_SPLIT_MIN = 20000   # points in one call from which they are shared out
+NEAREST_THREADS = 8         # threads they are shared among (measured on 16 cores: 8 best, 3.1 times)
+_PIECES_LOCK = _threading.Lock()
+
+
+_NEAREST_LOG = os.environ.get("EFF_NEAREST_LOG", "0") == "1"   # (measurement) Surface.nearest's calls counted by caller, with repeats of the same points on the same surface
+_NEAREST_SEEN = {}
+
+
+def _nearest_count(surf, P):
+    """(measurement, EFF_NEAREST_LOG) one call: its caller, its points, and whether this surface was asked these very points before"""
+    import atexit
+    import hashlib
+    import sys as _sys
+    f = _sys._getframe(2)
+    who = f"{os.path.basename(f.f_code.co_filename)}:{f.f_code.co_name} < {os.path.basename(f.f_back.f_code.co_filename)}:{f.f_back.f_code.co_name}" if f.f_back else f.f_code.co_name
+    h = (id(surf), hashlib.blake2b(np.ascontiguousarray(P).tobytes(), digest_size=12).digest())
+    if not _NEAREST_SEEN:
+        atexit.register(_nearest_report)
+    st = _NEAREST_SEEN.setdefault("_stats", {})
+    row = st.setdefault(who, [0, 0, 0, 0])
+    row[0] += 1
+    row[1] += len(P)
+    if h in _NEAREST_SEEN:
+        row[2] += 1
+        row[3] += len(P)
+    _NEAREST_SEEN[h] = True
+
+
+def _nearest_report():
+    for who, (n, pts, rep, rpts) in sorted(_NEAREST_SEEN.get("_stats", {}).items(), key=lambda kv: -kv[1][1]):
+        print(f"NEARESTLOG {who}: calls {n}, points {pts}, repeated calls {rep}, repeated points {rpts}", flush=True)
+
+
+def _main_process():
+    """Whether this is the conversion's own process (a worker's threads would crowd the cores its siblings use)"""
+    import multiprocessing
+    return multiprocessing.parent_process() is None
+
+
+def _read_triangulation(tri):
+    """A triangulation's nodes and triangles (0-based) as arrays, in fewer calls than node by node: the same numbers."""
+    P = np.array([tri.Node(i).Coord() for i in range(1, tri.NbNodes() + 1)], dtype=float).reshape(-1, 3)
+    T = np.array([tri.Triangle(i).Get() for i in range(1, tri.NbTriangles() + 1)], dtype=np.int64).reshape(-1, 3) - 1
+    return P, T
 
 # a surface point "faces the wrong way" when its direction differs by more
 # than this from the mesh (faceted meshes of round shapes differ by a few
 # degrees; real wrinkles and dents by much more)
 WRONG_WAY_DEG = 30.0
+# (experimental, candidate 120) the final check lets the mesh's chords off simple faces (_chords_let_off)
+CHORD_JUDGE = os.environ.get("DESIGN_CHORD_JUDGE", "0") == "1"
+# the shape's sample points lie on its faces' own surfaces (drawn in each face triangulation's (u, v)), not on the
+# triangles that stand in for them, which can stand far off a face (00000817: 0.62 mm off a B-spline face, which was
+# judged 0.044 in memory and 0.427 read back): see compare
+JUDGE_SURFACE = os.environ.get("DESIGN_JUDGE_SURFACE", "0") == "1"
+# a file with any face standing farther than FACE_OFF_LIMIT off its mesh, where the mesh's chords don't explain it, is
+# poor (the owner, 2026-11-26, "Rule 1 works": on the gate's 243 it marked 11 parts, all off the designer's own faces
+# too; none of the 17 guards). It draws on the faces' own surfaces, so it implies JUDGE_SURFACE
+VERDICT_FACE = os.environ.get("DESIGN_VERDICT_FACE", "0") == "1"
+JUDGE_SURFACE = JUDGE_SURFACE or VERDICT_FACE
+FACE_OFF_LIMIT = 0.25   # mm: the farthest a face may stand off its mesh, chords apart (VERDICT_FACE)
+FACE_CHORD_ON = 0.002   # mm: a mesh corner this near a face's surface lies on it (the chord test's corners)
+# with JUDGE_SURFACE: the fewest sample points a face gets, however small: spread by area alone, el-box-cover_r4's torus of
+# 1.1 mm2 (in a part of 1.7e4 mm2) got a handful, and its judged max ran 0.11 to 0.25 mm by seed against a true 0.254
+FACE_MIN_POINTS = 200
 # triangles whose directions differ by less than this (degrees) belong to one flat facet
 # when telling a lone crease from curvature (see _bend_continues)
 FACET_DEG = 0.5
@@ -196,7 +282,7 @@ def _onto_surface(face, P):
     return out
 
 
-def tessellate(shape, deflection, angle=0.25, loose=None, notes=None):
+def tessellate(shape, deflection, angle=0.25, loose=None, notes=None, as_read=False, blown=None):
     """The shape's faces as triangles: (V, F, face index of each triangle).
     notes (a dict, if given): "coarse" gets the faces the mesher only finishes coarser than
     asked (face index -> what they were meshed at), and "unmeshed" those it doesn't finish
@@ -207,7 +293,10 @@ def tessellate(shape, deflection, angle=0.25, loose=None, notes=None):
     0.03 mm inside its surface, so correct faces looked like they missed
     the mesh. A copy with the smallest tolerances is meshed instead (which
     also leaves no fine mesh on the shape itself for the 3D preview to
-    reuse); faces that copy can't mesh are meshed from the shape."""
+    reuse); faces that copy can't mesh are meshed from the shape.
+    as_read: the shape is already the text round trip (_round_trip) of the faces asked about, none of them blown up, as
+    a worker process gets them (cad._tessellated_in_workers): the round trip isn't made again (each one moves a
+    surface's axes by a few ulps, and with them the triangles). blown: whether each face is blown up, if known."""
     from OCP.BRep import BRep_Tool
     from OCP.ShapeFix import ShapeFix_ShapeTolerance
     from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
@@ -228,7 +317,7 @@ def tessellate(shape, deflection, angle=0.25, loose=None, notes=None):
     # a blown-up face is left out of the fine meshing (it would never end),
     # and meshed as it is: coarsely, and its distances from the mesh show
     # what it is
-    blown = [face_blown_up(f) for f in faces]
+    blown = [face_blown_up(f) for f in faces] if blown is None else list(blown)
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 
     B = BRep_Builder()
@@ -244,7 +333,7 @@ def tessellate(shape, deflection, angle=0.25, loose=None, notes=None):
     # trip per face cost test12 35 s; in memory the copies are the same, 14x quicker)
     copy = TopoDS_Compound()
     B.MakeCompound(copy)
-    ex = TopExp_Explorer(_round_trip(comp), TopAbs_FACE)
+    ex = TopExp_Explorer(comp if as_read else _round_trip(comp), TopAbs_FACE)
     while ex.More():
         B.Add(copy, BRepBuilderAPI_Copy(ex.Current(), True, False).Shape())
         ex.Next()
@@ -262,7 +351,10 @@ def tessellate(shape, deflection, angle=0.25, loose=None, notes=None):
     unmeshed = {kept[k] for k in meshed.unmeshed}
     copied = TopExp_Explorer(copy, TopAbs_FACE)
     retry = []
+    retried, nodes = set(), {}      # (faces meshed from the shape itself, and each face's node count: for notes)
     Vs, Fs, ids = [], [], []
+    want_uv = notes is not None and notes.get("want_uv", False)
+    UVs, meshed_from = [], {}
     base = 0
     for fi, (orig, gone) in enumerate(zip(faces, blown)):
         loc = TopLoc_Location()
@@ -289,28 +381,44 @@ def tessellate(shape, deflection, angle=0.25, loose=None, notes=None):
                     unmeshed.discard(fi)
                     break
             retry.append(face)
+            retried.add(fi)
         if tri is not None and tri.NbTriangles() > 0:
             trsf = loc.Transformation()
             n = tri.NbNodes()
-            P = np.empty((n, 3))
-            for i in range(1, n + 1):
-                p = tri.Node(i).Transformed(trsf)
-                P[i - 1] = (p.X(), p.Y(), p.Z())
+            T = None
+            if loc.IsIdentity():
+                # (with no location, Transformed changes nothing: the same numbers in fewer calls)
+                P, T = _read_triangulation(tri)
+            else:
+                P = np.empty((n, 3))
+                for i in range(1, n + 1):
+                    p = tri.Node(i).Transformed(trsf)
+                    P[i - 1] = (p.X(), p.Y(), p.Z())
             if fi in touched_orig:
                 # (meshed at a loose edge's tolerance: back onto the surface,
                 # or a worm gear's correct faces looked off the mesh and were
                 # rebuilt as patches, 141 -> 273 faces)
                 P = _onto_surface(face, P)
             m = tri.NbTriangles()
-            T = np.empty((m, 3), dtype=np.int64)
-            for i in range(1, m + 1):
-                a, b, c = tri.Triangle(i).Get()
-                T[i - 1] = (a - 1, b - 1, c - 1)
+            if T is None:
+                T = np.empty((m, 3), dtype=np.int64)
+                for i in range(1, m + 1):
+                    a, b, c = tri.Triangle(i).Get()
+                    T[i - 1] = (a - 1, b - 1, c - 1)
             if face.Orientation() == TopAbs_REVERSED:
                 T = T[:, ::-1]
+            if want_uv:
+                # (each node's (u, v) on the face it was meshed from, and that face: compare draws its shape points
+                # there and evaluates them on the surface. NaN where the triangulation holds none)
+                if tri.HasUVNodes():
+                    UVs.append(np.array([(tri.UVNode(i).X(), tri.UVNode(i).Y()) for i in range(1, n + 1)]))
+                else:
+                    UVs.append(np.full((n, 2), np.nan))
+                meshed_from[fi] = face
             Vs.append(P)
             Fs.append(T + base)
             ids.append(np.full(m, fi, dtype=np.int64))
+            nodes[fi] = n
             base += n
     # (a fine triangulation would stay on the shape, and the 3D preview, or
     # anything else that meshes it, would reuse it)
@@ -319,12 +427,75 @@ def tessellate(shape, deflection, angle=0.25, loose=None, notes=None):
     if notes is not None:
         notes["coarse"] = coarse
         notes["unmeshed"] = sorted(unmeshed)
+        notes["retried"], notes["nodes"], notes["touched"] = retried, nodes, touched_orig
+        if want_uv:
+            notes["uv"] = np.vstack(UVs) if UVs else np.zeros((0, 2))
+            notes["meshed_from"] = meshed_from
     if not Vs:
         return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), np.zeros(0, dtype=np.int64)
     return np.vstack(Vs), np.vstack(Fs), np.concatenate(ids)
 
 
-def tessellate_faces(faces, deflection, angle=0.25, loose=None, notes=None):
+def _tessellate_kept(shape, deflection, notes):
+    """tessellate(shape, deflection, notes=notes), with each face whose exact key the build rounds' measuring meshed at
+    this fineness (cad.JUDGE_TESS) taking those triangles. Each face is meshed as a copy of its own (see tessellate), so
+    its triangles don't depend on the other faces of the call; the rest are meshed in one call, as before. The judge
+    meshed the finished faces a second time (review 3, finding 3)."""
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    from . import cad
+
+    kept = cad.JUDGE_TESS
+    if not kept:
+        return tessellate(shape, deflection, notes=notes)
+    faces = []
+    ex = TopExp_Explorer(shape, TopAbs_FACE)
+    while ex.More():
+        faces.append(TopoDS.Face(ex.Current()))
+        ex.Next()
+    keys = [(cad._face_key(f), float(deflection)) for f in faces]
+    miss = [i for i, k in enumerate(keys) if k not in kept]
+    if len(miss) == len(faces):
+        return tessellate(shape, deflection, notes=notes)
+    if os.environ.get("EFF_ROUND_LOG") == "1":
+        import sys
+        print(f"EFF judge: {len(faces) - len(miss)} of {len(faces)} faces' triangles taken from the build rounds",
+              file=sys.stderr, flush=True)
+    got = {}
+    sub = {}
+    if miss:
+        Vm, Fm, im = tessellate_faces([faces[i] for i in miss], deflection, notes=sub)
+        base = 0
+        for m, i in enumerate(miss):
+            n = sub.get("nodes", {}).get(m)
+            if n is None:
+                continue
+            got[i] = (Vm[base:base + n], Fm[im == m] - base)
+            base += n
+    notes["coarse"] = {miss[m]: d for m, d in sub.get("coarse", {}).items()}
+    notes["unmeshed"] = sorted(miss[m] for m in sub.get("unmeshed", []))
+    notes["retried"] = {miss[m] for m in sub.get("retried", set())}
+    notes["touched"] = {miss[m] for m in sub.get("touched", set())}
+    notes["nodes"] = {}
+    Vs, Fs, ids, base = [], [], [], 0
+    for i, k in enumerate(keys):
+        pt = kept.get(k) if i not in got else got[i]
+        if pt is None:
+            continue
+        P, T = pt
+        Vs.append(P)
+        Fs.append(T + base)
+        ids.append(np.full(len(T), i, dtype=np.int64))
+        notes["nodes"][i] = len(P)
+        base += len(P)
+    if not Vs:
+        return np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), np.zeros(0, dtype=np.int64)
+    return np.vstack(Vs), np.vstack(Fs), np.concatenate(ids)
+
+
+def tessellate_faces(faces, deflection, angle=0.25, loose=None, notes=None, **kw):
     """Like tessellate, for a list of faces: (V, F, index into ``faces`` of
     each triangle)."""
     from OCP.BRep import BRep_Builder
@@ -336,7 +507,7 @@ def tessellate_faces(faces, deflection, angle=0.25, loose=None, notes=None):
     for f in faces:
         B.Add(comp, f)
     # a compound keeps its faces in the order they were added
-    return tessellate(comp, deflection, angle, loose, notes)
+    return tessellate(comp, deflection, angle, loose, notes, **kw)
 
 
 def _tri_normals(V, F):
@@ -671,6 +842,64 @@ def sample(V, F, n, rng):
     return P, tri
 
 
+def sample_on_faces(V, F, n, rng, UV, owner, meshed_from, floor_out=None):
+    """sample(V, F, n, rng), the same draw (the same calls on rng, so the same triangles and weights), with each point
+    then put on its face's own surface: the triangle's corners' (u, v) mixed by the same weights and evaluated on the
+    face the triangulation was made from (DESIGN_JUDGE_SURFACE). A triangle stands in for its face only to within the
+    mesher's sag, which can be far rougher than asked: 00000817's B-spline face, meshed at 0.011 mm, had triangle
+    middles 0.62 mm off it, and a judge sampling them read 0.044 where the face stood 0.427 mm off the mesh (the same
+    face, read back from its STEP file, meshed differently and showed it). Points of a face whose triangulation holds
+    no (u, v), or whose evaluation fails, keep their place on the triangle. Every face gets at least FACE_MIN_POINTS; those
+    extra points weigh a small face far above its share of the surface, so they serve maxima (a face's worst point, the
+    face rule) and not shares: ``floor_out``, a list if given, receives a mask of them, which compare leaves out of its
+    percentiles and wrong-way shares (a 0.1 mm notch of 0.06 mm2 on a 10 mm box, at 200 points a face, moved the 99.9th
+    percentile past its limit). Returns (points, triangle of each point,
+    whether each point was put on its surface)."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    _, area = _tri_normals(V, F)
+    tot = area.sum()
+    if tot <= 0 or len(F) == 0:
+        return np.zeros((0, 3)), np.zeros(0, dtype=np.int64), np.zeros(0, dtype=bool)
+    counts = rng.poisson(area / tot * n)
+    base_counts = counts.copy()
+    # (every face at least FACE_MIN_POINTS, the extra spread over its own triangles by area)
+    have = np.bincount(owner, weights=counts, minlength=int(owner.max()) + 1)
+    for fi in np.nonzero(have < FACE_MIN_POINTS)[0]:
+        k = np.nonzero(owner == fi)[0]
+        a = area[k]
+        if not len(k) or a.sum() <= 0:
+            continue
+        extra = rng.choice(k, int(FACE_MIN_POINTS - have[fi]), p=a / a.sum())
+        counts = counts + np.bincount(extra, minlength=len(F))
+    tri = np.repeat(np.arange(len(F)), counts)
+    if floor_out is not None:
+        # (per triangle, its first base_counts points are the draw by area, the rest the floor's)
+        start = np.repeat(np.cumsum(counts) - counts, counts)
+        floor_out.append(np.arange(len(tri)) - start >= np.repeat(base_counts, counts))
+    r1 = np.sqrt(rng.random(len(tri)))
+    r2 = rng.random(len(tri))
+    placed = np.zeros(len(tri), dtype=bool)
+    wa, wb, wc = 1 - r1, r1 * (1 - r2), r1 * r2
+    A, B, C = V[F[tri, 0]], V[F[tri, 1]], V[F[tri, 2]]
+    P = wa[:, None] * A + wb[:, None] * B + wc[:, None] * C
+    uv = wa[:, None] * UV[F[tri, 0]] + wb[:, None] * UV[F[tri, 1]] + wc[:, None] * UV[F[tri, 2]]
+    fid = owner[tri]
+    for fi in np.unique(fid):
+        face = meshed_from.get(int(fi))
+        k = np.nonzero((fid == fi) & np.isfinite(uv).all(axis=1))[0]
+        if face is None or not len(k):
+            continue
+        try:
+            s = BRepAdaptor_Surface(face)       # (with the face's location, as its triangulation's nodes)
+            for i in k:
+                P[i] = s.Value(float(uv[i, 0]), float(uv[i, 1])).Coord()
+                placed[i] = True
+        except Exception as fault:
+            faults.caught(fault)
+    return P, tri, placed
+
+
 def point_triangle_distance(P, A, B, C):
     """Exact distance from each point to its triangle (all arrays (n, 3)),
     after Ericson, Real-Time Collision Detection 5.1.5. Returns (distance,
@@ -779,12 +1008,35 @@ class Surface:
         (see _refine), which makes the result exact. Only for points the
         guess puts further than ``exact_above`` away: closer ones are off
         by less than that at most."""
+        if _NEAREST_LOG:
+            _nearest_count(self, P)
+        if _NEAREST_SPLIT and len(P) >= NEAREST_SPLIT_MIN and self.workers != 1 and _main_process():
+            # (EFF_NEAREST_SPLIT: each point's answer depends on that point alone, so the points are shared out among
+            # threads, each with its own slice and one thread of its own for the tree's query; the numbers are the
+            # same. The tree's query was already on every core; the triangle distances and the choice of the nearest
+            # were on one. Third efficiency review's owner question, idle cores: obj_2_REAR, 120,000 points 2.14 >
+            # 0.69 s on 8 threads, distances and triangles identical)
+            from concurrent.futures import ThreadPoolExecutor
+            cuts = np.linspace(0, len(P), NEAREST_THREADS + 1).astype(np.int64)
+            with ThreadPoolExecutor(NEAREST_THREADS) as ex:
+                parts = list(ex.map(lambda ab: self._nearest_one(P[ab[0]:ab[1]], k, chunk, exact_above, 1),
+                                    [(int(cuts[i]), int(cuts[i + 1])) for i in range(NEAREST_THREADS)]))
+            return np.concatenate([q[0] for q in parts]), np.concatenate([q[1] for q in parts])
+        if _NEAREST_SMALL and len(P) < NEAREST_SMALL_MAX:
+            # (EFF_NEAREST_SMALL: a small call's tree queries on one thread. Started on every core, the threads cost more
+            # than the work: the thread search asks 2,757 calls of about 690 points on obj_2_REAR, 138 ms a call against
+            # 37 on one thread, the same answers)
+            return self._nearest_one(P, k, chunk, exact_above, 1)
+        return self._nearest_one(P, k, chunk, exact_above, self.workers)
+
+    def _nearest_one(self, P, k, chunk, exact_above, query_workers):
+        """nearest's work on these points, the tree's query on query_workers threads"""
         dist = np.empty(len(P))
         tri = np.empty(len(P), dtype=np.int64)
         V, F = self.V, self.F
         for s in range(0, len(P), chunk):
             Q = P[s:s + chunk]
-            _, idx = self.tree.query(Q, k=min(k, len(self.points)), workers=self.workers)
+            _, idx = self.tree.query(Q, k=min(k, len(self.points)), workers=query_workers)
             idx = np.atleast_2d(idx)
             if idx.shape[0] != len(Q):
                 idx = idx.T
@@ -809,7 +1061,7 @@ class Surface:
         far = np.nonzero(dist > exact_above)[0]
         if len(far):
             d, t = dist[far], tri[far]
-            self._refine(P[far], d, t)
+            self._refine(P[far], d, t, query_workers=query_workers if _NEAREST_SMALL else -1)
             dist[far], tri[far] = d, t
         return dist, tri
 
@@ -818,17 +1070,23 @@ class Surface:
         exact search: (KD-tree of the pieces' centres, their corners, the
         triangle each came from, the largest centre-to-corner distance)."""
         if self._pc is None:
-            area = float(self.area)
-            # pieces about as big as the sample spacing, but not more than
-            # about a million of them
-            r_max = max(self.spacing, np.sqrt(area / 1e6), 1e-12)
-            A, B, C, parent = _subdivide(self.V, self.F, r_max)
-            cen = (A + B + C) / 3.0
-            R = np.sqrt(np.max([((X - cen) ** 2).sum(1) for X in (A, B, C)], axis=0)) if len(cen) else np.zeros(0)
-            self._pc = (cKDTree(cen), A, B, C, parent, float(R.max()) if len(R) else 0.0)
+            with _PIECES_LOCK:      # (EFF_NEAREST_SPLIT: threads may ask at once; the pieces are made once)
+                if self._pc is None:
+                    self._pc = self._make_pieces()
         return self._pc
 
-    def _refine(self, P, dist, tri, max_pairs=4_000_000):
+    def _make_pieces(self):
+        """the pieces _pieces keeps (made once)"""
+        area = float(self.area)
+        # pieces about as big as the sample spacing, but not more than
+        # about a million of them
+        r_max = max(self.spacing, np.sqrt(area / 1e6), 1e-12)
+        A, B, C, parent = _subdivide(self.V, self.F, r_max)
+        cen = (A + B + C) / 3.0
+        R = np.sqrt(np.max([((X - cen) ** 2).sum(1) for X in (A, B, C)], axis=0)) if len(cen) else np.zeros(0)
+        return (cKDTree(cen), A, B, C, parent, float(R.max()) if len(R) else 0.0)
+
+    def _refine(self, P, dist, tri, max_pairs=4_000_000, query_workers=-1):
         """Makes the distances exact. A triangle closer to a point than the
         distance found so far has a piece within that distance of the point,
         so that piece's centre is within the distance plus the piece's size:
@@ -839,7 +1097,7 @@ class Surface:
             return
         tree, A, B, C, parent, rp = self._pieces()
         r = dist + rp * (1 + 1e-9) + 1e-12
-        counts = tree.query_ball_point(P, r, return_length=True, workers=-1)
+        counts = tree.query_ball_point(P, r, return_length=True, workers=query_workers)
         cum = np.cumsum(counts)
         start = 0
         while start < len(P):
@@ -849,7 +1107,7 @@ class Surface:
             if end - start == 1 and counts[start] > max_pairs:
                 start = end  # (a point far from everything: the first answer stays)
                 continue
-            res = tree.query_ball_point(P[start:end], r[start:end], return_sorted=False, workers=-1)
+            res = tree.query_ball_point(P[start:end], r[start:end], return_sorted=False, workers=query_workers)
             lens = np.fromiter((len(x) for x in res), dtype=np.int64, count=len(res))
             if lens.sum():
                 k = np.fromiter(itertools.chain.from_iterable(res), dtype=np.int64, count=int(lens.sum()))
@@ -950,6 +1208,22 @@ class Verdict:
             self.certainty, self.doubt = 0.0, f"{r['unmeshed_faces']} face(s) couldn't be meshed to measure them"
         elif r.get("coarse_faces") and self.certainty > 0.4:
             self.certainty, self.doubt = 0.4, f"{r['coarse_faces']} face(s) could only be measured coarsely"
+        # (DESIGN_VERDICT_FACE, mark only: a face standing off the mesh past FACE_OFF_LIMIT makes the saved result poor,
+        # and the app is told which face. ok, which picks the method, stays as it was: answering one face by trying
+        # whole-part methods is the fallback the owner ruled out; mending a face is the build's job)
+        self.face_off = r.get("face_off") if VERDICT_FACE else None
+        self.face_poor = bool(self.face_off and self.face_off["distance"] > FACE_OFF_LIMIT)
+
+    def face_words(self, unit="mm"):
+        """The face that makes the result poor, in words for the app's user, or ""."""
+        if not getattr(self, "face_poor", False):
+            return ""
+        f = self.face_off
+        at = ", ".join(f"{x:.1f}" for x in f["at"])
+        kind = {"bsplinesurface": "freeform (B-spline)", "surfaceofrevolution": "revolved", "surfaceofextrusion": "extruded",
+                "offsetsurface": "offset", "beziersurface": "freeform (Bezier)", "othersurface": "curved"}.get(f["kind"], f["kind"])
+        return (f"a {kind} face of {f['area']:.2f} {unit}2 stands {f['distance']:.2f} {unit} off the mesh near "
+                f"({at}), more than {FACE_OFF_LIMIT:g} {unit}")
 
     def _certainty(self, p99, p999, ww):
         """How sure the verdict is (0 to 1), and why not (in words)."""
@@ -978,6 +1252,8 @@ class Verdict:
         within = 100.0 * r["within2"]
         out = (f"{within:.1f}% of the surface is within {2 * self.tol:.2g} {unit} of the mesh; "
                f"largest gap {r['worst_distance']:.2g} {unit}")
+        if getattr(self, "face_poor", False):
+            out += "; " + self.face_words(unit)
         ww = max(r.get("wrong_way", 0.0), r.get("wrong_way_shape", 0.0))
         if ww > self.WRONG_WAY_MAX:
             # (a failure by direction, which the distances don't show)
@@ -1002,7 +1278,30 @@ class Verdict:
             "certainty": round(float(self.certainty), 3),
             "local_max": round(self.local, 3),
             "rechecked": bool(self.rechecked),
-        }
+        } if not VERDICT_FACE else self._with_face({
+            "ok": bool(self.ok) and not self.face_poor,
+            "tolerance": self.tol,
+            "within": r["within"],
+            "within2": r["within2"],
+            "p99": max(r["to_shape"]["p99"], r["to_mesh"]["p99"]),
+            "max": r["worst_distance"],
+            "worst": r["worst"],
+            "wrong_way": max(r["wrong_way"], r["wrong_way_shape"]),
+            "mesh_kind": r.get("mesh_kind", "clean"),
+            "certainty": round(float(self.certainty), 3),
+            "local_max": round(self.local, 3),
+            "rechecked": bool(self.rechecked),
+        })
+
+    def _with_face(self, out):
+        """as_dict's fields with the face rule's (DESIGN_VERDICT_FACE): the worst face off the mesh, chords apart, and
+        whether it makes the result poor."""
+        f = self.face_off
+        out["face_poor"] = bool(self.face_poor)
+        out["face_off"] = None if f is None else {k: (round(v, 4) if isinstance(v, float) else v) for k, v in f.items()}
+        if self.face_poor:
+            out["face_words"] = self.face_words()
+        return out
 
 
 def judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None):
@@ -1262,6 +1561,98 @@ class _Faces:
         return on, self.project(fids, on, prec)[1]
 
 
+def _face_off(faces, owner, Q, qtri, d, MV, MF, SV, SF, limit=None):
+    """The face standing farthest off the mesh where the mesh's chords don't explain it (DESIGN_VERDICT_FACE), or None
+    when none stands farther than ``limit`` (FACE_OFF_LIMIT). ``Q`` are the shape's points on their faces' surfaces,
+    ``d`` their distances to the mesh. A far point is the mesh's chord when it lies within half the longest side of its
+    nearest chord triangle, a mesh triangle near the face with all three corners on the face's surface (within
+    FACE_CHORD_ON): a true round on a coarse mesh stands off its flat triangles by their sag, and is right. The same
+    test the dense column applies (profile/dense/gate_column.py), so the verdict and the gates' column agree.
+    The chord triangles are looked for within the box of the face's samples and its tessellation's nodes together:
+    either alone falls short of the face (00001051's pentagon hole: the samples stopped short of its ends, the coarse
+    tessellation's nodes of its sides), losing the chords there, and the hole read 0.47 mm.
+    Returns {face, kind, area, at, distance, points} for the worst face."""
+    import trimesh
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+
+    limit = FACE_OFF_LIMIT if limit is None else limit
+    fid = owner[qtri]
+    far = d > limit
+    if not far.any():
+        return None
+    best = None
+    for fi in np.unique(fid[far]):
+        mine = np.nonzero(fid == fi)[0]
+        fp = mine[far[mine]]
+        own = np.vstack([SV[np.unique(SF[owner == fi])], Q[mine]])
+        lo, hi = own.min(0) - 0.01, own.max(0) + 0.01
+        cand = np.nonzero(((MV[MF] >= lo) & (MV[MF] <= hi)).all(axis=(1, 2)))[0]
+        chord = np.zeros(len(fp), dtype=bool)
+        if len(cand):
+            vs = np.unique(MF[cand])
+            laid, _ = faces.project([int(fi)] * len(vs), MV[vs], 0.01 * FACE_CHORD_ON)
+            on = np.zeros(len(MV), dtype=bool)
+            on[vs] = np.linalg.norm(laid - MV[vs], axis=1) <= FACE_CHORD_ON
+            ct = cand[on[MF[cand]].all(axis=1)]
+            if len(ct):
+                sub = trimesh.Trimesh(MV, MF[ct], process=False)
+                _, dc, nt = trimesh.proximity.closest_point(sub, Q[fp])
+                T = MV[MF[ct[nt]]]
+                chord = np.abs(dc) <= 0.5 * np.linalg.norm(T - np.roll(T, -1, axis=1), axis=2).max(axis=1)
+        left = fp[~chord]
+        if not len(left):
+            continue
+        k = left[int(np.argmax(d[left]))]
+        if best is None or d[k] > best["distance"]:
+            f = faces.faces[int(fi)]
+            g = GProp_GProps()
+            BRepGProp.SurfaceProperties_s(f, g)
+            best = {"face": int(fi), "kind": str(BRepAdaptor_Surface(f).GetType()).split("_")[-1].lower(),
+                    "area": float(g.Mass()), "at": [float(x) for x in Q[k]], "distance": float(d[k]),
+                    "points": int(len(left))}
+    return best
+
+
+def _chords_let_off(faces, fids, tris, d, MV, MF, allow, tol):
+    """A far point whose mesh triangle has all three corners on its face's own simple surface is the mesh's chord, not the
+    face's error: a mesh is a polyhedron inscribed in the design, its corners on the true surfaces and its sides cutting across
+    them. cad.py's fit check has held this since 2026-11-04; this check did not, and judged each point only against the bends
+    of the mesh round it, which a lone strip doesn't count as coarseness (_bend_continues). ABC 00000293: four fillets of
+    radius 0.254 mm, each meshed as one flat strip across 103 degrees. The CAD result held the designer's own tori (the same
+    radii to 1e-6 mm), every mesh corner within 0.011 mm of it, and stood 0.1 mm off the strips' middles: 99% within 0.064
+    against a limit of 0.06, and the whole part went to 155 smooth patches. Only planes, cylinders, cones, spheres and tori: a
+    freeform face can really bulge between corners. Only up to half the triangle's longest side, the most a chord of that
+    length stands off any curve it spans. ``fids[i]`` is point i's face, ``tris[i]`` its mesh triangle. Alters d in place;
+    returns how many points were let off."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere, GeomAbs_Torus
+
+    far = np.nonzero(d > allow)[0]
+    if not len(far):
+        return 0
+    T = MV[MF[tris[far]]]
+    longest = np.linalg.norm(T - np.roll(T, -1, axis=1), axis=2).max(axis=1)
+    far = far[d[far] <= 0.5 * longest]
+    simple = (GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus)
+    kinds, let, on = {}, 0, {}
+    for i in far:
+        fi, t = int(fids[i]), int(tris[i])
+        if fi not in kinds:
+            kinds[fi] = BRepAdaptor_Surface(faces.faces[fi]).GetType() in simple
+        if not kinds[fi]:
+            continue
+        if (fi, t) not in on:
+            X = MV[MF[t]]
+            laid, _ = faces.project([fi] * 3, X, 0.01 * tol)
+            on[(fi, t)] = bool(np.linalg.norm(laid - X, axis=1).max() <= tol)
+        if on[(fi, t)]:
+            d[i] = 0.0
+            let += 1
+    return let
+
+
 def compare(shape, meshes, tol, n_points=None, seed=0, fine=False):
     """Compares a converted shape with the mesh pieces it came from
     (``meshes``: list of (V, F) with outward-facing triangles).
@@ -1299,15 +1690,33 @@ def compare(shape, meshes, tol, n_points=None, seed=0, fine=False):
     # so one edge 4 tolerances off a big freeform face, given that as its tolerance, coarsened the whole face. On a turtle's shell
     # that was 24,836 triangles against 137,216, 92% of the mesh within twice the tolerance against a true 99.8%, and the
     # part went to 6,132 flat faces instead of 151. The endless meshing that loosening was for is meshguard's to stop now.)
-    SV, SF, owner = tessellate(shape, tol * (0.125 if fine else 0.25), notes=notes)
-    if len(SF) == 0:
-        return {"empty": True}
-    S = Surface(SV, SF, spacing, rng)
-    # mesh -> shape: distances and directions
-    P, ptri = sample(MV, MF, n_points, rng)
-    # (distances under half the tolerance needn't be exact: they count as
-    # close either way)
-    d_ms, stri = S.nearest(P, exact_above=0.5 * allow)
+    handed = None
+    # (DESIGN_JUDGE_SURFACE: the shape is meshed here, keeping its (u, v); the build round's handed points and kept
+    # triangles carry none, and were drawn on the triangles)
+    if os.environ.get("EFF_JUDGE_HAND") == "1" and seed == 0 and not fine and not JUDGE_SURFACE:
+        from . import cad
+        handed = cad.handed(shape, MV, MF, tol)
+    if handed is not None:
+        # (the last round measured these very faces against this mesh: its triangles, points and distances stand)
+        SV, SF, owner, S = handed["SV"], handed["SF"], handed["owner"], handed["S"]
+        P, ptri, d_ms, stri = handed["P"], handed["pt"], handed["dp"].copy(), handed["dp_tri"]
+        notes = {"coarse": {}, "unmeshed": []}
+    else:
+        if JUDGE_SURFACE:
+            notes["want_uv"] = True
+            SV, SF, owner = tessellate(shape, tol * (0.125 if fine else 0.25), notes=notes)
+        elif os.environ.get("EFF_JUDGE_TESS") == "1":
+            SV, SF, owner = _tessellate_kept(shape, tol * (0.125 if fine else 0.25), notes)
+        else:
+            SV, SF, owner = tessellate(shape, tol * (0.125 if fine else 0.25), notes=notes)
+        if len(SF) == 0:
+            return {"empty": True}
+        S = Surface(SV, SF, spacing, rng)
+        # mesh -> shape: distances and directions
+        P, ptri = sample(MV, MF, n_points, rng)
+        # (distances under half the tolerance needn't be exact: they count as
+        # close either way)
+        d_ms, stri = S.nearest(P, exact_above=0.5 * allow)
     # The shape's triangles stand in for its faces, and OpenCASCADE's can
     # leave part of a face uncovered (a printed mount's cylinder came out
     # a third covered): a mesh point there is far from the triangles but
@@ -1336,13 +1745,30 @@ def compare(shape, meshes, tol, n_points=None, seed=0, fine=False):
         ok = np.linalg.norm(N, axis=1) > 0.5
         ang[turn[ok]] = _angle_deg(MN[ptri[turn[ok]]], N[ok])
     # shape -> mesh
-    Q, qtri = sample(SV, SF, n_points, rng)
-    d_sm, mtri = M.nearest(Q, exact_above=0.5 * allow)
+    if handed is not None:
+        Q, qtri, d_sm, mtri = handed["Q"], handed["qt"], handed["dq"].copy(), handed["dq_tri"].copy()
+        share = np.ones(len(Q), dtype=bool)
+    elif JUDGE_SURFACE and "uv" in notes and len(notes["uv"]) == len(SV):
+        fl = []
+        Q, qtri, placed = sample_on_faces(SV, SF, n_points, rng, notes["uv"], owner, notes["meshed_from"], floor_out=fl)
+        share = ~fl[0]         # (the floor's extra points count for maxima, not shares)
+        d_sm, mtri = M.nearest(Q, exact_above=0.5 * allow)
+    else:
+        Q, qtri = sample(SV, SF, n_points, rng)
+        d_sm, mtri = M.nearest(Q, exact_above=0.5 * allow)
+        placed = None
+        share = np.ones(len(Q), dtype=bool)
     SN = S.normals[qtri]
     # a sample over the limit that isn't on its face (it lies on such a
     # triangle, or past the face's outline) is laid onto it and measured from there
     over = np.argsort(-d_sm)[:EXACT_CAP]
     over = over[d_sm[over] > allow]
+    if placed is not None:
+        # (DESIGN_JUDGE_SURFACE: a point put on its face's surface inside the triangulation's (u, v) is on the face
+        # already. Laying it on again by the nearest point on the face (BRepExtrema) can move it off: on 00000817's
+        # in-memory B-spline face that search missed the point's own foot and moved 90 of 170 far points up to
+        # 2.1 mm, onto the outline, close to the mesh; the same face read back moved 14)
+        over = over[~placed[over]]
     if len(over):
         on, N = faces.on_face(owner[qtri[over]], Q[over], prec)
         off = (np.linalg.norm(on - Q[over], axis=1) > 0.5 * allow) & (np.linalg.norm(N, axis=1) > 0.5)
@@ -1358,6 +1784,14 @@ def compare(shape, meshes, tol, n_points=None, seed=0, fine=False):
         _, N = faces.project(owner[qtri[turn]], Q[turn], prec)
         ok = np.linalg.norm(N, axis=1) > 0.5
         ang_sm[turn[ok]] = _angle_deg(N[ok], MN[mtri[turn[ok]]])
+    # (DESIGN_VERDICT_FACE: the face standing farthest off the mesh where no chord explains it, from the shape's points
+    # on its faces' own surfaces, before the let-off below changes their distances)
+    face_off = (_face_off(faces, owner, Q, qtri, d_sm, MV, MF, SV, SF)
+                if VERDICT_FACE and placed is not None else None)
+    chords = 0
+    if CHORD_JUDGE:
+        chords = (_chords_let_off(faces, owner[qtri], mtri, d_sm, MV, MF, allow, tol)
+                  + _chords_let_off(faces, owner[stri], ptri, d_ms, MV, MF, allow, tol))
     # a direction that is off only because the point lies right at a sharp
     # edge (its nearest point is on the neighbouring face) doesn't count
     near_edge = d_ms > 0.5 * allow
@@ -1369,7 +1803,7 @@ def compare(shape, meshes, tol, n_points=None, seed=0, fine=False):
     # triangles), or only patches about a triangle across (a wrinkle, a
     # dent, a saw-tooth). Patches decide; when the two disagree the verdict
     # is uncertain (see Verdict._certainty).
-    raw_ww = max(float(np.mean(wrong)), float(np.mean(wrong_sm))) if len(P) else 0.0
+    raw_ww = max(float(np.mean(wrong)), float(np.mean(wrong_sm[share]))) if len(P) else 0.0
     step = np.sqrt(M.area / max(len(P), 1))
     rho = float(np.clip(M.edge, 2.5 * step, 6.0 * step))
     wrong = _coherent(P, wrong, rho)
@@ -1403,14 +1837,16 @@ def compare(shape, meshes, tol, n_points=None, seed=0, fine=False):
         "diag": diag,
         "to_shape": {"p50": float(np.median(d_ms)), "p99": float(np.percentile(eq_ms, 99)),
                      "p999": float(np.percentile(eq_ms, 99.9)), "max": float(d_ms.max())},
-        "to_mesh": {"p99": float(np.percentile(eq_sm, 99)), "p999": float(np.percentile(eq_sm, 99.9)),
+        "to_mesh": {"p99": float(np.percentile(eq_sm[share], 99)), "p999": float(np.percentile(eq_sm[share], 99.9)),
                     "max": float(d_sm.max())},
         "within": float(np.mean(d_ms <= allow)),
         "within2": float(np.mean(np.maximum(d_ms, 0) <= 2 * allow)),
         "wrong_way": float(np.mean(wrong)),
-        "wrong_way_shape": float(np.mean(wrong_sm)),
+        "wrong_way_shape": float(np.mean(wrong_sm[share])),
         "wrong_way_points": raw_ww,
         "local_max": local_max,
+        "chords": int(chords),
+        "face_off": face_off,
         "worst": [float(x) for x in worst],
         "worst_distance": worst_d,
         "points": {"mesh": P, "mesh_dist": d_ms, "mesh_angle": ang, "mesh_tri": ptri,

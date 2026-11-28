@@ -1,3 +1,4 @@
+# Modified 2026-11-24 (profile surfaces; with EFF_SHARPEN_AHEAD=1, the same output): find sharpens every found motion on the worker pool at once (_sharpen_ahead), _read taking them in order.
 """Screw threads: helical surfaces rebuilt exactly.
 
 A thread is swept by its profile (the V of the flanks, with the crest and root between)
@@ -444,8 +445,9 @@ def find(mesh, candidates):
     V, F = np.asarray(mesh.pts, float), np.asarray(mesh.tris)
     S, rows = screws.motions(V, F)
     found = []
-    for r in rows:
-        got = _read(mesh, pool, V, F, S, r)
+    ahead = _sharpen_ahead(S, rows) if _SHARPEN_AHEAD and len(rows) >= 2 else None
+    for i, r in enumerate(rows):
+        got = _read(mesh, pool, V, F, S, r, sharp=None if ahead is None else ahead[i])
         if got is None:
             continue
         found.append(got)
@@ -455,12 +457,57 @@ def find(mesh, candidates):
     return found
 
 
-def _read(mesh, pool, V, F, S, r):
+def _sharpen_job(key, r):
+    """In a worker: _sharpened on the surface shared under key (EFF_SHARPEN_AHEAD): (whether it kept r as it came, the lead,
+    the landed points)."""
+    from . import workers
+    S = workers.load(key)
+    S.workers = 1           # (the worker's tree queries on its own core)
+    r2, X = _sharpened(S, S.V, S.F, r)
+    return r2 is r, (None if r2 is r else r2), X
+
+
+def _sharpen_ahead(S, rows):
+    """(EFF_SHARPEN_AHEAD) Each motion's _sharpened, worked out on the worker pool at once, for _read to take in order: it reads
+    only the motion and the surface, not the facets the readings before it took. None without a pool of this process's numbers;
+    an entry None where its job failed (that motion is sharpened here)."""
+    from . import workers
+    from mmm import faults
+    wp = workers.get(wait=False)
+    if wp is None or not workers.same_numbers(wp):
+        return None
+    key = getattr(S, "_pool_key", None)
+    if key is None:
+        try:
+            key = workers.share(S)
+            S._pool_key = key
+        except Exception as fault:
+            faults.caught(fault)
+            return None
+    futs = [wp.submit(_sharpen_job, key, r) for r in rows]
+    out = []
+    for r, f in zip(rows, futs):
+        try:
+            if faults.clean(f):
+                same, r2, X = f.result()
+                out.append((r if same else r2, X))
+            else:
+                out.append(None)
+        except Exception as fault:
+            faults.caught(fault)
+            out.append(None)
+    return out
+
+
+_SHARPEN_AHEAD = __import__("os").environ.get("EFF_SHARPEN_AHEAD", "1") == "1"   # (profile surfaces) each found motion sharpened on the worker pool at once (the same numbers)
+
+
+def _read(mesh, pool, V, F, S, r, sharp=None):
     """(thread, facets) from a motion, or None: _model_of's reading, read again with the motion it fitted when the first motion lay
     further off it than the profile's own tolerance, the better of the two kept; and a reading on part of a circle kept only if its
     profile repeats from turn to turn."""
     from . import screws
-    got = _model_of(mesh, pool, V, F, S, *_sharpened(S, V, F, r))
+    got = _model_of(mesh, pool, V, F, S, *(sharp if sharp is not None else _sharpened(S, V, F, r)))
     if got is None:
         return None
     used = r

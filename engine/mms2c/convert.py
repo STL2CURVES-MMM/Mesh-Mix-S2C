@@ -1369,15 +1369,34 @@ def _stl_to_solid(path, tol, fuse=True, curves=True, true_size=False, blends=Tru
     return finish(*prepare(path, tol, fuse, curves, true_size, blends, mend, simplify_to), tol, fuse)
 
 
+class Meshed:
+    """(EFF_P9) prepare()'s mesh stage done and its feature analysis not yet: prepare(mesh_only=True) returns one, and
+    prepare(..., meshed=it) goes on from it. merged._mended tests the mended mesh before any feature is looked for in it,
+    since the test reads only the mesh, and a mesh it throws away is then never analysed (efficiency review P9)."""
+
+    def __init__(self, pts, tris, part, groups, info, cache):
+        self.pts, self.tris, self.part, self.groups, self.info, self.cache = pts, tris, part, groups, info, cache
+
+
 def prepare(path, tol, fuse=True, curves=True, true_size=False, blends=True, mend=True,
-                  simplify_to=None, analyze=None):
+                  simplify_to=None, analyze=None, mesh_only=False, meshed=None):
     """The first stages of a conversion: (parts, info, part), parts being (mesh,
     features, mesh tolerance) for each body, ready for finish(). simplify_to: how far
     (mm) thinning out an over-dense mesh may move its surface; None: only above
     AUTO_SIMPLIFY triangles, at SIMPLIFY_ERROR; 0: never. analyze (the merged engine's
     choice of method per body, see merged.route): given (points, each body's triangles),
     which bodies to look for features in; the others come back with none (and their
-    stages aren't saved or taken up)."""
+    stages aren't saved or taken up). mesh_only: return a Meshed after the mesh stage;
+    meshed: one from a call with the same arguments, to go on from (path is then unused:
+    the two calls do exactly what one does)."""
+    if meshed is None:
+        meshed = _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to)
+        if mesh_only:
+            return meshed
+    return _prepare_rest(meshed, curves, true_size, blends, analyze)
+
+
+def _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to):
     # (a mesh file, or (points, triangles) or (points, triangles, part of each triangle):
     # a 3MF object's parts can overlap, and are each mended and built on their own, then
     # joined by a boolean union)
@@ -1404,14 +1423,16 @@ def prepare(path, tol, fuse=True, curves=True, true_size=False, blends=True, men
         if len(tris) >= WORKERS_FROM:
             workers.start(len(tris))    # (worker processes, started while the mesh is repaired)
         info = {"triangles": len(tris), "restored": [], "skipped": [], "size": None, "snapped": 0,
-                "repairs": [], "simplified": None, "mesh_left": []}
+                "repairs": [], "simplified": None, "mesh_left": [], "repair_moved": []}
         if mend:
             progress.step("mending the mesh")
             if part is None:
                 pts, tris, info["repairs"] = repair(pts, tris)
                 info["mesh_left"] = leftovers()
+                info["repair_moved"] = list(getattr(repair, "moved", []))
             else:
                 pts, tris, part, info["repairs"], info["mesh_left"] = _repair_parts(pts, tris, part)
+                info["repair_moved"] = list(_repair_parts.moved)
         if simplify_to is None:
             simplify_to = SIMPLIFY_ERROR if len(tris) > AUTO_SIMPLIFY else 0
         if simplify_to:
@@ -1431,6 +1452,11 @@ def prepare(path, tol, fuse=True, curves=True, true_size=False, blends=True, men
                   else [g for p in np.unique(part) for g in split_bodies(pts, tris[part == p])])
         cache.save("mesh", (pts, tris, part, groups,
                             {k: info[k] for k in ("triangles", "repairs", "simplified", "mesh_left")}))
+    return Meshed(pts, tris, part, groups, info, cache)
+
+
+def _prepare_rest(meshed, curves, true_size, blends, analyze):
+    pts, part, groups, info, cache = meshed.pts, meshed.part, meshed.groups, meshed.info, meshed.cache
     want = list(analyze(pts, groups)) if curves and analyze is not None else [True] * len(groups)
     if curves and not all(want):
         parts = [_analyze_body(pts, g, i, len(groups)) if w else (Mesh(pts, g), [], TOL)
@@ -1693,9 +1719,11 @@ def _repair_parts(pts, tris, part):
     (points, triangles, part of each triangle, what was done, what is still wrong)."""
     P, T, L, done, left = [], [], [], {}, {}
     base = 0
+    _repair_parts.moved = []        # (each part's kept speck patches, as repair.moved: recorded only)
     for p in np.unique(part):
         used, inv = np.unique(tris[part == p], return_inverse=True)
         q, t, notes = repair(pts[used], inv.reshape(-1, 3))
+        _repair_parts.moved += list(getattr(repair, "moved", []))
         P.append(q)
         T.append(t + base)
         L.append(np.full(len(t), p))

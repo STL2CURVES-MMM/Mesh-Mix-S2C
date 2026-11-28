@@ -1,3 +1,4 @@
+# Modified 2026-11-23 (with DESIGN_REPAIR_SOUND=1; CHANGES RESULTS, a gated step): a repair step is never kept when it opens a closed shell or loses soundness.
 # Modified 2026-11-15 (design intent): each repair step is recorded in the fault file with its time and outcome (patch 101).
 """Automatic repair of a saved STEP file.
 
@@ -48,7 +49,16 @@ def _score(check):
     )
 
 
+REPAIR_SOUND = os.environ.get("DESIGN_REPAIR_SOUND") == "1"   # a repair never opens or loses a closed shell (gated)
+
+
 def _better(new, old):
+    if REPAIR_SOUND and (new.get("open_shells", 0) > old.get("open_shells", 0)
+                         or (old.get("sound") and not new.get("sound"))):
+        # (2026-11-23) _score doesn't count open shells: on pod_body_top-mount shape healing removed a face of no area
+        # and left a shell open, scored as no problems left, and a closed file that CAD programs mend on import was
+        # replaced by one that can't be used as a solid (faults/repair_opens_shell)
+        return False
     if _score(new) >= _score(old):
         return False
     if new.get("solids", 0) < old.get("solids", 0):

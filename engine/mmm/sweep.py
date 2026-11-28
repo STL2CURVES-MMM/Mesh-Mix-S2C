@@ -13,6 +13,12 @@ Points are then moved back along the motion into one plane (the
 profile's), where they lie on a curve; a smooth curve is fitted to them,
 and swept again to give the surface."""
 import numpy as np
+# Modified 2026-11-23 (profile surfaces; with DESIGN_SWEEP_CLAMP_ENDS=1): the second fit with held ends only when the corners off the first curve lie past its ends; DESIGN_SWEEP_CLAMP_LOG logs each.
+# Modified 2026-11-23 (profile surfaces; with DESIGN_SWEEP_CLAMP=1): fit_swept fits a profile off the mesh once more with its ends held to the ordered profile's end points (ProfileCurve end_weight), and keeps it if it holds.
+# Modified 2026-11-21 (profile surfaces; with DESIGN_SWEPT_PCURVE=1): SweptSurface.pcurve projects an edge onto the face's own surface point by point and checks it halfway between its points, with more points until it holds (_pcurve_fine).
+# Modified 2026-11-20 (profile surfaces, package A; with DESIGN_SWEEP_ORDER=1): fit_swept judges its profile "a curve, not a blob" on all its points (order_curve, all_points).
+# Modified 2026-11-20 (profile surfaces, package A; used with DESIGN_SWEEP_AXIS=1): refine_revolution, a revolution's axis refined on its corners.
+# Modified 2026-11-20 (profile surfaces, package A; used with DESIGN_SWEEP_TURN=1): SweptSurface.turn_halves, a revolution all the way round as two half turns.
 # Modified 2026-11-13, later (design intent): ProfileCurve takes spots=False, so the sketch step's runs are not reduced to cluster centres (docs/design-intent/probes/patch_spots61.py).
 # Modified 2026-11-12 (design intent; behind DESIGN_TIERS): an extruded surface is built from its curve's own poles, straight along the direction (SweptSurface._exact_extrusion).
 # Modified 2026-11-13 (design intent; behind DESIGN_TIERS): an open outline's curve may have at most MAX_POLES poles (ProfileCurve).
@@ -317,6 +323,57 @@ def refine_taper(mot, X):
     return set_phi0(make(res.x), X)
 
 
+SWEPT_PCURVE = __import__("os").environ.get("DESIGN_SWEPT_PCURVE", "0") == "1"   # (profile surfaces) an edge's curve on a swept face projected onto its own surface, checked between its points
+SWEPT_PCURVE_HOLD = 0.05    # tolerances: the curve on the face holds the edge within this halfway between its points
+SWEPT_PCURVE_MAX = 625      # points at most along an edge (40 doubled four times, less one each time)
+ORDER_ALL = __import__("os").environ.get("DESIGN_SWEEP_ORDER", "0") == "1"   # (profile surfaces) fit_swept judges "a curve, not a blob" on all its points (order_curve)
+REFINE_POINTS = 2000    # corners a revolution's axis is refined on at most (refine_revolution)
+SWEEP_CLAMP = __import__("os").environ.get("DESIGN_SWEEP_CLAMP", "0") == "1"   # (profile surfaces) a profile off the mesh is fitted once more with its ends held to the ordered profile's end points (fit_swept)
+CLAMP_END_WEIGHT = 100.0    # weight of the ordered profile's two end points in that second fit (1 for the others)
+CLAMP_COUNT = [0, 0, 0]     # (counts, this process: second fits tried, passed, and not asked under DESIGN_SWEEP_CLAMP_ENDS)
+CLAMP_ENDS = __import__("os").environ.get("DESIGN_SWEEP_CLAMP_ENDS", "0") == "1"   # (profile surfaces) the second fit asked only when the off corners lie past the first curve's ends
+CLAMP_ENDS_SHARE = 0.5      # of the corners off the first curve: this share or more past its ends asks the second fit
+CLAMP_END_EPS = 1e-3        # of the curve's parameter: a nearest point this near 0 or 1 is at an end
+CLAMP_LOG = __import__("os").environ.get("DESIGN_SWEEP_CLAMP_LOG", "0") == "1"   # (measurement) one log line per second fit (SWEEPCLAMP1)
+
+
+def refine_revolution(mot, X):
+    """A revolution's axis (its direction and where it passes) moved so that the points X, which lie on the surface,
+    map to the thinnest curve in the profile's plane (radius, height): precision from corners, not normals. Read from
+    the normals of a mesh's flat triangles the axis of a partial or gently curved turn can be degrees off (the
+    profile-surface prototype, freeform/NOTES.md: up to 17 degrees on a partial arc; refined on the corners, its pieces
+    landed 0.9 chord sags instead of 4.6 to 61). Returns the motion unchanged when no better axis is found."""
+    from scipy.optimize import minimize
+
+    X = np.asarray(X, float)
+    if len(X) > REFINE_POINTS:
+        X = X[:: int(np.ceil(len(X) / REFINE_POINTS))]
+    span = max(float(np.linalg.norm(X - X.mean(0), axis=1).max()), 1e-9)
+    u, v = perp_basis(mot.d)
+    # (the axis passes nearest the points' middle: moving its point along the axis changes nothing)
+    c = X.mean(0)
+    a0 = mot.a + ((c - mot.a) @ mot.d) * mot.d
+
+    def make(p):
+        m = copy_motion(mot)
+        m.d = unit(mot.d + p[0] * u + p[1] * v)
+        m.u, m.v = perp_basis(m.d)
+        m.a = a0 + span * (p[2] * u + p[3] * v)
+        return m
+
+    def cost(p):
+        return _thickness(make(p).to_profile(X)[0])
+
+    p0 = np.zeros(4)
+    f0 = cost(p0)
+    res = minimize(cost, p0, method="Nelder-Mead",
+                   options={"xatol": 1e-7, "fatol": 1e-14, "maxiter": 600,
+                            "initial_simplex": np.vstack([p0, p0 + 0.01 * np.eye(4)])})
+    if not np.isfinite(res.fun) or res.fun >= f0:
+        return mot
+    return set_phi0(make(res.x), X)
+
+
 def _is_loop(O, Q, tol):
     """Whether ordered points O (of all points Q) go all the way round: the
     path through them ends near where it starts, and points fill the gap
@@ -336,7 +393,7 @@ def _is_loop(O, Q, tol):
     return bool(d.max() <= step.max() + tol)
 
 
-def order_curve(Q, tol):
+def order_curve(Q, tol, all_points=False):
     """Points scattered along one open curve, in order along it (the
     longest path through a minimum spanning tree of near neighbours), with
     points closer than tol merged. None when they don't form one curve."""
@@ -398,6 +455,12 @@ def order_curve(Q, tol):
     if len(P) < 4:
         return None
     dd, _ = cKDTree(P).query(R[~on]) if (~on).any() else (np.zeros(0), None)
+    if all_points:
+        # (profile surfaces, DESIGN_SWEEP_ORDER) over all the points, the path's own at nothing: when the path holds
+        # nearly all of them, the few left off it are by choice the farthest, and their 95th percentile refused clean
+        # open profiles (00008230's blade, 00006231's U: 2-5% off the path, 1.2 and 2.1 tolerances;
+        # freeform/profile, probe_stage.py). A blob still fails: most of its points are off any path.
+        dd = np.r_[np.zeros(int(on.sum())), dd]
     if len(dd) and np.percentile(dd, 95) > 4 * tol:
         return None
     return P
@@ -440,7 +503,7 @@ class ProfileCurve:
     of a part pulled up or tapered all the way round) is periodic: its
     parameter goes round once over 0..1 and on past it."""
 
-    def __init__(self, P, tol, closed=False, spots=True):
+    def __init__(self, P, tol, closed=False, spots=True, end_weight=None):
         from scipy.interpolate import make_splprep
 
         P = np.asarray(P, float)
@@ -474,13 +537,22 @@ class ProfileCurve:
         import os
         capped = (k == 3 and len(P) > 2 * MAX_POLES and os.environ.get("DESIGN_TIERS") == "1"
                   and os.environ.get("DESIGN_CURVE_CAP", "1") == "1")
+        # (DESIGN_SWEEP_CLAMP) the ends held to the ordered profile's end points: a smoothing spline free at its ends
+        # drifts off there, where its last span has the fewest points to hold it (group A of CENSUS_C93.md). On the
+        # capped curve too: group A's three largest profiles (1,652 to 4,054 points) take that path.
+        w = None
+        if end_weight is not None and k == 3:
+            w = np.ones(len(P))
+            w[0] = w[-1] = end_weight
         if capped:
             import warnings
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")      # (scipy says the condition wasn't met: that is tested just below)
-                self.spl, _ = make_splprep(P.T, u=t, k=k, s=s_, nest=MAX_POLES + k + 1)
+                self.spl, _ = make_splprep(P.T, u=t, k=k, s=s_, nest=MAX_POLES + k + 1, w=w)
             if float(((np.asarray(self.spl(t)).T - P) ** 2).sum()) > 1.5 * s_:
                 raise ValueError("these points are not one curve: more than MAX_POLES poles would be needed")
+        elif w is not None:
+            self.spl, _ = make_splprep(P.T, u=t, k=k, s=s_, w=w)
         else:
             self.spl, _ = make_splprep(P.T, u=t, k=k, s=s_)
         self._finish(len(P))
@@ -609,6 +681,14 @@ class SweptSurface:
 
     def distance(self, P):
         P = np.atleast_2d(np.asarray(P, float))
+        if getattr(self, "turn_limited", False):
+            # a half turn (turn_halves) holds nothing outside its own angles: measured by the profile alone it fitted
+            # points all the way round, the steps after _find_sweeps gave it its twin's triangles at the top of
+            # 00005599's turn, and its face held a whole circle it couldn't (edges 3.3 mm off it). As OurSurface
+            # (merged.py) answers beyond its domain: no distance at all.
+            Q, t = self.motion.to_profile(P)
+            d = self._nearest(Q)[0]
+            return np.where((t >= self.t_range[0]) & (t <= self.t_range[1]), d, np.inf)
         if self.motion.kind not in ("helix", "taper"):
             return self._nearest(self.motion.to_profile(P)[0])[0]  # exact
         s, t = self.foot(P)
@@ -645,6 +725,38 @@ class SweptSurface:
         a.dev = b.dev = self.dev
         a.twin, b.twin = b, a
         return a, b
+
+    def turn_halves(self, margin=0.05, corners=None):
+        """A revolution that goes all the way round, as two half turns (profile surfaces, C1, DESIGN_SWEEP_TURN): a
+        face can't run all the way round one surface. Each half gets its own copy of the motion with its angle origin
+        in its middle, so its angles never wrap inside its range (to_profile reads angles from phi0 within half a turn
+        either way). Each half is built by geom() as a B-spline through samples, never as OCC's surface of revolution
+        (CLAUDE.md: Fusion misreads it). The cut meridians lie on both halves exactly (see twin)."""
+        out = []
+        for k, side in enumerate((-0.5, 0.5)):
+            mot = copy_motion(self.motion)
+            mot.phi0 = float(self.motion.phi0 + side * np.pi)
+            # the half's angles from its own corners, a little past them: near the axis the triangles along the cut
+            # reach far round in angle (00005599: an edge at radius 1.6 mm strayed 3.34 mm off a half held to a fixed
+            # quarter turn either way), so a fixed range left the edge off the surface. Kept under a full turn.
+            lo, hi = -(0.5 + margin) * np.pi, (0.5 + margin) * np.pi
+            if corners is not None and len(corners[k]):
+                t = mot.to_profile(corners[k])[1]
+                span = max(float(t.max() - t.min()), 1e-9)
+                lo, hi = min(lo, float(t.min()) - margin * span), max(hi, float(t.max()) + margin * span)
+                lo, hi = max(lo, -0.95 * np.pi), min(hi, 0.95 * np.pi)
+            h = SweptSurface(mot, self.curve, self.s_range, (lo, hi), self.tol)
+            h.dev = self.dev
+            h.turn_limited = True
+            out.append(h)
+        out[0].twin, out[1].twin = out[1], out[0]
+        return out
+
+    def turn_half_of(self, P):
+        """For turn_halves: whether points fall in the first half (the half turn below phi0)."""
+        P = np.atleast_2d(np.asarray(P, float))
+        _, t = self.motion.to_profile(P)
+        return t < 0.0
 
     def seam(self):
         """Where to cut a closed profile in two (at o and o + 1/2): where
@@ -685,6 +797,8 @@ class SweptSurface:
 
         c = BRepAdaptor_Curve(edge)
         a, b = c.FirstParameter(), c.LastParameter()
+        if SWEPT_PCURVE:
+            return self._pcurve_fine(c, a, b, n)
         ts = np.linspace(a, b, n)
         P = np.array([[*c.Value(float(t)).Coord()] for t in ts])
         u, v = self.uv(P)
@@ -698,6 +812,53 @@ class SweptSurface:
         it = Geom2dAPI_Interpolate(pts, prm, False, 1e-9)
         it.Perform()
         return it.Curve() if it.IsDone() else None
+
+    def _pcurve_fine(self, c, a, b, n):
+        """(DESIGN_SWEPT_PCURVE) the edge's curve on the face's own surface (geom(), which only approximates the sweep:
+        its parameters aren't uv()'s exactly): each point of the edge projected onto it in turn, starting from uv()'s
+        guess, then interpolated, and checked halfway between the points; more points until it holds there. 00005019
+        and 00001910's swept faces failed with curves exact at the 40 points and 0.11 to 0.23 mm off between them, or
+        0.02 to 0.13 mm off at the points themselves (freeform/profile/EDGE_STRAYS.md)."""
+        from OCP.Geom2dAPI import Geom2dAPI_Interpolate
+        from OCP.gp import gp_Pnt2d
+        from OCP.collections import HArray1_double as TColStd_HArray1OfReal
+        from OCP.collections import HArray1_gp_Pnt2d as TColgp_HArray1OfPnt2d
+        from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+
+        g = self.geom()
+        sas = ShapeAnalysis_Surface(g)
+        P0 = np.array([[*c.Value(float(a)).Coord()]])
+        u0, v0 = self.uv(P0)
+        if not (np.isfinite(u0).all() and np.isfinite(v0).all()):
+            return None
+        target = SWEPT_PCURVE_HOLD * self.tol
+        best, best_gap = None, np.inf
+        m = n
+        while m <= SWEPT_PCURVE_MAX:
+            ts = np.linspace(a, b, m)
+            prev = gp_Pnt2d(float(u0[0]), float(v0[0]))
+            pts, prm = TColgp_HArray1OfPnt2d(1, m), TColStd_HArray1OfReal(1, m)
+            for i, t in enumerate(ts):
+                q = sas.NextValueOfUV(prev, c.Value(float(t)), 1e-9)
+                pts.SetValue(i + 1, q)
+                prm.SetValue(i + 1, float(t))
+                prev = q
+            it = Geom2dAPI_Interpolate(pts, prm, False, 1e-9)
+            it.Perform()
+            if not it.IsDone():
+                break
+            pc = it.Curve()
+            mids = (ts[1:] + ts[:-1]) / 2
+            gap = 0.0
+            for t in mids:
+                q = pc.Value(float(t))
+                gap = max(gap, c.Value(float(t)).Distance(g.Value(q.X(), q.Y())))
+            if gap < best_gap:
+                best, best_gap = pc, gap
+            if gap <= target:
+                break
+            m = 2 * (m - 1) + 1
+        return best
 
     def grid(self, nu=40, nv=24):
         s = np.linspace(*self.s_range, nu)
@@ -823,7 +984,7 @@ def fit_swept(P, N, W, tol, X=None, margin=0.05, motion=None):
     Q, t = mot.to_profile(P if X is None else X)
     if not (np.isfinite(Q).all() and np.isfinite(t).all()):
         return None, np.inf
-    O = order_curve(Q, 0.25 * tol)
+    O = order_curve(Q, 0.25 * tol, all_points=ORDER_ALL)
     if O is None:
         return None, np.inf
     closed = _is_loop(O, Q, tol)
@@ -834,6 +995,35 @@ def fit_swept(P, N, W, tol, X=None, margin=0.05, motion=None):
         return None, np.inf
     d, s = curve.nearest(Q)
     dev = float(np.percentile(d, 99)) if len(d) else np.inf
+    if SWEEP_CLAMP and not closed and dev > tol and len(O) >= 4:
+        # (profile surfaces, DESIGN_SWEEP_CLAMP) a second method on demand: only when the profile is off the mesh, once
+        # more with its ends held to the ordered profile's end points, kept only if it then holds the corners. On five
+        # designer faces of the easy ABC parts (00001910, 00004273, 00005019, 00008251) the free ends were 1.1 to 2.5
+        # tolerances off and the held ends 0.28 to 0.95 (freeform/profile/CENSUS_C93.md, group A).
+        # (DESIGN_SWEEP_CLAMP_ENDS) asked only on that cause's evidence: the corners off the first curve lie past its
+        # ends (their nearest curve point is an end point), as all of group A's do.
+        off = d > tol
+        past = int((off & ((s <= CLAMP_END_EPS) | (s >= 1.0 - CLAMP_END_EPS))).sum())
+        share = past / max(int(off.sum()), 1)
+        if CLAMP_ENDS and share < CLAMP_ENDS_SHARE:
+            CLAMP_COUNT[2] += 1
+            if CLAMP_LOG:
+                print(f"SWEEPCLAMP1 off {int(off.sum())} past the ends {past}: not asked", flush=True)
+        else:
+            CLAMP_COUNT[0] += 1
+            try:
+                c2 = ProfileCurve(O, tol, end_weight=CLAMP_END_WEIGHT)
+                d2, s2 = c2.nearest(Q)
+                dev2 = float(np.percentile(d2, 99)) if len(d2) else np.inf
+            except Exception as fault:
+                faults.caught(fault)
+                dev2 = np.inf
+            if CLAMP_LOG:
+                print(f"SWEEPCLAMP1 off {int(off.sum())} past the ends {past}: dev {dev / tol:.3f} > {dev2 / tol:.3f} tol, "
+                      f"{'passed' if dev2 <= tol else 'failed'}", flush=True)
+            if dev2 <= tol:
+                CLAMP_COUNT[1] += 1
+                curve, d, s, dev = c2, d2, s2, dev2
     if closed:
         # all the way round: see SweptSurface.halves
         surf = SweptSurface(mot, curve, (0.0, 1.0), (t.min(), t.max()), tol)

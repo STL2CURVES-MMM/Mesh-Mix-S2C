@@ -1,3 +1,4 @@
+# Modified 2026-11-24 (profile surfaces; measurement only, EFF_POOL_LATE=1): get(wait=False) finds no pool, as before the pool has started.
 """
 Worker processes for the slow steps that split into independent pieces: the surface
 passes over separate smooth regions (features.py) and the blend fills (build.py).
@@ -127,6 +128,8 @@ def get(wait=True):
     """The pool of worker processes once started, or None. If it is still starting, wait
     for it (wait True) or not (None: small jobs are quicker done in this process)."""
     global _starting
+    if not wait and os.environ.get("EFF_POOL_LATE") == "1":
+        return None     # (measurement: every caller that won't wait finds no pool, as when it hasn't started yet)
     if _starting is not None:
         # (usable once its first worker is up: see _start)
         while _pool is None and _starting.is_alive():
@@ -301,6 +304,17 @@ def share(obj):
     return path
 
 
+def unshare(key):
+    """A shared object isn't needed any more: its file is removed now, not at stop() (a segmenter is shared for
+    every seed loop of every segmentation, and on a big mesh each file is hundreds of megabytes). A file a worker
+    is reading at this moment stays until stop()."""
+    try:
+        os.remove(key)
+        _files.remove(key)
+    except (OSError, ValueError):
+        pass
+
+
 def load(key):
     """In a worker: the object shared under this key (read once, then kept)."""
     if key not in _loaded:
@@ -311,3 +325,35 @@ def load(key):
     else:
         _loaded[key] = _loaded.pop(key)     # (most recently used last)
     return _loaded[key]
+
+
+def numbers():
+    """A fingerprint of this process's linear algebra: the bits a few small fits' worth of sums, solves and
+    decompositions come to. Two processes on the same OpenBLAS kernel give the same one (the thread count doesn't
+    change sums this small); a worker on another kernel than the process that started it (numpy loaded there before
+    stl2curves could pin it, see mms2c/__init__.py) doesn't, and its answers differ in the last digits."""
+    import hashlib
+
+    import numpy as np
+    rng = np.random.default_rng(7)
+    A = rng.standard_normal((400, 6))
+    b = rng.standard_normal(400)
+    M = A.T @ A
+    parts = [M, A @ b[:6], b @ b, np.linalg.svd(A, full_matrices=False)[1], np.linalg.lstsq(A, b, rcond=None)[0],
+             np.linalg.eigh(M)[0], np.linalg.solve(M, b[:6]), np.linalg.norm(A, axis=1)]
+    return hashlib.md5(b"".join(np.ascontiguousarray(x, dtype=float).tobytes() for x in parts)).hexdigest()
+
+
+def same_numbers(pool):
+    """Whether this pool's workers compute the same bits as this process (asked of one worker, once a pool): only
+    then may an answer worked out there stand for the one worked out here."""
+    same = getattr(pool, "_same_numbers", None)
+    if same is None:
+        try:
+            job = pool.submit(numbers)
+            same = bool(faults.clean(job) and job.result() == numbers())
+        except Exception as fault:
+            faults.caught(fault)
+            same = False
+        pool._same_numbers = same
+    return same

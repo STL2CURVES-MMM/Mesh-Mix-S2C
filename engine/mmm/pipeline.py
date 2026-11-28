@@ -1,5 +1,6 @@
 """Conversion pipeline and presets."""
 # Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
+# Modified 2026-11-26 (Profile Surfaces; with DESIGN_VERDICT_FACE=1): a face standing off the mesh past fidelity.FACE_OFF_LIMIT, chords apart, makes the saved result poor (fidelity ok false, exit 3) and the user is told which face; the method chosen is not changed.
 # Modified 2026-11-17 (design intent; with DESIGN_FIX_AREA=1): a healed shape that adds surface is refused (patch 116).
 # Modified 2026-11-15 (design intent): the fault file records the repairs after saving (_save_checked, patch 101).
 # Modified 2026-11-15 (design intent): CAD faces that follow the mesh are kept when their only fault is broken faces, which are named (convert_one, convert_alt, _only_broken_faces; item 57).
@@ -533,6 +534,9 @@ def fidelity_summary(items):
         "certainty": min(v.get("certainty", 1.0) for v in items),
         "rechecked": any(v.get("rechecked") for v in items),
         "local_max": max(v.get("local_max", 0.0) for v in items),
+        **({"face_poor": any(v.get("face_poor") for v in items),
+            "face_words": [v["face_words"] for v in items if v.get("face_words")]}
+           if any("face_poor" in v for v in items) else {}),
     }
 
 
@@ -1085,6 +1089,10 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         d = c.verdict.as_dict() if c.verdict is not None else None
         if d and not d.get("empty"):
             verdicts[bi] = d
+            if d.get("face_poor"):
+                # (DESIGN_VERDICT_FACE: the result is kept as it is, and the user told which face is off)
+                report.warn("The converted shape doesn't follow the mesh everywhere: " + d["face_words"]
+                            + ". The file is saved as it is; check that face before relying on it.")
 
     def convert_alt(bi, preset):
         """One body with another method: smooth surfaces instead of CAD
