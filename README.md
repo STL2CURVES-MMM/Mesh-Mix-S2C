@@ -15,27 +15,29 @@ It's made for real-world files, including messy ones: CAD exports, coarse OpenSC
 
 <a href="https://buymeacoffee.com/tunathefirst"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=%E2%98%95&slug=TunaTheFirst&button_colour=5F7FFF&font_colour=ffffff&font_family=Poppins&outline_colour=000000&coffee_colour=FFDD00" alt="Buy Me a Coffee" height="40"></a>
 
-## In development since 2.0.1 (not released yet)
+## What's new in 3.0
 
-The code on `main` is ahead of the 2.0.1 download: it has the engine work done since then, which will ship as 2.0.2. Build it from source (below) to try it now. Daily progress reports are in the pinned **Progress reports** issue.
+The engine now tries to rebuild the surfaces the designer drew, at the sizes and angles they drew them, instead of anything that merely fits the mesh.
 
-Measured on 387 real parts of our test set (no scans, no duplicates, each STEP file read back and judged), against 2.0.1:
+- **Closer to the original design.** Measured on 20 parts drawn at random from the ABC dataset, each compared with the designer's own STEP file:
 
-| | 2.0.1 | In development |
-|---|---|---|
-| Detail lost (summed over the parts) | 14.3 | **3.3** |
-| Faces | **87,309** | 93,468 |
+  | | 2.0.1 | 3.0.0 |
+  |---|---|---|
+  | Designer surfaces matched exactly (of 634) | 503 | 608 |
+  | Surfaces the designer never drew | 204 | 162 |
+  | Faces | 2,253 | 1,424 |
+  | Freeform faces | 699 | 153 |
+  | Edits that work in Fusion, 19 of the parts | 3,277 of 3,729 | 3,469 of 3,719 |
 
-The extra faces are mostly detail 2.0.1 left out. By current estimates the development code takes about 1.6 times as long as 2.0.1. Still to do before 2.0.2: making it faster, four parts that come out invalid (2.0.1: none), and six saved as "poor" or timed out.
+  On 97 real-world parts, 94 come out good, against 88 for 2.0.1. Good means a valid closed solid, its volume within 1% of the mesh's, and 99% of the surface within 0.1 mm both ways.
+- **Screw threads read from their own motion.** A thread, worm, spring or helical gear is found by the screw motion its surface follows, and each flank is built as one face at the thread's lead.
+- **Exact sizes and angles.** A chamfer drawn at 45° comes back at 45°, and radii and cylinders take the designer's values where the mesh supports them.
+- **Whole extrusions** are read as one profile pulled along a line.
+- **Freeform only where it's needed.** A freeform area no longer turns the rest of the part into freeform patches.
+- **Faults are recorded.** When a face fails, the good faces are kept, and a `.faults.json` file next to the STEP says which face failed and why.
+- **A result that strays is marked.** A file with a face more than 0.25 mm off the mesh, or whose mesh repair moved the surface that far, is still saved, with a warning that names the face or the repair. 2.0.1 called some of these files good.
 
-- **Surfaces that agree with each other:** directions that agree to within the fit's noise become one direction, and the coordinate axes when they're that close. Faces at the same place share one level, and a fillet that nearly touches its neighbour touches it exactly. A CAD program then finds real edges to edit, not tiny gaps.
-- **Fewer loose edges and tiny faces:** pieces of one surface that the mesh's triangles had split are pooled back into it, so the parts edit more cleanly in CAD programs.
-- **Closer to the mesh:** threads, fillets, holes and freeform areas follow the mesh more closely.
-- **Files every program reads the same way:** no surface of revolution is saved in the form some CAD programs misread (a body could come out with the wrong volume), and the saved file is read back and must be sound solids before it counts.
-- **Sturdier:** OpenCASCADE's own checks run in a watched helper process, so a crash inside one fails only that face, not the whole conversion. Each error is recorded and reported plainly.
-- **Screw threads read from their own motion:** a thread, worm, spring or helical gear is found by the screw motion its surface follows, and its outline is read from the mesh's own corners, so each flank becomes one face at the thread's true lead. This came after the measurements above, which don't include it yet.
-- **Experimental, switched off:** work on recovering the exact surfaces a designer drew (the `DESIGN_*` settings in `engine/mmm/cad.py`) is in the code with its main steps off by default.
-- **Precise is retired:** the apps no longer offer it, and the engine converts an old setting or script asking for it as Auto and says so. Auto's checks now cover what Precise was for.
+The [3.0.0 release notes](.github/release-notes/v3.0.0.md) have the rest, with the known problems.
 
 ## What's new in 2.0
 
