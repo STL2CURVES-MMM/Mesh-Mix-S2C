@@ -292,11 +292,23 @@ def test_fine_detail_mac_app_matches():
     assert const("warnRatio") == detail.WARN_RATIO
 
 
+def test_a_saved_precise_setting_becomes_auto(qapp, tmp_path):
+    # (Precise is retired: someone who had it chosen must get Auto, not an error)
+    from PySide6.QtCore import QSettings
+
+    from mmm_app.settings import Settings, preset_title
+
+    store = QSettings(str(tmp_path / "old.ini"), QSettings.Format.IniFormat)
+    store.setValue("preset", "precise")
+    assert Settings(store).preset == "auto"
+    assert preset_title("precise") == "Precise"     # (a result an older engine reported still reads rightly)
+
+
 def test_fine_detail_estimate():
     from mmm_app import detail
 
-    assert detail.estimate(2_060_000, 0.7, "precise") is None  # default quality: no fine detail
-    patches, mb = detail.estimate(2_060_000, 1.0, "precise")
+    assert detail.estimate(2_060_000, 0.7, "smooth") is None  # default quality: no fine detail
+    patches, mb = detail.estimate(2_060_000, 1.0, "smooth")
     assert patches > 150_000 and 80 < mb < 200
     assert detail.estimate(2_060_000, 1.0, "cad") is None
     assert detail.estimate(2_060_000, 1.0, "smooth", max_faces=4000) is None
@@ -320,7 +332,7 @@ def test_fine_detail_warning_in_panel(window, meshes):
     s.quality = 0.7
     assert panel.detail_warning.isHidden()
     s.quality = 1.0
-    for preset in ("cad", "precise", "auto"):           # the quality comes from the size there
+    for preset in ("cad", "auto"):                      # the quality comes from the size there
         s.preset = preset
         assert panel.detail_warning.isHidden()
     s.preset = "smooth"
@@ -330,14 +342,14 @@ def test_fine_detail_warning_in_panel(window, meshes):
 
 
 def test_quality_slider_only_for_smooth(window, meshes):
-    """CAD, Auto and Precise take the quality from each file's size and hide the slider
+    """CAD and Auto take the quality from each file's size and hide the slider
     (the owners, 2026-11-01); Smooth shows it and uses it for every file."""
     m, s, panel = window.model, window.settings, window.settings_panel
     s.quality = 0.4
     m.add([meshes["dense_sculpt.stl"]])
     assert wait_until(lambda: all(j.status == JobStatus.READY for j in m.jobs))
     m.select(m.jobs[0].id)
-    for preset in ("auto", "cad", "precise"):
+    for preset in ("auto", "cad"):
         s.preset = preset
         panel.refresh()
         assert panel.quality_card.isHidden()

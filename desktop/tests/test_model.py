@@ -468,7 +468,7 @@ def test_auto_quality_steps(settings):
                                       3_000_000, 50_000_000)] == [0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.6, 0.6, 0.5, 0.5]
     settings.quality = 0.3
     # every preset but Smooth takes the quality from the file's size, whatever the slider says
-    for preset in ("auto", "cad", "precise"):
+    for preset in ("auto", "cad"):
         settings.preset = preset
         assert settings.auto_quality_on and settings.quality_for(2_000_000) == 0.6
         assert settings.quality_for(None) == 0.9      # not read yet: as a small file
