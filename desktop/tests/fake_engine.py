@@ -6,6 +6,7 @@ same JSON events. What it does depends on words in the input file name:
     crash   - convert ends without a result (exit code 3)
     error   - convert reports an error message and exits 1
     slow    - convert takes 60 s (for cancel tests)
+    apart   - a project whose second part is ready 1.5 s after the first
     issues  - the check finds a problem
     holes   - the mesh check fixes holes and flipped triangles
     overlap - the mesh check finds overlapping pieces (merged with --merge-overlaps)
@@ -209,6 +210,8 @@ def main():
         base["checks"] = [{"code": "bad_faces", "level": "error", "message": "2 faces have errors."}]
     if args.split:
         for k, out in enumerate(args.part_output):
+            if k and "apart" in name:
+                time.sleep(1.5)
             with open(out, "w", encoding="utf-8") as fh:
                 fh.write(f"ISO-10303-21; part {k}\n")
             pv = args.part_preview[k] if k < len(args.part_preview) else None

@@ -419,7 +419,32 @@ class Job(QObject):
 
     @property
     def is_exported(self):
-        return bool(self.exported_files)
+        """Every converted file is saved somewhere (for a split 3MF: every
+        part that was converted, so one part exported early doesn't make the
+        whole file look done)."""
+        if self.is_split:
+            ready = [p for p in self.part_list if p.output_path]
+            return bool(ready) and all(p.exported_path for p in ready)
+        return bool(self.exported_path)
+
+    @property
+    def can_export(self):
+        """There is a finished STEP file to save. The parts of a split 3MF can
+        be exported one by one while the others are still converting: the
+        engine has saved and checked a part's file before it reports the part."""
+        return bool(self.result_files) and (self.status == JobStatus.DONE
+                                            or (self.is_split and self.status == JobStatus.CONVERTING))
+
+    def pending_files(self, part=None):
+        """What an export saves, as (source, part index): one part when asked
+        for; else, of a split 3MF with some parts exported already, the parts
+        that are not; else everything."""
+        files = self.result_files
+        if part is not None:
+            return [f for f in files if f[1] == part]
+        if self.is_split and self.exported_files and not self.is_exported:
+            return [f for f in files if not self.part_list[f[1]].exported_path]
+        return files
 
     @property
     def needs_export(self):
@@ -603,7 +628,7 @@ class AppModel(QObject):
     jobs_changed = Signal()          # a job was added or removed
     selection_changed = Signal()
     state_changed = Signal()         # a job's status / export state changed
-    export_requested = Signal(object)  # list of jobs for the export window
+    export_requested = Signal(object, object)  # jobs for the export window, and one part's index or None
     engine_missing_changed = Signal()
     all_finished = Signal()          # the queue ran empty (flash the taskbar)
     _export_done = Signal(object)
@@ -1298,20 +1323,22 @@ class AppModel(QObject):
 
     @property
     def exportable_jobs(self):
-        return [j for j in self.jobs if j.status == JobStatus.DONE and j.result_files]
+        return [j for j in self.jobs if j.can_export]
 
     @property
     def unexported_jobs(self):
         return [j for j in self.exportable_jobs if not j.is_exported]
 
-    def request_export(self, jobs):
-        js = [j for j in jobs if j.status == JobStatus.DONE and j.result_files]
+    def request_export(self, jobs, part=None):
+        """Opens the export window for these jobs; `part` limits it to one
+        part of a split 3MF (the one on screen while the others convert)."""
+        js = [j for j in jobs if j.can_export and j.pending_files(part)]
         if js:
-            self.export_requested.emit(js)
+            self.export_requested.emit(js, part)
 
-    def export_items(self, jobs):
-        return [ExportItem(job=j, part=part, source=src, name=self.default_export_name(j, part))
-                for j in jobs for src, part in j.result_files]
+    def export_items(self, jobs, part=None):
+        return [ExportItem(job=j, part=k, source=src, name=self.default_export_name(j, k))
+                for j in jobs for src, k in j.pending_files(part)]
 
     def export_path(self, item):
         return os.path.join(self.output_directory(item.job), safe_file_name(item.name) + ".step")

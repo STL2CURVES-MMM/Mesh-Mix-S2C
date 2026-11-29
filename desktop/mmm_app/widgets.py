@@ -1,8 +1,8 @@
 """Small custom-drawn controls that give the app the same look as the Mac version."""
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QScrollArea,
+                               QSizePolicy, QVBoxLayout, QWidget)
 
 from . import icons, theme
 from .theme import MEDIUM, SEMIBOLD
@@ -563,6 +563,68 @@ class FileTab(QAbstractButton):
             p.drawText(br, Qt.AlignmentFlag.AlignCenter, self.badge)
 
 
+class TabScroller(QWidget):
+    """A row of tabs that can be longer than the window: arrows appear at both
+    ends when some tabs don't fit, and the mouse wheel moves the row too. (A
+    3MF with 22 parts showed its first few tabs and no way to the others.)"""
+
+    def __init__(self, height=32, parent=None):
+        super().__init__(parent)
+        self.area = QScrollArea()
+        self.area.setWidgetResizable(True)
+        self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.area.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.area.setStyleSheet("background: transparent;")
+        self.holder = QWidget()
+        self.holder.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.lay = hbox(spacing=4)
+        self.holder.setLayout(self.lay)
+        self.area.setWidget(self.holder)
+        self.area.setFixedHeight(height)
+        self.area.viewport().installEventFilter(self)
+        self.back = GhostButton(icon="chevron-left")
+        self.back.setToolTip("Earlier parts")
+        self.back.clicked.connect(lambda: self.step(-1))
+        self.more = GhostButton(icon="chevron-right")
+        self.more.setToolTip("More parts")
+        self.more.clicked.connect(lambda: self.step(1))
+        for b in (self.back, self.more):
+            b.setAutoRepeat(True)
+            b.hide()
+        self.setLayout(hbox(self.back, self.area, self.more, spacing=4))
+        self.layout().setStretch(1, 1)
+        bar = self.area.horizontalScrollBar()
+        bar.rangeChanged.connect(lambda *_: self._arrows())
+        bar.valueChanged.connect(lambda *_: self._arrows())
+
+    def _arrows(self):
+        bar = self.area.horizontalScrollBar()
+        over = bar.maximum() > bar.minimum()
+        self.back.setVisible(over)
+        self.more.setVisible(over)
+        self.back.setEnabled(bar.value() > bar.minimum())
+        self.more.setEnabled(bar.value() < bar.maximum())
+
+    def step(self, direction):
+        """Moves the row by most of what is in view."""
+        bar = self.area.horizontalScrollBar()
+        bar.setValue(bar.value() + direction * max(80, int(self.area.viewport().width() * 0.7)))
+
+    def show_widget(self, w):
+        self.area.ensureWidgetVisible(w, 20, 0)
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.Wheel and obj is self.area.viewport():
+            d = ev.angleDelta()
+            delta = d.x() if abs(d.x()) > abs(d.y()) else d.y()
+            bar = self.area.horizontalScrollBar()
+            if delta and bar.maximum() > bar.minimum():
+                bar.setValue(bar.value() - delta)
+                return True
+        return super().eventFilter(obj, ev)
+
+
 class Segmented(QWidget):
     """Two-way switch (Mesh | STEP)."""
 
@@ -751,13 +813,22 @@ def vbox(*items, spacing=8, margins=(0, 0, 0, 0)):
     return _fill(QVBoxLayout(), items, spacing, margins)
 
 
+def discard(w):
+    """Removes a widget for good. It is hidden first and keeps its parent until
+    Qt deletes it: a widget just added to a visible parent has a "show me"
+    waiting in the event loop, and one cut loose with setParent(None) before
+    that runs is shown as a window of its own, which flashes on screen until it
+    is deleted (on Windows it even gets a taskbar preview)."""
+    w.hide()
+    w.deleteLater()
+
+
 def clear_layout(lay):
     while lay.count():
         item = lay.takeAt(0)
         w = item.widget()
         if w is not None:
-            w.setParent(None)
-            w.deleteLater()
+            discard(w)
         elif item.layout() is not None:
             clear_layout(item.layout())
 

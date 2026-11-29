@@ -16,7 +16,7 @@ from .sidebar import format_bytes, format_int
 from .theme import BOLD, MEDIUM, SEMIBOLD
 from .viewport import PreviewMesh, Viewport
 from .widgets import (AccentButton, Card, ElidedLabel, FeatureChip, FileTab, GhostButton, IconLabel, Label, Pill,
-                      Segmented, StatChip, ThinProgress, clear_layout, hbox, vbox)
+                      Segmented, StatChip, TabScroller, ThinProgress, clear_layout, hbox, vbox)
 
 MESH_TINT = (0.62, 0.66, 0.72)
 STEP_TINT = (0.78, 0.78, 0.78)
@@ -207,6 +207,9 @@ class JobPreview(QWidget):
         self.show_log = False
         self._tabs_key = None
         self._chips_key = None
+        # what the rows of the cards below were last built from: they are built
+        # again only when that changes, not on every progress update
+        self._mesh_key = self._issues_key = self._log_key = None
         self._mesh_paths = (None, None)
         self.meshes = {}  # path -> PreviewMesh for the current job
 
@@ -216,18 +219,8 @@ class JobPreview(QWidget):
         self.bottom = _Bar(False, self)
 
         # --- top bar: tabs + view controls, then path / badges / split
-        self.tab_area = QScrollArea()
-        self.tab_area.setWidgetResizable(True)
-        self.tab_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.tab_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.tab_area.setFrameShape(QScrollArea.Shape.NoFrame)
-        self.tab_area.setStyleSheet("background: transparent;")
-        self.tab_holder = QWidget()
-        self.tab_holder.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.tab_lay = hbox(spacing=4)
-        self.tab_holder.setLayout(self.tab_lay)
-        self.tab_area.setWidget(self.tab_holder)
-        self.tab_area.setFixedHeight(32)
+        self.tab_area = TabScroller(32)
+        self.tab_lay = self.tab_area.lay
         self.segment = Segmented(["Mesh", "STEP"])
         self.segment.changed.connect(lambda i: self.set_mode("result" if i else "mesh"))
         self.palette_btn = GhostButton(icon="palette", checkable=True)
@@ -329,9 +322,9 @@ class JobPreview(QWidget):
         self.reveal_btn = GhostButton(system.REVEAL_LABEL, "folder")
         self.reveal_btn.clicked.connect(lambda: self.job and self.model.reveal_current(self.job))
         self.export_again_btn = GhostButton("Export Again…", "upload", tint="accent")
-        self.export_again_btn.clicked.connect(lambda: self.job and self.model.request_export([self.job]))
+        self.export_again_btn.clicked.connect(self._export)
         self.export_btn = AccentButton("Export…", "upload", expand=False)
-        self.export_btn.clicked.connect(lambda: self.job and self.model.request_export([self.job]))
+        self.export_btn.clicked.connect(self._export)
         row = hbox(self.chip_area, self.log_btn, self.report_btn, self.reveal_btn, self.export_again_btn,
                    self.export_btn, spacing=8)
         row.setStretch(0, 1)
@@ -372,6 +365,7 @@ class JobPreview(QWidget):
         self.meshes = {}
         self._tabs_key = None
         self._chips_key = None
+        self._mesh_key = self._issues_key = self._log_key = None
         self.show_log = False
         self.show_edges = True
         self.edges_btn.blockSignals(True)
@@ -455,6 +449,7 @@ class JobPreview(QWidget):
         if key in ("colorFaces", "accent", "unit", "plateLayout"):
             self._chips_key = None
             self._tabs_key = None
+            self._mesh_key = self._issues_key = self._log_key = None
             self.refresh()
 
     # tabs
@@ -488,7 +483,7 @@ class JobPreview(QWidget):
         if j.is_split and 0 <= j.selected_part < self.tab_lay.count() - 1:
             w = self.tab_lay.itemAt(j.selected_part).widget()
             if w is not None:
-                self.tab_area.ensureWidgetVisible(w, 20, 0)
+                self.tab_area.show_widget(w)
 
     def _select_part(self, k):
         if self.job is not None and k != self.job.selected_part:
@@ -569,7 +564,13 @@ class JobPreview(QWidget):
         else:
             self.mesh_pill.hide()
         done = j.status == JobStatus.DONE and bool(j.result_files)
-        if done and j.is_exported:
+        some = len(j.exported_files)
+        if done and j.is_split and some and not j.is_exported:
+            self.export_pill.set(f"{some} of {len(j.result_files)} exported", theme.accent(), "clock")
+            self.export_pill.setToolTip("Saved so far:\n" + "\n".join(j.exported_files)
+                                        + "\nPress Export to save the others.")
+            self.export_pill.show()
+        elif done and j.is_exported:
             self.export_pill.set("Exported", theme.TEXT_DIM, "upload")
             self.export_pill.setToolTip("Saved to:\n" + "\n".join(j.exported_files))
             self.export_pill.show()
@@ -620,6 +621,19 @@ class JobPreview(QWidget):
         if self.job is not None and hasattr(win, "save_report"):
             win.save_report(self.job)
 
+    def _early_part(self):
+        """The index of the part on screen, when it is finished while other
+        parts of its 3MF are still converting (it can be exported on its own)."""
+        j = self.job
+        p = self._part()
+        if j is not None and p is not None and j.status == JobStatus.CONVERTING and p.output_path:
+            return j.selected_part
+        return None
+
+    def _export(self):
+        if self.job is not None:
+            self.model.request_export([self.job], self._early_part())
+
     def _toggle_split(self):
         if self.job is not None:
             self.model.set_split(self.job, self.split_btn.isChecked())
@@ -645,28 +659,11 @@ class JobPreview(QWidget):
         self.mesh_card.setVisible(bool(show))
         if not show:
             return
-        clear_layout(self.mesh_rows)
-        for i in mc.issues:
-            icon, color = ISSUE_ICONS.get(i.status, ("info", theme.TEXT_DIM))
-            ic = IconLabel(icon, color() if callable(color) else color, 12)
-            where = f"{html.escape(i.part)}: " if i.part else ""
-            problem = html.escape(i.problem[:1].upper() + i.problem[1:])
-            t = Label(f"{where}{problem}. <span style='color:{theme.css(theme.TEXT_DIM)}'>{html.escape(i.result)}</span>",
-                      11.5, wrap=True)
-            t.setTextFormat(Qt.TextFormat.RichText)
-            row = hbox(ic, t, spacing=7)
-            row.setStretch(1, 1)
-            row.setAlignment(ic, Qt.AlignmentFlag.AlignTop)
-            self.mesh_rows.addLayout(row)
-        if j.merge_error:
-            self.mesh_rows.addWidget(Label(f"Merging the overlapping pieces didn't work: {j.merge_error}", 11.5,
-                                           color=theme.WARN, wrap=True))
-        if mc.ready is not None and (mc.fixed_anything or mc.problems):
-            if mc.ready:
-                text, color = "Checked again after fixing: ready to convert.", theme.GOOD
-            else:
-                text, color = "Checked again after fixing: " + "; ".join(mc.problems) + ".", theme.WARN
-            self.mesh_rows.addWidget(Label(text, 11, SEMIBOLD, color=color, wrap=True))
+        key = (tuple((i.status, i.part, i.problem, i.result) for i in mc.issues), j.merge_error, mc.ready,
+               mc.fixed_anything, tuple(mc.problems))
+        if key != self._mesh_key:
+            self._mesh_key = key
+            self._build_mesh_rows(j, mc)
         busy = j.status.is_busy or j.status == JobStatus.QUEUED
         self.merge_btn.setVisible(mc.has_overlaps or j.merge_overlaps)
         self.merge_btn.setChecked(j.merge_overlaps)
@@ -689,6 +686,30 @@ class JobPreview(QWidget):
         self.fixed_btn.setText("Saving…" if saving else ("Saved ✓  Save Again…" if j.saved_fixed_mesh
                                                           else "Save Fixed Mesh…"))
 
+    def _build_mesh_rows(self, j, mc):
+        clear_layout(self.mesh_rows)
+        for i in mc.issues:
+            icon, color = ISSUE_ICONS.get(i.status, ("info", theme.TEXT_DIM))
+            ic = IconLabel(icon, color() if callable(color) else color, 12)
+            where = f"{html.escape(i.part)}: " if i.part else ""
+            problem = html.escape(i.problem[:1].upper() + i.problem[1:])
+            t = Label(f"{where}{problem}. <span style='color:{theme.css(theme.TEXT_DIM)}'>{html.escape(i.result)}</span>",
+                      11.5, wrap=True)
+            t.setTextFormat(Qt.TextFormat.RichText)
+            row = hbox(ic, t, spacing=7)
+            row.setStretch(1, 1)
+            row.setAlignment(ic, Qt.AlignmentFlag.AlignTop)
+            self.mesh_rows.addLayout(row)
+        if j.merge_error:
+            self.mesh_rows.addWidget(Label(f"Merging the overlapping pieces didn't work: {j.merge_error}", 11.5,
+                                           color=theme.WARN, wrap=True))
+        if mc.ready is not None and (mc.fixed_anything or mc.problems):
+            if mc.ready:
+                text, color = "Checked again after fixing: ready to convert.", theme.GOOD
+            else:
+                text, color = "Checked again after fixing: " + "; ".join(mc.problems) + ".", theme.WARN
+            self.mesh_rows.addWidget(Label(text, 11, SEMIBOLD, color=color, wrap=True))
+
     def _refresh_error_card(self):
         j = self.job
         show = j.status == JobStatus.FAILED and bool(j.error) and j.readable
@@ -704,15 +725,18 @@ class JobPreview(QWidget):
         self._refresh_mesh_card()
         self._refresh_error_card()
         self._refresh_choice_card()
-        clear_layout(self.issues.lay)
         if r is not None and r.checks and self.mode == "result":
-            for c in r.checks:
-                ic = IconLabel("x-octagon" if c.is_error else "warning", theme.BAD if c.is_error else theme.WARN, 12)
-                t = Label(c.message, 11.5, wrap=True)
-                row = hbox(ic, t, spacing=7)
-                row.setStretch(1, 1)
-                row.setAlignment(ic, Qt.AlignmentFlag.AlignTop)
-                self.issues.lay.addLayout(row)
+            key = tuple((c.is_error, c.message) for c in r.checks)
+            if key != self._issues_key:
+                self._issues_key = key
+                clear_layout(self.issues.lay)
+                for c in r.checks:
+                    ic = IconLabel("x-octagon" if c.is_error else "warning", theme.BAD if c.is_error else theme.WARN, 12)
+                    t = Label(c.message, 11.5, wrap=True)
+                    row = hbox(ic, t, spacing=7)
+                    row.setStretch(1, 1)
+                    row.setAlignment(ic, Qt.AlignmentFlag.AlignTop)
+                    self.issues.lay.addLayout(row)
             self.issues.show()
         else:
             self.issues.hide()
@@ -724,28 +748,43 @@ class JobPreview(QWidget):
         self.log_btn.setText(str(len(j.warnings)) if j.warnings else "")
         self.log_btn.tint = theme.WARN if j.warnings else None
         if self.show_log and has_log:
-            clear_layout(self.log_lay)
-            for line in j.log:
-                lab = Label(line, 10.5, color=theme.TEXT_DIM, mono=True, wrap=True)
-                lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-                self.log_lay.addWidget(lab)
-            for w in j.warnings:
-                lab = Label("⚠ " + w, 10.5, color=theme.WARN, mono=True, wrap=True)
-                lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-                self.log_lay.addWidget(lab)
-            self.log_lay.addStretch(1)
+            key = (tuple(j.log), tuple(j.warnings))
+            if key != self._log_key:
+                self._log_key = key
+                clear_layout(self.log_lay)
+                for line in j.log:
+                    lab = Label(line, 10.5, color=theme.TEXT_DIM, mono=True, wrap=True)
+                    lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    self.log_lay.addWidget(lab)
+                for w in j.warnings:
+                    lab = Label("⚠ " + w, 10.5, color=theme.WARN, mono=True, wrap=True)
+                    lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    self.log_lay.addWidget(lab)
+                self.log_lay.addStretch(1)
             self.log_card.show()
         else:
             self.log_card.hide()
         done = j.status == JobStatus.DONE and bool(j.result_files)
-        self.reveal_btn.setVisible(j.status == JobStatus.DONE and j.is_exported)
-        self.reveal_btn.setToolTip(f"Show this part's exported STEP file in {system.FILE_MANAGER}" if j.is_split
-                                   else f"Show the exported STEP file in {system.FILE_MANAGER}")
-        self.export_again_btn.setVisible(done and j.is_exported)
-        self.export_again_btn.setToolTip(f"Save the STEP {'files' if j.is_split else 'file'} somewhere else, or under another name")
-        self.export_btn.setVisible(done and not j.is_exported)
-        self.export_btn.setText(f"Export {len(j.result_files)} Files…" if j.is_split else "Export…")
-        self.export_btn.setToolTip(f"Choose where to save the STEP {'files' if j.is_split else 'file'} ({system.MOD}+E)")
+        early = self._early_part()
+        if early is not None:
+            # this part is finished while others still convert: it can be saved now
+            saved = bool(j.part_list[early].exported_path)
+            self.reveal_btn.setVisible(saved)
+            self.reveal_btn.setToolTip(f"Show this part's exported STEP file in {system.FILE_MANAGER}")
+            self.export_again_btn.setVisible(saved)
+            self.export_again_btn.setToolTip("Save this part's STEP file somewhere else, or under another name")
+            self.export_btn.setVisible(not saved)
+            self.export_btn.setText("Export This Part…")
+            self.export_btn.setToolTip("This part is finished: save its STEP file now, while the other parts convert")
+        else:
+            self.reveal_btn.setVisible(j.status == JobStatus.DONE and bool(j.exported_files))
+            self.reveal_btn.setToolTip(f"Show this part's exported STEP file in {system.FILE_MANAGER}" if j.is_split
+                                       else f"Show the exported STEP file in {system.FILE_MANAGER}")
+            self.export_again_btn.setVisible(done and j.is_exported)
+            self.export_again_btn.setToolTip(f"Save the STEP {'files' if j.is_split else 'file'} somewhere else, or under another name")
+            self.export_btn.setVisible(done and not j.is_exported)
+            self.export_btn.setText(f"Export {len(j.pending_files())} Files…" if j.is_split else "Export…")
+            self.export_btn.setToolTip(f"Choose where to save the STEP {'files' if j.is_split else 'file'} ({system.MOD}+E)")
         self.export_btn.updateGeometry()
         self._refresh_chips()
 

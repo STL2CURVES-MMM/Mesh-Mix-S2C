@@ -149,7 +149,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_menu(self):
         j = self.model.selected_job
-        self.export_selected.setEnabled(bool(j and j.status == JobStatus.DONE and j.result_files))
+        self.export_selected.setEnabled(bool(j and j.can_export))
         self.export_all.setEnabled(bool(self.model.exportable_jobs))
         self.stop_all.setEnabled(any(x.status in (JobStatus.QUEUED, JobStatus.CONVERTING) for x in self.model.jobs))
         a = self.preset_actions.get(self.settings.preset)
@@ -293,10 +293,10 @@ class MainWindow(QMainWindow):
         j = self.model.selected_job
         return os.path.dirname(j.path) if j else os.path.expanduser("~")
 
-    def show_export(self, jobs):
+    def show_export(self, jobs, part=None):
         if self.export_dialog is not None:
             return
-        d = ExportDialog(self.model, self.settings, jobs, self)
+        d = ExportDialog(self.model, self.settings, jobs, self, part=part)
         self.export_dialog = d
         d.finished.connect(self._export_closed)
         d.open()
