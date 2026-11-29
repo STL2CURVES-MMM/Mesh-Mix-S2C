@@ -35,7 +35,7 @@ The extra faces are mostly detail 2.0.1 left out. By current estimates the devel
 - **Sturdier:** OpenCASCADE's own checks run in a watched helper process, so a crash inside one fails only that face, not the whole conversion. Each error is recorded and reported plainly.
 - **Screw threads read from their own motion:** a thread, worm, spring or helical gear is found by the screw motion its surface follows, and its outline is read from the mesh's own corners, so each flank becomes one face at the thread's true lead. This came after the measurements above, which don't include it yet.
 - **Experimental, switched off:** work on recovering the exact surfaces a designer drew (the `DESIGN_*` settings in `engine/mmm/cad.py`) is in the code with its main steps off by default.
-- **Precise is retired:** the engine converts it as Auto and says so. Auto's checks now cover what Precise was for. The app's menu still lists Precise until 2.0.2.
+- **Precise is retired:** the apps no longer offer it, and the engine converts an old setting or script asking for it as Auto and says so. Auto's checks now cover what Precise was for.
 
 ## What's new in 2.0
 
@@ -102,7 +102,7 @@ Every version can update itself. Click the **⬇ button** next to the app name (
 
 1. Open **Mesh Mix-S2C** (Applications on the Mac, the Start menu on Windows, the AppImage on Linux).
 2. Drop files or whole folders onto the window, or click the drop area to browse. You can also right-click a file and choose **Open With → Mesh Mix-S2C** (Finder on the Mac, Explorer on Windows).
-3. Pick a **preset** (Auto is fine for almost everything) and set the **Speed ↔ Quality** slider.
+3. Pick a **preset** (Auto is fine for almost everything). With **Smooth**, also set how much surface detail to keep with the **Speed ↔ Quality** slider.
 4. Press **Convert** (⌘↩ on the Mac, Ctrl+Enter on Windows/Linux). The STEP files stay inside the app until you export them; nothing is saved into your folders yet.
 5. Click a file in the queue to compare the **Mesh** and **STEP** views. The STEP view shows the body the way a CAD program does; the palette button gives every face its own color, so you can see how the surfaces were split up.
 6. Press **Export…** (⌘E / Ctrl+E, or **Export All** ⇧⌘E / Ctrl+Shift+E). The export window shows the file names, where they go (by default a **STEP Files** folder next to each original) and whether existing files are replaced. If replace is off and a file with the same name is already there, the app asks whether to replace it or save under a new name.
@@ -139,7 +139,6 @@ If a conversion fails, the app says what went wrong and **why**, in plain words 
 | **Auto** | Everything | Checks every part and picks CAD or Smooth for it. After converting, the preset Auto used is marked **Auto used** in its own color. |
 | **CAD** | Mechanical parts, brackets, enclosures, wheels | Planes, holes, cylinders, cones, fillets (tori) and spheres as exact CAD faces you can select, measure and edit. Anything else becomes fitted NURBS. |
 | **Smooth** | Sculpts, figurines, organic shapes, scans | Large smooth NURBS surfaces fitted to the mesh. |
-| **Precise** | When accuracy matters most | Like Auto, but with a tighter tolerance and more detail. (Retired in the development code on `main`: converted as Auto.) |
 
 ### 3MF projects (Bambu Studio, OrcaSlicer, Snapmaker Orca, PrusaSlicer)
 
@@ -152,9 +151,9 @@ The app reads the actual parts from slicer project files:
 
 ### Speed ↔ Quality
 
-Higher quality tightens the fitting tolerance and adds surface detail, but takes longer.
+Higher quality gives smooth surfaces more detail, but takes longer.
 
-**Auto quality** (with the Auto preset, on by default): each file gets its own quality from its size, because small meshes are quick even near the top of the slider while very big ones would take hours. Under 50,000 triangles 90%, up to 300,000 80%, up to 1 million 70%, up to 3 million 60%, and 50% above that. The slider shows the quality picked for the selected file. Moving the slider switches to one quality for every file; the **Auto** button next to it switches back.
+**Only with Smooth.** CAD and Auto take the quality from each file's size, and the slider is hidden for them: for those it only loosened how far the CAD faces may stray from the mesh, and results depended on exactly where it sat. The quality by size: under 50,000 triangles 90%, up to 300,000 80%, up to 1 million 70%, up to 3 million 60%, and 50% above that, because small meshes are quick while very big ones would take hours.
 
 **Best quality keeps fine detail.** In the *Best quality* part of the slider (85% and up), organic shapes get more surfaces the denser the mesh is, so sculpted texture like cracks, scales and tool marks survives. At the far right the surfaces stay within a few hundredths of a millimeter of a typical sculpt. Dense meshes then make much bigger STEP files and take a lot longer: a 2-million-triangle bust took about 20 minutes and made a 130 MB file, instead of about 8 minutes and 25 MB. When that's about to happen, a warning under the slider gives the expected file size. It needs a few GB of memory. A **Smooth surface limit** (Advanced) turns it off.
 
@@ -212,7 +211,7 @@ Pushing a tag such as `v2.0.1` (matching `VERSION`), or running the workflow wit
 
 ### How the engine works (short version)
 
-- **Merged engine** (`engine/mms2c/merged.py`), for Auto and CAD: stl2curves' front end mends the mesh and finds screw threads, fillets, radii at their design size, freeform patches and pipes along curved edges. Each of these becomes a region with a locked surface in the segmentation below, which covers what's left; then the steps below carry on. Before faces are built, surfaces are settled with each other (`engine/mmm/regular.py`: directions that agree made one, levels shared, fillets and cones made to touch their neighbours exactly), and pieces of one surface are pooled back into it (`cad.py`, `_pool_pieces`). The descriptions below come from Manifold Mesh Mix's engine (`engine/mmm/`), which also does Smooth and Precise alone.
+- **Merged engine** (`engine/mms2c/merged.py`), for Auto and CAD: stl2curves' front end mends the mesh and finds screw threads, fillets, radii at their design size, freeform patches and pipes along curved edges. Each of these becomes a region with a locked surface in the segmentation below, which covers what's left; then the steps below carry on. Before faces are built, surfaces are settled with each other (`engine/mmm/regular.py`: directions that agree made one, levels shared, fillets and cones made to touch their neighbours exactly), and pieces of one surface are pooled back into it (`cad.py`, `_pool_pieces`). The descriptions below come from Manifold Mesh Mix's engine (`engine/mmm/`), which also does Smooth alone.
 - **Mesh check** (`engine/mmm/meshcheck.py`): runs on every part before converting. Each problem has its own detector (zero-volume pieces and coincident opposite sheets for internal walls, union-find over corner fans for pinched points, a uniform grid with exact triangle–triangle tests for self-intersections, Manifold booleans for overlapping pieces) and is fixed in an order where each fix makes the next one easier. MeshFix repairs crossing surfaces, but its result is compared with the original patch by patch, using winding numbers to tell inside from outside, and only kept where no material is added or removed. A second pass (`verify_bodies`) checks the fixed mesh again without fixing anything; the engine's `fix` command saves the fixed mesh.
 
 - **CAD:** the mesh is segmented by region growing with robust, area-weighted fits of planes, cylinders, cones, spheres and tori. Simpler surface types are preferred, and fits are checked between mesh vertices, not just at them, within the mesh's own faceting (measured from its curved areas; shallow creases don't count). Coarse cylinders made of a few long facets (typical of OpenSCAD) are recognised from the edges that run along them.
