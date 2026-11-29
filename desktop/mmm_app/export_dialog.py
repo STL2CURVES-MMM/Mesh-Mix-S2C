@@ -11,7 +11,7 @@ from .model import ExportItem, safe_file_name
 from .settings_panel import OutputModePicker, set_checked
 from .theme import BOLD, SEMIBOLD
 from .widgets import (AccentButton, Card, ElidedLabel, GhostButton, IconLabel, Label, Pill, SectionLabel, ThinProgress,
-                      clear_layout, hbox, vbox)
+                      clear_layout, discard, hbox, vbox)
 
 
 def display_path(path):
@@ -149,11 +149,11 @@ class ClashPrompt(QWidget):
 
 
 class ExportDialog(QDialog):
-    def __init__(self, model, settings, jobs, parent=None):
+    def __init__(self, model, settings, jobs, parent=None, part=None):
         super().__init__(parent)
         self.model = model
         self.settings = settings
-        self.items = model.export_items(jobs)
+        self.items = model.export_items(jobs, part)
         self.exporting = False
         self.pending = []
         self.settled = []
@@ -428,8 +428,8 @@ class ExportDialog(QDialog):
             for r in list(self.rows):
                 if r.item.id not in ids:
                     self.rows.remove(r)
-                    r.setParent(None)
-                    r.deleteLater()
+                    self.rows_lay.removeWidget(r)
+                    discard(r)
             self.refresh()
 
         self.model.export(items, finished)

@@ -80,6 +80,7 @@ PATHS = {
                f'<path {_S} d="M5 7v12.5A1.5 1.5 0 0 0 6.5 21H15"/>',
     "chevron-down": f'<path {_S} d="M6 9l6 6 6-6"/>',
     "chevron-right": f'<path {_S} d="M9 6l6 6-6 6"/>',
+    "chevron-left": f'<path {_S} d="M15 6l-6 6 6 6"/>',
     "chevron-up": f'<path {_S} d="M6 15l6-6 6 6"/>',
     "dot": f'<circle {_F} cx="12" cy="12" r="5"/>',
     "gear": f'<circle {_S} cx="12" cy="12" r="3"/><path {_S} d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4'

@@ -7,7 +7,7 @@ from . import icons, system, theme
 from .model import JobStatus
 from .theme import BOLD, SEMIBOLD
 from .widgets import (Card, Clickable, ElidedLabel, GhostButton, IconButton, IconLabel, Label,
-                      SectionLabel, ThinProgress, brand_mark, hbox, vbox)
+                      SectionLabel, ThinProgress, brand_mark, discard, hbox, vbox)
 
 
 def format_int(n):
@@ -349,8 +349,8 @@ class Sidebar(QWidget):
         for jid in list(self.rows):
             if jid not in ids:
                 row = self.rows.pop(jid)
-                row.setParent(None)
-                row.deleteLater()
+                self.list_lay.removeWidget(row)
+                discard(row)
         for i, j in enumerate(self.model.jobs):
             row = self.rows.get(j.id)
             if row is None:
