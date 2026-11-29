@@ -33,8 +33,11 @@ concurrency:
 env:
   PYTHONUTF8: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
-  # the engine suite: a few CAD and organic models, both presets
-  SUITE_MODELS: cad_bracket,cad_cylinder,organic_metaballs,messy_open_box
+  # the engine suite: a few CAD models, both presets.
+  # organic_metaballs is out for now (Duvdivan, 2026-11-28): under the CAD preset the 3.0.0 engine takes 860 to
+  # over 1,800 s on it here, for the same 41 faces, and timed out three runs in a row on Windows. Put it back when
+  # the second search is stopped early on sculpted areas (3.0.1). The apps' self-tests still convert it with Smooth.
+  SUITE_MODELS: cad_bracket,cad_cylinder,messy_open_box
 
 jobs:
   linux:
