@@ -4,6 +4,7 @@
 # Modified 2026-11-25 (profile surfaces; with EFF_REACH_JOBS=1, the same output): the seeds-ahead loop's reach counts the jobs sent ahead, not the places.
 # Modified 2026-11-25 (profile surfaces; with EFF_FOOT_KEEP=1, the same output): _foot keeps a freeform surface's answers and gives them again for the same point.
 # Modified 2026-11-25 (design intent, Freeform Face agent; with DESIGN_CHORD_STRIP=1): a flat strip beside which the mesh has corners on the same cylinder or cone inside its span is that round's chord, let off like a lone triangle (_chord_strip, face_error, _chords_let_off). Same day: and only if it is at most twice as wide as the round's own facets beside it (a flat cut into a longer shaft is not), and a point let off so stands off no further than the strip's own sag plus tol (with Profile Surfaces).
+# Modified 2026-11-30 (Freeform Face agent; the same output): _chord_strip's memo lives for one seed decision, as _corner_memo does, keeps no flat group of one triangle (there is no strip to test), and is not copied into the workers' snapshots. It had no bound: on a sculpted part every refit is a new round, and the memo grew to millions of entries in the main process and in every worker (faults/ka4_forced_cad_memory).
 # Modified 2026-11-25 (profile surfaces; with DESIGN_SWEEP_SAG=1): the build's judge lets a swept surface off the mesh's chord where the triangle's corners lie on it and the point stands off no more than the sag the surface's curvature at those corners predicts (_swept_sag_let_off).
 # Modified 2026-11-25 (profile surfaces; with DESIGN_SKETCH_GROW_ALONG=1): a sketch extrusion's growth in rows mode takes a triangle with a corner off it only if it stands along the direction.
 # Modified 2026-11-25 (design intent, Freeform Face agent; with DESIGN_PROFILE_STATED=1): a turned surface is over-determined in tier 1 only if its corners state its profile, or the middles of the edges joining its rings lie on it (_profile_stated). 2026-11-25: only the ring-joining edges that are rulings (one angle round the axis) are tested; diagonals sag off a true cylinder; a profile sampled densely counts the grid steps it spans, on a grid taken from the profile's own extent; a torus not stated so stands if it is a fillet, tangent to what it rounds; a cone or cylinder with no ruling edge stands.
@@ -3281,6 +3282,9 @@ class Segmenter:
         fa = self.fa
         if _SOLVE_ONCE:
             self._corner_memo = {}
+        # (_chord_strip's answers are asked again only while one seed is solved: the same round over more of its
+        # triangles. A later seed's rounds are new ones, so kept answers only grow: millions on a sculpted part)
+        self.__dict__.pop("_strip_memo", None)
         seed_area = fa[faces].sum()
         nbh = self.neighbourhood(faces)
         hyps = []
@@ -3776,6 +3780,9 @@ class Segmenter:
         fa = self.fa
         if _SOLVE_ONCE:
             self._corner_memo = {}
+        # (_chord_strip's answers are asked again only while one seed is solved: the same round over more of its
+        # triangles. A later seed's rounds are new ones, so kept answers only grow: millions on a sculpted part)
+        self.__dict__.pop("_strip_memo", None)
         seed_area = fa[faces].sum()
         tr_ = self._trace_hit(faces)
         if tr_:
@@ -10266,7 +10273,7 @@ REACH_POSITIONS = 8     # with EFF_REACH_JOBS: places ahead at most, per seed of
 # (what a worker's copy of the segmenter goes without: the regions, report and topology aren't read by the solves, and
 # the trace's and debug's leftovers aren't needed)
 _CLAIM_NOT_SHARED = ("report", "regions", "topo", "label", "_spec", "_reads", "_trace_tree", "_trace_on", "_open_too",
-                     "_dbg_flat", "_dbg_comp", "_gs_cover", "_gs_wide")
+                     "_dbg_flat", "_dbg_comp", "_gs_cover", "_gs_wide", "_strip_memo")
 
 
 def _claim_job(key, done, n, faces):
@@ -10296,7 +10303,7 @@ SEEDS_AHEAD_TRIES = 3   # times a seed is sent out again after its answer was se
 SEEDS_AHEAD_SERVE = 0.02    # s: while a turn's own answer is waited for, the workers are looked after this often
 # (what a worker's copy of the segmenter goes without; the strip hypotheses need the topology)
 _SEEDS_NOT_SHARED = ("report", "regions", "label", "_spec", "_reads", "_trace_tree", "_trace_on", "_open_too", "_dbg_flat", "_corner_memo", "claim_dry",
-                     "_dbg_comp", "_gs_cover", "_gs_wide", "_axes", "_axes_n", "_seeds_key", "_near_read")
+                     "_dbg_comp", "_gs_cover", "_gs_wide", "_axes", "_axes_n", "_seeds_key", "_near_read", "_strip_memo")
 
 
 def _bits(packed, at):
@@ -10876,6 +10883,8 @@ def _chord_strip(seg, prim, tris, bound=False):
     u /= np.linalg.norm(u)
     v = np.cross(d, u)
     for g in np.unique(sf[tris]):
+        if starts[g + 1] - starts[g] <= 1:
+            continue                # (one triangle is no strip: its answer is no chord, nothing to keep)
         key = key0 + (int(g),)
         if key not in memo:
             f = order[starts[g]:starts[g + 1]]
