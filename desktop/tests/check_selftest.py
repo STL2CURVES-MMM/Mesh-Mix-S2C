@@ -1,7 +1,7 @@
 """Checks the report of a self-test run (MMM_SELFTEST) and exits non-zero
 when something went wrong.
 
-    python check_selftest.py OUTPUT_DIR [--convert-only] [--expect-update available|current]
+    python check_selftest.py OUTPUT_DIR [--convert-only] [--expect-update available|current] [--expect-fusion-addin]
 
 Works for the Windows/Linux app and the Mac app (same report format).
 """
@@ -41,6 +41,8 @@ def main():
     ap.add_argument("dir")
     ap.add_argument("--convert-only", action="store_true")
     ap.add_argument("--expect-update", default=None)
+    ap.add_argument("--expect-fusion-addin", action="store_true",
+                    help="the Mac app: install, update and remove of the Fusion add-in into a stand-in folder")
     args = ap.parse_args()
     with open(os.path.join(args.dir, "report.json"), encoding="utf-8") as fh:
         report = json.load(fh)
@@ -115,6 +117,14 @@ def main():
             fail(problems, f"update check: expected {args.expect_update}, got {u}")
         else:
             print("update check:", u)
+    if args.expect_fusion_addin:
+        f = ev.get("fusion-addin")
+        if f is None:
+            fail(problems, "the Fusion add-in test didn't run")
+        elif f.get("ok") is not True:
+            fail(problems, f"the Fusion add-in test failed: {f.get('problems')}")
+        else:
+            print("Fusion add-in:", f.get("bundled_version"), sorted(f.get("steps", {})))
     shots = sorted(glob.glob(os.path.join(args.dir, "*.png")))
     if len(shots) < 5:
         fail(problems, f"only {len(shots)} screenshots")

@@ -1,0 +1,14 @@
+{
+ "autodeskProduct": "Fusion360",
+ "type": "addin",
+ "id": "7d0c2a6e-5b3f-4f0a-9c1e-2e8a4b6d9f15",
+ "author": "Mesh Mix-S2C (Duvdivan, Tuna-The-First and Claude)",
+ "description": {
+  "": "Turn mesh bodies or mesh files into solid bodies with true curved surfaces, using the conversion engine of the Mesh Mix-S2C app (which must be installed)."
+ },
+ "version": "3.0.0",
+ "supportedOS": "windows|mac",
+ "editEnabled": true,
+ "runOnStartup": true,
+ "license": "MIT (SPDX: MIT; Copyright (c) 2026 Duvdivan, Tuna-The-First and Claude; see LICENSE in this folder)"
+}

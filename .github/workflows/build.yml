@@ -190,7 +190,7 @@ jobs:
         run: >
           python3 desktop/tests/run_selftest.py "dist/Mesh Mix-S2C.app/Contents/MacOS/ManifoldMeshMix" selftest-macos
           --files fixtures/cad_bracket_fillets.stl fixtures/two_parts.3mf "fixtures/Peça ção teste.stl" fixtures/organic_metaballs.stl "fixtures/Messy cube.stl"
-          --big tests/models/huge_scan_blob.stl
+          --big tests/models/huge_scan_blob.stl --expect-fusion-addin
       - name: Self-update test
         run: python3 app/Tests/update_test.py "dist/Mesh Mix-S2C.app"
       - uses: actions/upload-artifact@v4
