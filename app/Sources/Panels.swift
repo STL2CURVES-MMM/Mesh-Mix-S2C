@@ -992,6 +992,8 @@ struct SettingsPanel: View {
                             .help("How many files convert at the same time. Big meshes need a lot of memory; 1–2 is safest.")
                             Toggle("Convert as soon as files are added", isOn: $settings.convertOnDrop).font(.system(size: 12))
                             Toggle("Show in Finder after exporting", isOn: $settings.revealWhenDone).font(.system(size: 12))
+                            Divider().overlay(Theme.stroke)
+                            FusionAddinRow()
                         }
                         .padding(.top, 8)
                     } label: {
