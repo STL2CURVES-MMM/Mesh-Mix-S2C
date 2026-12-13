@@ -156,16 +156,16 @@ struct FusionAddin {
         try fm.removeItem(at: target)
     }
 
-    /// A MeshMixS2C folder whose manifest isn't our add-in's (by its id) is someone
-    /// else's: never overwritten or deleted.
+    /// A MeshMixS2C folder is overwritten or deleted only when its manifest's id is
+    /// readable and is our add-in's id. One whose manifest is another id, missing or
+    /// unreadable is someone else's, or can't be shown to be ours: left alone.
     private func checkOurs(_ folder: URL) throws {
         let id = { (f: URL) -> String? in
             guard let data = try? Data(contentsOf: f.appendingPathComponent(Self.manifestName)),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
             return json["id"] as? String
         }
-        let theirs = id(folder)
-        if let theirs, let ours = bundled.flatMap(id), theirs != ours {
+        guard let theirs = id(folder), let ours = bundled.flatMap(id), theirs == ours else {
             throw Failure.notOurs(folder.path)
         }
     }
@@ -218,6 +218,12 @@ struct FusionAddin {
             try Data("{\"id\": \"not-ours\", \"version\": \"9.9.9\"}".utf8).write(to: manifest)
             check("foreign-install-refused", (try? a.install()) == nil)
             check("foreign-remove-refused", (try? a.remove()) == nil && fm.fileExists(atPath: manifest.path))
+            // nor is one whose manifest is missing: it can't be shown to be ours
+            try fm.removeItem(at: manifest)
+            let stray = a.installedFolder!.appendingPathComponent("notes.txt")
+            try Data("someone's file".utf8).write(to: stray)
+            check("unmarked-install-refused", (try? a.install()) == nil && fm.fileExists(atPath: stray.path))
+            check("unmarked-remove-refused", (try? a.remove()) == nil && fm.fileExists(atPath: stray.path))
             check("versions", FusionAddin.isOlder("3.0.0", than: "3.0.1") && FusionAddin.isOlder("3.0.9", than: "3.1")
                     && !FusionAddin.isOlder("3.0.1-beta2", than: "3.0.1") && !FusionAddin.isOlder("3.1", than: "3.0.9"))
         } catch {
