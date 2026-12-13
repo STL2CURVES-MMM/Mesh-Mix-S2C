@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT -- Copyright (c) 2026 Duvdivan, Tuna-The-First and Claude. The Fusion add-in is MIT-licensed (LICENSE in this folder); the Mesh Mix-S2C app and engine it starts are AGPL-3.0.
+# SPDX-License-Identifier: MIT -- Copyright (c) 2026 Duvdivan and Tuna-The-First. The Fusion add-in is MIT-licensed (LICENSE in this folder); the Mesh Mix-S2C app and engine it starts are AGPL-3.0.
 """Mesh Mix-S2C for Autodesk Fusion: turn mesh bodies (or STL / 3MF / OBJ / PLY files) into solid bodies
 with true curved surfaces.
 

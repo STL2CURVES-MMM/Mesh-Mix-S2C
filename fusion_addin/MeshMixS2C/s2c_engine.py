@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT -- Copyright (c) 2026 Duvdivan, Tuna-The-First and Claude. The Fusion add-in is MIT-licensed (LICENSE in this folder); the Mesh Mix-S2C app and engine it starts are AGPL-3.0.
+# SPDX-License-Identifier: MIT -- Copyright (c) 2026 Duvdivan and Tuna-The-First. The Fusion add-in is MIT-licensed (LICENSE in this folder); the Mesh Mix-S2C app and engine it starts are AGPL-3.0.
 """The add-on's side of the conversion engine: finding it, starting it and reading what it says.
 
 The engine is the program the Mesh Mix-S2C app installs beside itself (engine/mmm-engine): a
