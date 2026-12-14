@@ -441,6 +441,10 @@ def import_step(app, design, step, name, log):
     to the front, and an error is passed on only if nothing came in."""
     im = app.importManager
     root = design.rootComponent
+    if _part_document(design):
+        # (a Part document holds one component, and the STEP import adds one: Fusion refused it three times on
+        # Tuna's Mac, 2026-12-14, "Part Design documents can only contain one component". Bodies don't need one)
+        return import_as_bodies(design, step, name, log)
     before = root.occurrences.count
     new, last = [], None
     for attempt in range(IMPORT_TRIES):
@@ -466,7 +470,12 @@ def import_step(app, design, step, name, log):
             break
         time.sleep(IMPORT_WAIT_S)
     if not new:
-        raise last if last is not None else RuntimeError("the import brought nothing in")
+        # (the import as a component is refused or brings nothing in: the same solid as bodies of the root component)
+        log("  (bringing the solid in as bodies of the design's own component instead)")
+        try:
+            return import_as_bodies(design, step, name, log)
+        except Exception as e:
+            raise last if last is not None else e
     bodies = 0
     for o in new:
         try:
@@ -475,6 +484,49 @@ def import_step(app, design, step, name, log):
             pass
         bodies += bodies_in(o)
     return bodies
+
+
+def _part_document(design):
+    """Whether the design is a Part document, which may hold only one component (newer Fusion: Part, Assembly and
+    Hybrid documents; older Fusion has no such property, and every design takes components)."""
+    try:
+        intent = design.designIntent
+        return intent == adsk.fusion.DesignIntentTypes.PartDesignIntentType
+    except Exception:
+        return False
+
+
+def import_as_bodies(design, step, name, log):
+    """Bring the STEP file's solids in as bodies of the root component, with no component of their own: the way a Part
+    document allows. In a design with a history they go in as one base feature. Returns how many bodies."""
+    root = design.rootComponent
+    temp = adsk.fusion.TemporaryBRepManager.get().createFromFile(step)
+    solids = [temp.item(k) for k in range(temp.count)] if temp is not None else []
+    if not solids:
+        raise RuntimeError("the STEP file held no solid Fusion could read")
+    parametric = design.designType == adsk.fusion.DesignTypes.ParametricDesignType
+    base = None
+    if parametric:
+        base = root.features.baseFeatures.add()
+        base.startEdit()
+    added = 0
+    try:
+        for k, solid in enumerate(solids):
+            body = root.bRepBodies.add(solid, base) if base is not None else root.bRepBodies.add(solid)
+            if body is not None:
+                try:
+                    body.name = name if len(solids) == 1 else f"{name} {k + 1}"
+                except Exception:
+                    pass
+                added += 1
+    finally:
+        if base is not None:
+            base.finishEdit()
+            try:
+                base.name = name
+            except Exception:
+                pass
+    return added
 
 
 def bodies_in(occurrence):
