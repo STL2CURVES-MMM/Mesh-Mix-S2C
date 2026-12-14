@@ -500,8 +500,7 @@ def import_as_bodies(design, step, name, log):
     """Bring the STEP file's solids in as bodies of the root component, with no component of their own: the way a Part
     document allows. In a design with a history they go in as one base feature. Returns how many bodies."""
     root = design.rootComponent
-    temp = adsk.fusion.TemporaryBRepManager.get().createFromFile(step)
-    solids = [temp.item(k) for k in range(temp.count)] if temp is not None else []
+    solids = _solids_from_step(design, step, log)
     if not solids:
         raise RuntimeError("the STEP file held no solid Fusion could read")
     parametric = design.designType == adsk.fusion.DesignTypes.ParametricDesignType
@@ -527,6 +526,51 @@ def import_as_bodies(design, step, name, log):
             except Exception:
                 pass
     return added
+
+
+def _solids_from_step(design, step, log):
+    """Loose copies of the STEP file's solids (TemporaryBRepManager bodies), in the file's own coordinates.
+
+    TemporaryBRepManager.createFromFile reads only Fusion's own and ACIS files (SMT, SMB, SAT): given the STEP it
+    answered "3 : invalid argument filename" on Tuna's Mac, 2026-12-14. So the STEP is imported into a document of
+    its own, which may hold components, its solids are copied out (each placed by its occurrence), and that
+    document is closed unsaved. The design's own document is brought back to the front after."""
+    app = adsk.core.Application.get()
+    manager = adsk.fusion.TemporaryBRepManager.get()
+    log("  (reading the STEP file in a document of its own, to copy its solids into this one)")
+    opened = app.importManager.importToNewDocument(app.importManager.createSTEPImportOptions(step))
+    document = opened if isinstance(opened, adsk.core.Document) else app.activeDocument
+    solids = []
+    try:
+        if document is None or document == design.parentDocument:
+            raise RuntimeError("Fusion didn't open the STEP file in a document of its own")
+        product = document.products.itemByProductType("DesignProductType")
+        root = adsk.fusion.Design.cast(product).rootComponent
+        for k in range(root.bRepBodies.count):
+            solids.append(manager.copy(root.bRepBodies.item(k)))
+        for k in range(root.allOccurrences.count):
+            occurrence = root.allOccurrences.item(k)   # (in the root's context: its transform places it there)
+            bodies = occurrence.component.bRepBodies
+            for j in range(bodies.count):
+                solid = manager.copy(bodies.item(j))
+                try:
+                    place = occurrence.transform2
+                except AttributeError:
+                    place = occurrence.transform
+                manager.transform(solid, place)
+                solids.append(solid)
+    finally:
+        if document is not None and document != design.parentDocument:
+            try:
+                document.close(False)
+            except Exception as e:
+                log(f"  (Fusion didn't close the document it read the STEP file into: {str(e)[:80]})")
+        try:
+            design.parentDocument.activate()
+        except Exception:
+            pass
+        adsk.doEvents()
+    return solids
 
 
 def bodies_in(occurrence):
