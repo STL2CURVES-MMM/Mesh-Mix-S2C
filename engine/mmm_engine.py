@@ -74,9 +74,18 @@ if __name__ == "__main__":
     # which in the built app starts this program again; freeze_support hands those runs to
     # the pool), and rival conversions and judges, which start as this program with
     # --run-module MODULE (mms2c/rivals.py); and the quad remesher's watched child, which
-    # starts as this program with --remesh-child (mmm/remesh_guard.py)
+    # starts as this program with --remesh-child (mmm/remesh_guard.py); and the meshing and
+    # wire-check watch's child, which starts as this program with --mesh-child (mmm/meshguard.py).
+    # (3.0.0 lacked --mesh-child: the child exited with an argument error, so in the built app
+    # meshing and the wire check ran unwatched. tests/engine/test_entry_flags.py keeps every
+    # flag the engine starts itself with handled here.)
     multiprocessing.freeze_support()
     _job = _end_with_parent()
+    if len(sys.argv) > 1 and sys.argv[1] == "--mesh-child":
+        from mmm.meshguard import child_main as mesh_child_main
+
+        mesh_child_main(sys.argv[2:])
+        sys.exit(0)
     if len(sys.argv) > 1 and sys.argv[1] == "--remesh-child":
         from mmm.remesh_guard import child_main
 
