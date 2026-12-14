@@ -40,6 +40,8 @@ import s2c_engine as engine  # noqa: E402
 COMMAND = "MeshMixS2C_Convert"
 EVENT = "MeshMixS2C_Run"
 TITLE = "Mesh to Curved Solid (Mesh Mix-S2C)"
+DIALOG_WIDTH = 420        # px: wide enough for the title, the labels and "2 selected" on macOS
+DIALOG_HEIGHT = 480       # px: the inputs without a scroll bar
 PANELS = ("InsertPanel", "SolidScriptsAddinsPanel")   # where the button goes: Insert, and Utilities > Add-Ins
 # ... and beside Fusion's own mesh-to-solid command on the Mesh tab, wherever that panel is: a control whose id holds both
 # words (found at start, not by a panel id written here: Autodesk renames panels between releases)
@@ -623,7 +625,7 @@ class ExecuteHandler(adsk.core.CommandEventHandler):
                     "by_hand": inputs.itemById("by_hand").value,
                     "quality": int(inputs.itemById("quality").valueOne),
                     "hide": inputs.itemById("hide").value,
-                    "engine": inputs.itemById("engine").value.strip()}
+                    "engine": _engine_input(inputs).value.strip()}
             save_settings(opts)
             files = []
             if from_files:
@@ -674,9 +676,23 @@ def _show_sizes(inputs):
             if sel.selectionCount > 4:
                 lines.append(f"and {sel.selectionCount - 4} more")
         box.text = "\n".join(lines)
+        try:
+            box.numRows = max(1, len(lines))     # (a fixed two rows showed one body cut off behind a scroll bar)
+        except Exception:
+            pass
         box.isVisible = bool(lines)
     except Exception:
         pass
+
+
+def _engine_input(inputs):
+    """The engine field, inside its "Engine location" group (or at the top, in a dialog made before the group)."""
+    found = inputs.itemById("engine")
+    if found is None:
+        group = adsk.core.GroupCommandInput.cast(inputs.itemById("more"))
+        if group:
+            found = group.children.itemById("engine")
+    return found
 
 
 def _selection_rule(sel, from_files):
@@ -721,6 +737,12 @@ class CreatedHandler(adsk.core.CommandCreatedEventHandler):
         try:
             cmd = args.command
             cmd.okButtonText = "Convert"
+            try:
+                # (Fusion's default width cut the title, the labels and "2 selected" short on macOS: Tuna, 2026-12-14)
+                cmd.setDialogMinimumSize(DIALOG_WIDTH, DIALOG_HEIGHT)
+                cmd.setDialogInitialSize(DIALOG_WIDTH, DIALOG_HEIGHT)
+            except Exception:
+                pass                      # (an older Fusion without these: the default size)
             s = load_settings()
             inputs = cmd.commandInputs
             sel = inputs.addSelectionInput("meshes", "Mesh bodies", "The mesh bodies to convert")
@@ -731,8 +753,9 @@ class CreatedHandler(adsk.core.CommandCreatedEventHandler):
                 size.isVisible = False
             except Exception:
                 pass                      # (the dialog works without the size line)
-            files = inputs.addBoolValueInput("files", "Convert mesh files instead", True, "", False)
-            files.tooltip = "Choose STL, 3MF, OBJ, PLY or OFF files to convert, instead of mesh bodies in this design"
+            files = inputs.addBoolValueInput("files", "Use mesh files", True, "", False)
+            files.tooltip = ("Convert mesh files instead: choose STL, 3MF, OBJ, PLY or OFF files, instead of mesh bodies in "
+                             "this design")
             method = inputs.addDropDownCommandInput("preset", "Method", adsk.core.DropDownStyles.TextListDropDownStyle)
             for key, name in engine.PRESETS:
                 method.listItems.add(name, key == s["preset"])
@@ -743,13 +766,17 @@ class CreatedHandler(adsk.core.CommandCreatedEventHandler):
             for key, name in engine.REPAIRS:
                 repair.listItems.add(name, key == s["repair"])
             repair.tooltip = "How hard to mend a mesh with holes, flipped or crossing triangles before converting it"
-            by_hand = inputs.addBoolValueInput("by_hand", "Set the detail by hand", True, "", bool(s["by_hand"]))
-            by_hand.tooltip = "Left off, the engine sets the detail by the mesh's size"
+            by_hand = inputs.addBoolValueInput("by_hand", "Detail by hand", True, "", bool(s["by_hand"]))
+            by_hand.tooltip = "Set the detail by hand. Left off, the engine sets the detail by the mesh's size"
             quality = inputs.addIntegerSliderCommandInput("quality", "Detail (%)", 0, 100, False)
             quality.valueOne = int(s["quality"])
             quality.isEnabled = bool(s["by_hand"])
-            inputs.addBoolValueInput("hide", "Hide the meshes afterwards", True, "", bool(s["hide"]))
-            where = inputs.addStringValueInput("engine", "Engine", s["engine"])
+            hide = inputs.addBoolValueInput("hide", "Hide meshes after", True, "", bool(s["hide"]))
+            hide.tooltip = "Hide the mesh bodies once their solids are made"
+            # (rarely needed, and a blank box with no word on it puzzled a user: in a group of its own, closed unless set)
+            more = inputs.addGroupCommandInput("more", "Engine location")
+            more.isExpanded = bool(s["engine"])
+            where = more.children.addStringValueInput("engine", "Engine", s["engine"])
             where.tooltip = (f"Leave empty to use the {engine.APP_NAME} app installed on this computer. "
                              f"Or enter the app's folder, or its engine program ({engine.ENGINE_EXE}).")
             for handler, event in ((ExecuteHandler(), cmd.execute), (ChangedHandler(), cmd.inputChanged),
