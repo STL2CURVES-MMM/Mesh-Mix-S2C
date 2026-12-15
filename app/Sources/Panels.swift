@@ -997,7 +997,17 @@ struct SettingsPanel: View {
                         }
                         .padding(.top, 8)
                     } label: {
-                        SectionLabel(text: "Advanced")
+                        // (the whole row opens and closes the section, not only the small arrow: Tuna couldn't open it at
+                        // first, 2026-12-14, clicking on the word as on every other row of this panel)
+                        HStack {
+                            SectionLabel(text: "Advanced")
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeInOut(duration: 0.15)) { showAdvanced.toggle() } }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint(showAdvanced ? "Hides the advanced settings" : "Shows the advanced settings")
                     }
                     .card()
                 }
