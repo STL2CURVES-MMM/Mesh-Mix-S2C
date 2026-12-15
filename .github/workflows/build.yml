@@ -149,7 +149,7 @@ jobs:
           .venv/Scripts/python.exe desktop/tests/run_selftest.py dist-desktop/ManifoldMeshMix/ManifoldMeshMix.exe selftest-windows
           --unicode-temp
           --files fixtures/cad_bracket_fillets.stl fixtures/two_parts.3mf "fixtures/Peça ção teste.stl" fixtures/organic_metaballs.stl "fixtures/Messy cube.stl"
-          --big tests/models/huge_scan_blob.stl
+          --big tests/models/huge_scan_blob.stl --expect-fusion-addin
       - name: Install, self-update and uninstall test
         run: .venv/Scripts/python.exe desktop/tests/windows_update_test.py dist-desktop/MeshMix-S2C-*-Windows-x64-Setup.exe
       - uses: actions/upload-artifact@v4
