@@ -992,10 +992,22 @@ struct SettingsPanel: View {
                             .help("How many files convert at the same time. Big meshes need a lot of memory; 1–2 is safest.")
                             Toggle("Convert as soon as files are added", isOn: $settings.convertOnDrop).font(.system(size: 12))
                             Toggle("Show in Finder after exporting", isOn: $settings.revealWhenDone).font(.system(size: 12))
+                            Divider().overlay(Theme.stroke)
+                            FusionAddinRow()
                         }
                         .padding(.top, 8)
                     } label: {
-                        SectionLabel(text: "Advanced")
+                        // (the whole row opens and closes the section, not only the small arrow: Tuna couldn't open it at
+                        // first, 2026-12-14, clicking on the word as on every other row of this panel)
+                        HStack {
+                            SectionLabel(text: "Advanced")
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeInOut(duration: 0.15)) { showAdvanced.toggle() } }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint(showAdvanced ? "Hides the advanced settings" : "Shows the advanced settings")
                     }
                     .card()
                 }

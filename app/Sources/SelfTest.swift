@@ -237,7 +237,14 @@ enum SelfTest {
         model.clearFinished()
         await sleep(0.6)
         shot("after-clear", dir)
+        fusionAddinTest()
         note("finished", ["jobs": jobSummary(model)])
+    }
+
+    /// Install, update and remove of the bundled Fusion add-in, into a temporary
+    /// folder standing in for Fusion's add-ins folder (never the real one).
+    private static func fusionAddinTest() {
+        note("fusion-addin", FusionAddin.selfTest(bundled: FusionAddin.bundledFolder()))
     }
 
     private static func jobSummary(_ model: AppModel) -> [[String: Any]] {
