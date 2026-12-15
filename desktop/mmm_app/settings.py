@@ -216,6 +216,8 @@ class Settings(QObject):
     accent = Field("matte", _values(ACCENTS))
     convertOnDrop = Field(False)
     revealWhenDone = Field(False)
+    # the 3D view: scrolling up zooms out instead of in (as in Fusion and some other CAD programs)
+    reverseZoom = Field(False)
     # 3MF projects: one STEP file per part (like "Split to parts" in a slicer)
     splitParts = Field(True)
     # STEP view: give every CAD face its own color (off = one color, like a CAD program)

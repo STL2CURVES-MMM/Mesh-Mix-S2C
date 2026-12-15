@@ -134,6 +134,8 @@ final class Settings: ObservableObject {
     @Published var accent: AccentChoice { didSet { d.set(accent.rawValue, forKey: "accent") } }
     @Published var convertOnDrop: Bool { didSet { d.set(convertOnDrop, forKey: "convertOnDrop") } }
     @Published var revealWhenDone: Bool { didSet { d.set(revealWhenDone, forKey: "revealWhenDone") } }
+    /// The 3D view: scrolling up zooms out instead of in (as in Fusion and some other CAD programs)
+    @Published var reverseZoom: Bool { didSet { d.set(reverseZoom, forKey: "reverseZoom") } }
     /// 3MF projects: one STEP file per part (like "Split to parts" in a slicer)
     @Published var splitParts: Bool { didSet { d.set(splitParts, forKey: "splitParts") } }
     /// STEP view: give every CAD face its own color (off = one color, like a CAD program)
@@ -169,6 +171,7 @@ final class Settings: ObservableObject {
         accent = AccentChoice(rawValue: d.string(forKey: "accent") ?? "") ?? .matte
         convertOnDrop = d.object(forKey: "convertOnDrop") as? Bool ?? false
         revealWhenDone = d.object(forKey: "revealWhenDone") as? Bool ?? false
+        reverseZoom = d.object(forKey: "reverseZoom") as? Bool ?? false
         splitParts = d.object(forKey: "splitParts") as? Bool ?? true
         colorFaces = d.object(forKey: "colorFaces") as? Bool ?? false
         checkUpdates = d.object(forKey: "checkUpdates") as? Bool ?? true

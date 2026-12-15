@@ -60,6 +60,11 @@ class PreferencesDialog(QDialog):
         self.split.toggled.connect(lambda on: setattr(s, "splitParts", on))
         export = self._group("Export", self.replace, self.reveal, self.split)
 
+        self.reverse_zoom = QCheckBox("Reverse scroll to zoom")
+        self.reverse_zoom.setToolTip("Scrolling up zooms out instead of in, as in Fusion and some other CAD programs.")
+        self.reverse_zoom.toggled.connect(lambda on: setattr(s, "reverseZoom", on))
+        controls = self._group("Controls", self.reverse_zoom)
+
         self.auto_check = QCheckBox("Check for updates when the app opens")
         self.auto_check.setToolTip("Only looks: an update is installed when you click Install.")
         self.auto_check.toggled.connect(lambda on: setattr(s, "checkUpdates", on))
@@ -71,7 +76,7 @@ class PreferencesDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 12, 16, 16)
         lay.setSpacing(4)
-        for g in (appearance, conversion, export, updates_box):
+        for g in (appearance, conversion, export, controls, updates_box):
             lay.addWidget(g)
         settings.changed.connect(self.refresh)
         self.refresh()
@@ -107,4 +112,5 @@ class PreferencesDialog(QDialog):
         set_checked(self.replace, s.replaceExisting)
         set_checked(self.reveal, s.revealWhenDone)
         set_checked(self.split, s.splitParts)
+        set_checked(self.reverse_zoom, s.reverseZoom)
         set_checked(self.auto_check, s.checkUpdates)

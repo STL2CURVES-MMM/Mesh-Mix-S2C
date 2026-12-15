@@ -160,6 +160,10 @@ struct PreferencesView: View {
                 Toggle("Show in Finder after exporting", isOn: $settings.revealWhenDone)
                 Toggle("Split 3MF projects into parts", isOn: $settings.splitParts)
             }
+            Section("Controls") {
+                Toggle("Reverse scroll to zoom", isOn: $settings.reverseZoom)
+                    .help("Scrolling up zooms out instead of in, as in Fusion and some other CAD programs.")
+            }
             Section("Updates") {
                 Toggle("Check for updates when the app opens", isOn: $settings.checkUpdates)
                     .help("Only looks: an update is installed when you click Install.")
