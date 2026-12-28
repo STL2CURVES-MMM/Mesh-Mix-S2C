@@ -114,14 +114,16 @@ struct PreviewMesh {
     }
 }
 
-/// The SceneKit view, with Preferences > Controls' "Reverse scroll to zoom": a scroll is handed on with its
-/// direction flipped, so SceneKit's own camera control zooms the other way at the same speed and feel
-/// (wheel and trackpad alike, momentum included).
+/// The SceneKit view, with Preferences > Controls' "Reverse scroll to zoom": a mouse wheel's scroll is handed
+/// on with its direction flipped, so SceneKit's own camera control zooms the other way at the same speed.
+/// Only a wheel's (line-stepped) scrolls are flipped. On a trackpad SceneKit zooms by pinching and moves the
+/// view with two-finger scrolls, so flipping those reversed the panning, made it jerk, and never touched the
+/// zoom; they, and other precise scrolls such as a Magic Mouse's, are passed on as they come.
 final class ZoomView: SCNView {
     var reverseZoom = false
 
     override func scrollWheel(with event: NSEvent) {
-        guard reverseZoom, let cg = event.cgEvent?.copy() else {
+        guard reverseZoom, !event.hasPreciseScrollingDeltas, let cg = event.cgEvent?.copy() else {
             super.scrollWheel(with: event)
             return
         }
