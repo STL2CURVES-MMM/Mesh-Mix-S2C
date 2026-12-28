@@ -24,7 +24,7 @@ final class Updater: ObservableObject {
         let pageURL: URL
     }
 
-    static let repo = "STL2CURVES-MMM/Mesh-Mix-S2C"
+    static let repo = "Mesh-Mix-S2C/Mesh-Mix-S2C"
     /// The repository's permanent number on GitHub. Update checks ask by it, because GitHub's
     /// API answers 404 for an organization's old name after a rename (web links and git
     /// redirect, the API doesn't), which would leave every installed app without updates.
