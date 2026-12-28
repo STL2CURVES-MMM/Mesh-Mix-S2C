@@ -214,6 +214,7 @@ class JobPreview(QWidget):
         self.meshes = {}  # path -> PreviewMesh for the current job
 
         self.viewport = Viewport(self)
+        self.viewport.reverse_zoom = bool(settings.reverseZoom)
         self.placeholder = Placeholder(self)
         self.top = _Bar(True, self)
         self.bottom = _Bar(False, self)
@@ -446,6 +447,8 @@ class JobPreview(QWidget):
         QTimer.singleShot(0, self._layout)
 
     def _setting_changed(self, key):
+        if key == "reverseZoom":
+            self.viewport.reverse_zoom = bool(self.settings.reverseZoom)
         if key in ("colorFaces", "accent", "unit", "plateLayout"):
             self._chips_key = None
             self._tabs_key = None

@@ -176,6 +176,7 @@ class Viewport(QOpenGLWidget):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.mesh = None
         self.mesh_key = None
+        self.reverse_zoom = False      # (Preferences > Controls: scrolling up zooms out, as in Fusion)
         self.face_colors = False
         self.show_edges = True
         self.tint = QVector3D(0.62, 0.66, 0.72)
@@ -287,6 +288,8 @@ class Viewport(QOpenGLWidget):
 
     def wheelEvent(self, e):
         steps = e.angleDelta().y() / 120.0 or e.pixelDelta().y() / 60.0
+        if self.reverse_zoom:
+            steps = -steps
         if steps:
             self.dist = max(self.size * 0.05, min(self.size * 30, self.dist * (0.88 ** steps)))
             self.update()
