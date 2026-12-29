@@ -51,6 +51,10 @@ cp app/Resources/install-update.sh "$APP/Contents/Resources/install-update.sh"
 cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 [[ -f LICENSE ]] && cp LICENSE "$APP/Contents/Resources/"
 ditto "$ROOT/engine/build/dist/mmm-engine" "$APP/Contents/Resources/engine"
+# the Fusion add-in (MIT), which Settings → Advanced can install into Fusion
+mkdir -p "$APP/Contents/Resources/fusion_addin"
+rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude 'trial.json*' --exclude '.DS_Store' \
+  "$ROOT/fusion_addin/MeshMixS2C/" "$APP/Contents/Resources/fusion_addin/MeshMixS2C/"
 
 echo "==> Signing (ad-hoc)"
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || codesign --force --deep --sign - "$APP"

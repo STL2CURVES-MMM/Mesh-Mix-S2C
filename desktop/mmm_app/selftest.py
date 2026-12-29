@@ -160,6 +160,10 @@ class SelfTest(QObject):
         env = os.environ
         w.resize(*self.size)
         yield 1.0
+        # (the Fusion add-in's install, update and remove, into a stand-in for Fusion's folder; the built app's own
+        # bundled copy, so a build that left it out fails here)
+        from . import fusion_addin
+        self.note("fusion-addin", fusion_addin.self_test(fusion_addin.bundled_folder()))
         s.preset = "auto"
         s.quality = 0.7
         s.autoQuality = True

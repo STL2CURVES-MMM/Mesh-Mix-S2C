@@ -7,7 +7,7 @@ struct UpdateView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: Settings
 
-    @State private var showCredits = false
+    @LocalState private var showCredits = false
 
     private var state: Updater.State { updater.state }
 

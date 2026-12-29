@@ -1,5 +1,7 @@
 """Right column: preset, speed/quality, where to export, advanced options,
 and the Convert / Export buttons."""
+import sys
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QLineEdit, QRadioButton, QScrollArea,
@@ -109,6 +111,71 @@ class OutputModePicker(QWidget):
         missing = not s.outputFolder
         self.custom_label.setText("No folder chosen yet" if missing else s.outputFolder)
         self.custom_label.set_color(theme.WARN if missing else theme.TEXT_DIM)
+
+
+class FusionAddinRow(QWidget):
+    """Settings > Advanced: the Fusion add-in's state, with Install, Update and Remove (fusion_addin.py). Opt-in: nothing
+    is copied into Fusion until one is pressed. The same states and words as the Mac app's FusionAddinRow."""
+
+    INSTALLED_NOTE = ("Installed. Fusion starts it at its next start; if Fusion is open now, start it from Utilities > "
+                      "Add-Ins > Scripts and Add-Ins.")
+    REMOVED_NOTE = "Removed. Fusion stops showing it at its next start."
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.state = Label("", 11, color=theme.TEXT_DIM)
+        self.install = GhostButton("Install")
+        self.update_btn = GhostButton("Update")
+        self.remove = GhostButton("Remove")
+        self.install.clicked.connect(lambda: self._act("install", self.INSTALLED_NOTE))
+        self.update_btn.clicked.connect(lambda: self._act("install", self.INSTALLED_NOTE))
+        self.remove.clicked.connect(lambda: self._act("remove", self.REMOVED_NOTE))
+        self.note = Label("", 10.5, color=theme.TEXT_FAINT, wrap=True)
+        head = QWidget()
+        head.setLayout(hbox(Label("Fusion add-in", 12), None, self.state))
+        head.setToolTip("Adds a “Mesh to Curved Solid” command to Autodesk Fusion that converts mesh bodies with this "
+                        "app’s engine.")
+        self.setLayout(vbox(head, hbox(self.install, self.update_btn, self.remove, None, spacing=6), self.note,
+                            spacing=6))
+        self._message = None
+        self.refresh()
+
+    def showEvent(self, e):
+        self.refresh()
+        super().showEvent(e)
+
+    def refresh(self):
+        from . import fusion_addin as fa
+        state, have, ours = fa.FusionAddin.current().status()
+        text = {fa.FUSION_NOT_FOUND: "Fusion not found", fa.NOT_INSTALLED: "Not installed",
+                fa.INSTALLED: f"Installed (version {have})", fa.UPDATE_AVAILABLE: f"Update available ({have} → {ours})",
+                fa.NOT_BUNDLED: "Not included in this build"}[state]
+        self.state.setText(text)
+        self.state.set_color(theme.GOOD if state == fa.INSTALLED else theme.WARN if state == fa.UPDATE_AVAILABLE
+                             else theme.TEXT_DIM)
+        self.install.setVisible(state == fa.NOT_INSTALLED)
+        self.update_btn.setVisible(state == fa.UPDATE_AVAILABLE)
+        self.remove.setVisible(state in (fa.UPDATE_AVAILABLE, fa.INSTALLED))
+        if self._message is None:
+            where = "this PC" if sys.platform == "win32" else "this Mac"
+            note = {fa.FUSION_NOT_FOUND: f"Fusion’s add-ins folder wasn’t found on {where}. Start Fusion once, then come "
+                                         "back here.",
+                    fa.UPDATE_AVAILABLE: "This app has a newer add-in than the one in Fusion. It isn’t replaced until "
+                                         "you press Update."}.get(state, "")
+            self.note.set_color(theme.TEXT_FAINT)
+            self.note.setText(note)
+        self.note.setVisible(bool(self.note.text()))
+
+    def _act(self, what, done):
+        from . import fusion_addin as fa
+        try:
+            getattr(fa.FusionAddin.current(), what)()
+            self._message, failed = done, False
+        except (OSError, fa.NotOurs) as e:
+            self._message, failed = f"Couldn’t change the add-in: {e}", True
+        self.note.setText(self._message)
+        self.note.set_color(theme.BAD if failed else theme.TEXT_FAINT)
+        self.refresh()
 
 
 class SettingsPanel(QWidget):
@@ -239,6 +306,11 @@ class SettingsPanel(QWidget):
         self.reveal = QCheckBox(f"{system.REVEAL_LABEL} after exporting")
         self.reveal.toggled.connect(lambda on: setattr(s, "revealWhenDone", on))
         body.addWidget(self.reveal)
+        if sys.platform in ("win32", "darwin"):
+            # (Fusion runs on Windows and macOS only: on Linux there is nothing to install it into)
+            body.addWidget(Divider())
+            self.fusion = FusionAddinRow()
+            body.addWidget(self.fusion)
         self.adv_body.setLayout(body)
         self.adv_body.hide()
         self.advanced.lay.addWidget(self.adv_body)
