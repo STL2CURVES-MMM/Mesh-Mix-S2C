@@ -97,6 +97,10 @@ class Reporter:
     def result(self, data):
         self._emit({"event": "result", **data})
 
+    def suits(self, preset):
+        """Which preset suits the file just read, by Auto's own judgement (cli inspect --suits). Comes after the result."""
+        self._emit({"event": "suits", "preset": preset})
+
     def part(self, data):
         """One part of a split conversion is finished (its STEP is written)."""
         self._emit({"event": "part", **data})

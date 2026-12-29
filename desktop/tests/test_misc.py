@@ -169,6 +169,25 @@ def test_the_colors_button_offers_both_colorings(window, meshes):
     assert wait_until(lambda: not jp.colors_btn.isVisible())
 
 
+def test_the_hint_for_a_sculpted_shape(window, meshes):
+    m, s, jp = window.model, window.settings, window.preview.preview
+    m.add([meshes["sculpt.stl"], meshes["one.stl"]])
+    assert wait_until(lambda: all(j.status == JobStatus.READY and j.hint_task is None for j in m.jobs))
+    sculpt, part = m.jobs
+    m.select(part.id)
+    assert wait_until(lambda: jp.job is part) and not jp.hint_card.isVisible()
+    m.select(sculpt.id)
+    assert wait_until(lambda: jp.hint_card.isVisible())
+    assert jp.hint_text.text() == "This looks like a sculpted shape: Smooth may suit it better."
+    jp.hint_btn.click()
+    assert sculpt.preset_choice == "smooth" and s.preset == "cad" and part.preset_choice is None
+    assert wait_until(lambda: jp.hint_text.text() == "This file is converted with Smooth.") and jp.hint_btn.text() == "Use CAD"
+    jp.hint_btn.click()
+    assert sculpt.preset_choice is None and wait_until(lambda: jp.hint_btn.text() == "Use Smooth")
+    jp.hint_close.click()
+    assert wait_until(lambda: not jp.hint_card.isVisible())
+
+
 def test_two_presets_and_what_moved_in_the_settings(window):
     from PySide6.QtWidgets import QLabel
 

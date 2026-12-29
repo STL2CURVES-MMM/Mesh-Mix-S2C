@@ -252,9 +252,9 @@ class Settings(QObject):
         where it sets how much surface detail an organic model keeps."""
         return self.preset != "smooth"
 
-    def quality_for(self, triangles):
-        """The quality a file with this many triangles is converted at."""
-        if self.auto_quality_on:
+    def quality_for(self, triangles, preset=None):
+        """The quality a file with this many triangles is converted at (preset: the file's own, else the chosen one)."""
+        if (preset or self.preset) != "smooth":
             return auto_quality(triangles or 1)
         return self.quality
 

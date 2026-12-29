@@ -120,6 +120,14 @@ def main():
             fail(problems, f"update check: expected {args.expect_update}, got {u}")
         else:
             print("update check:", u)
+    sculpted = ev.get("sculpted")   # (the Windows/Linux app: the Mac app doesn't ask the engine yet)
+    if sculpted is not None:
+        added = {j["file"] for j in ev.get("inspected", {}).get("jobs", []) if j.get("readable")}
+        want = {n for n in added if n.startswith("organic")}
+        if set(sculpted["files"]) != want:
+            fail(problems, f"Smooth was offered for {sculpted['files']}, not for {sorted(want)}")
+        else:
+            print("offered Smooth:", sculpted["files"])
     colors = ev.get("colors")       # (the Windows/Linux app: the Mac app has no such view)
     if colors is not None:
         if not colors.get("legend") or sum(n for _, n in colors["legend"]) != colors.get("faces"):

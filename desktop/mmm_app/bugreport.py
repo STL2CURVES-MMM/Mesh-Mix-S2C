@@ -15,7 +15,7 @@ import time
 from types import SimpleNamespace
 
 from . import system
-from .model import RUN_SETTINGS, file_unit, result_unit
+from .model import RUN_SETTINGS, file_preset, file_unit, result_unit
 from .settings import MAX_FACES, PLATE_LAYOUTS, PRESETS, UNITS, choice
 from .version import __version__
 
@@ -123,9 +123,11 @@ def build(job, settings):
     # the settings the last conversion used (else the current ones)
     run = job.run_settings or {}
     r = SimpleNamespace(**{k: run.get(k, getattr(s, k)) for k in RUN_SETTINGS})
+    if not run:
+        r.preset, r.unit = file_preset(job, s), file_unit(job, s)
     add("Settings" + (" (of the last conversion)" if run else " (current)"))
-    add(f"  Preset:        {choice(PRESETS, r.preset).title}")
-    q = run["quality"] if run else s.quality_for(job.triangles)
+    add(f"  Preset:        {choice(PRESETS, r.preset).title}" + (" (chosen for this file)" if job.preset_choice else ""))
+    q = run["quality"] if run else s.quality_for(job.triangles, r.preset)
     auto = r.preset != "smooth"     # (CAD takes it from the file's size)
     add(f"  Quality:       {'Auto, ' if auto else ''}{round(q * 100)}%")
     add(f"  Units:         {choice(UNITS, r.unit).title}" + (" (chosen for this file)" if job.unit_choice else ""))

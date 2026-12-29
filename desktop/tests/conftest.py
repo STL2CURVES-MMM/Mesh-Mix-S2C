@@ -139,7 +139,8 @@ def meshes(tmp_path):
                  "was_repaired.stl", "repaired_issues.stl", "holes.stl", "overlap.stl", "overlap_mergefail.stl",
                  "crossing.stl", "touching.3mf", "slowread.stl", "rough.stl",
                  "rough_twoways.stl", "twoways_parts.3mf", "parts_apart.3mf",
-                 "tiny.stl", "tiny.obj", "tiny.3mf", "huge.stl"):
+                 "tiny.stl", "tiny.obj", "tiny.3mf", "huge.stl", "small.stl",
+                 "sculpt.stl", "latejudge_sculpt.stl", "judgecrash.stl", "very_slow_sculpt.stl"):
         p = d / name
         p.write_text("solid x\nendsolid x\n")
         out[name] = str(p)

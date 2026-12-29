@@ -351,6 +351,21 @@ class JobPreview(QWidget):
         self.error_card.lay.addWidget(self.error_reason)
         self.error_card.lay.addLayout(hbox(None, self.report_btn2))
         # two versions to choose from (no method followed the mesh everywhere)
+        # the engine takes the file for a sculpted shape while it is on CAD
+        self.hint_card = Card(padding=10, spacing=6)
+        self.hint_text = Label("", 12, SEMIBOLD, wrap=True)
+        self.hint_btn = GhostButton("Use Smooth", "drop")
+        self.hint_btn.setFont(theme.font(11.5, MEDIUM))
+        self.hint_btn.setToolTip("Converts this one file with Smooth. The other files keep the preset on the right.")
+        self.hint_btn.clicked.connect(lambda: self.model.set_preset_choice(
+            self.job, None if self.job.preset_choice else "smooth"))
+        self.hint_close = GhostButton(icon="x")
+        self.hint_close.setToolTip("Don't show this again for this file")
+        self.hint_close.setAccessibleName("Dismiss")
+        self.hint_close.clicked.connect(lambda: self.model.dismiss_hint(self.job))
+        hint_row = hbox(IconLabel("info", theme.accent(), 13), self.hint_text, self.hint_btn, self.hint_close, spacing=8)
+        hint_row.setStretch(1, 1)
+        self.hint_card.lay.addLayout(hint_row)
         self.choice_card = Card(padding=10, spacing=6)
         self.choice_title = Label("Two versions were made", 12, SEMIBOLD)
         self.choice_text = Label("", 11.5, color=theme.TEXT_DIM, wrap=True)
@@ -403,7 +418,7 @@ class JobPreview(QWidget):
         row = hbox(self.chip_area, self.log_btn, self.report_btn, self.reveal_btn, self.export_again_btn,
                    self.export_btn, spacing=8)
         row.setStretch(0, 1)
-        self.bottom.setLayout(vbox(self.mesh_card, self.error_card, self.choice_card, self.issues, self.log_card, row, spacing=8,
+        self.bottom.setLayout(vbox(self.mesh_card, self.error_card, self.hint_card, self.choice_card, self.issues, self.log_card, row, spacing=8,
                                    margins=(12, 12, 12, 12)))
 
         cache.loaded.connect(self._mesh_loaded)
@@ -826,6 +841,7 @@ class JobPreview(QWidget):
         r = self.shown_result()
         self._refresh_mesh_card()
         self._refresh_error_card()
+        self._refresh_hint_card()
         self._refresh_choice_card()
         if r is not None and r.checks and self.mode == "result":
             key = tuple((c.is_error, c.message) for c in r.checks)
@@ -889,6 +905,21 @@ class JobPreview(QWidget):
             self.export_btn.setToolTip(f"Choose where to save the STEP {'files' if j.is_split else 'file'} ({system.MOD}+E)")
         self.export_btn.updateGeometry()
         self._refresh_chips()
+
+    def _refresh_hint_card(self):
+        """Smooth may suit this file better; or, once taken, that it goes with Smooth."""
+        j = self.job
+        hint = self.model.hint_smooth(j)
+        taken = (j.preset_choice == "smooth" and self.settings.preset != "smooth" and not j.hint_dismissed
+                 and j.status != JobStatus.DONE)
+        self.hint_card.setVisible(hint or taken)
+        busy = j.status == JobStatus.CONVERTING
+        if hint:
+            self.hint_text.setText("This looks like a sculpted shape: Smooth may suit it better.")
+            self.hint_btn.setText("Stop and Use Smooth" if busy else "Use Smooth")
+        elif taken:
+            self.hint_text.setText("This file is converted with Smooth.")
+            self.hint_btn.setText("Stop and Use CAD" if busy else "Use CAD")
 
     def _refresh_choice_card(self):
         base = self.base_result()

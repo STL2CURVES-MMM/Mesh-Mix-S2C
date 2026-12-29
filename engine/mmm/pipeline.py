@@ -1,3 +1,4 @@
+# Modified 2026-12-29 (nothing on the way to a file): suiting_preset asks Auto's judgement of a file that was only read (cli inspect --suits).
 # Modified 2026-12-29 (words only): the face that makes a result poor is told of in the file's own unit (_record).
 # Modified 2026-12-27 last (DESIGN_VOLUME_ROOM, standing on): the check of a saved file is handed the
 # mesh's shells, for the room its curves need (stepio.mesh_room).
@@ -2002,6 +2003,26 @@ def choose_preset_body(body, tol, quality, report, big=400_000):
         report.log(f"{count} simple surface(s) explain {share:.0%} of it")
         return "cad", None
     return "smooth", None
+
+
+def suiting_preset(bodies):
+    """The preset that suits a file as a whole, as Auto would choose it: "smooth" when every body is a sculpted one by
+    choose_preset_body, asked as Auto asks it (loose crumbs left out, the CAD tolerance of each body, the quality of the
+    file's size), else "cad". One mechanical body is enough for "cad": Smooth would cost it its flats and holes."""
+    from mms2c import merged
+
+    q = merged.quality(sum(len(s.F) for b in bodies for s in b))
+    biggest = max((merged._area(b[0].V, b[0].F) for b in bodies), default=0.0)
+    asked = False
+    for b in bodies:
+        if merged._debris(b[0], biggest):
+            continue
+        P = np.vstack([s.V for s in b])
+        tol = auto_tolerance(float(np.linalg.norm(P.max(0) - P.min(0))), "cad", q)
+        if choose_preset_body(b, tol, q, NULL)[0] != "smooth":
+            return "cad"
+        asked = True
+    return "smooth" if asked else "cad"
 
 
 def few_surfaces(body, tol):

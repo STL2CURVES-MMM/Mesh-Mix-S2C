@@ -111,6 +111,7 @@ def main():
     i.add_argument("--merge-overlaps", action="store_true")
     i.add_argument("--touching-parts", default="ask")
     i.add_argument("--keep-debris", action="store_true")
+    i.add_argument("--suits", action="store_true")
     x = sub.add_parser("fix")
     x.add_argument("input")
     x.add_argument("-o", "--output")
@@ -158,7 +159,7 @@ def main():
         preview(args.preview)
         ev = {"event": "result", "triangles": 2_060_000 if "dense" in name else 1234, "bodies": 2 if parts else 1,
               "open_shells": 0,
-              "parts": 2 if parts else 1, "bbox": [[0, 0, 0], [0.8, 0.5, 0.4] if "tiny" in name else
+              "parts": 2 if parts else 1, "bbox": [[0, 0, 0], [0.8, 0.5, 0.4] if "tiny" in name else [2.4, 1.5, 1] if "small" in name else
                                                    [5000, 30, 20.5] if "huge" in name else [40, 30, 20.5]], "part_list": [],
               "mesh_check": mesh_check(name, args.merge_overlaps, getattr(args, "touching_parts", "ask"))}
         if touching:
@@ -170,6 +171,11 @@ def main():
                 ev["part_list"].append({"index": k, "name": nm, "triangles": 600 + k, "bbox": [[0, 0, 0], [10, 10, 10]],
                                         "preview": p})
         emit(ev)
+        if args.suits:
+            if "judgecrash" in name:
+                return 3
+            time.sleep(1.0 if "latejudge" in name else 0.0)
+            emit({"event": "suits", "preset": "smooth" if "sculpt" in name else "cad"})
         return 0
     emit({"event": "stage", "stage": "Reading the mesh", "progress": 0.05})
     emit({"event": "log", "message": f"args: {' '.join(rest)}"})

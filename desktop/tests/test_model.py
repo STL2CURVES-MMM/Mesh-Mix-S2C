@@ -548,7 +548,7 @@ def test_a_converted_file_still_says_what_was_mended():
 def unit_answers(model, *answers):
     """The window's question about the unit, answered at once with the next of the answers: the files it was put for."""
     asked, left = [], list(answers)
-    model.ui.ask_unit = lambda job: (asked.append(job.file_name), left.pop(0))[1]
+    model.ui.ask_unit = lambda jobs: (asked.append(sorted(j.file_name for j in jobs)), left.pop(0))[1]
     return asked
 
 
@@ -564,19 +564,24 @@ def test_a_very_small_model_asks_for_its_unit_and_only_for_itself(model, setting
     log = tmp_path / "args.log"
     monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
     asked = unit_answers(model, "in", "mm", "m")
-    tiny, one, obj, huge, project = add_and_read(model, meshes["tiny.stl"], meshes["one.stl"], meshes["tiny.obj"],
-                                                 meshes["huge.stl"], meshes["tiny.3mf"])
-    assert wait_until(lambda: tiny.unit_choice and obj.unit_choice)
-    # asked for the two small meshes; not for a usual one, a very large one, or a 3MF, which states its unit
-    assert asked == ["tiny.stl", "tiny.obj"]
-    assert (tiny.unit_choice, obj.unit_choice, one.unit_choice, huge.unit_choice, project.unit_choice) == ("in", "mm", None, None, None)
+    tiny, one, small, huge, project = add_and_read(model, meshes["tiny.stl"], meshes["one.stl"], meshes["small.stl"],
+                                                   meshes["huge.stl"], meshes["tiny.3mf"])
+    assert wait_until(lambda: tiny.unit_choice and small.unit_choice)
+    # asked once for the two small meshes; not for a usual one, a very large one, or a 3MF, which states its unit
+    assert asked == [["small.stl", "tiny.stl"]]
+    assert (tiny.unit_choice, small.unit_choice, one.unit_choice, huge.unit_choice, project.unit_choice) == ("in", "in", None, None, None)
+    # another small one later is a question of its own
+    model.add([meshes["tiny.obj"]])
+    obj = model.jobs[-1]
+    assert wait_until(lambda: obj.unit_choice)
+    assert asked[1:] == [["tiny.obj"]] and obj.unit_choice == "mm" and tiny.unit_choice == "in"
     assert settings.unit == "mm" and file_unit(tiny, settings) == "in" and file_unit(one, settings) == "mm"
     assert tiny.mesh_check.issues[0].result == "Read as inches: 20.32 mm across."
     model.convert_all()
     assert wait_until(lambda: model.is_idle)
     runs = _runs(log)
     assert {n: r[r.index("--unit") + 1] for n, r in runs.items()} == \
-        {"tiny.stl": "in", "one.stl": "mm", "tiny.obj": "mm", "huge.stl": "mm", "tiny.3mf": "mm"}
+        {"tiny.stl": "in", "small.stl": "in", "one.stl": "mm", "tiny.obj": "mm", "huge.stl": "mm", "tiny.3mf": "mm"}
     assert result_unit(tiny, settings) == "in" and result_unit(one, settings) == "mm"
     assert tiny.warnings == ["A small warning."] and len(project.warnings) == 2     # (answered: not told to set it)
     # answered again in the Mesh view: the finished file goes back to Ready
@@ -601,6 +606,69 @@ def test_the_unit_is_asked_before_a_file_converts_by_itself(model, settings, mes
     assert wait_until(lambda: job.status == JobStatus.DONE)
     run = _runs(log)["tiny.stl"]
     assert run[run.index("--unit") + 1] == "in"
+
+
+# ---------------------------------------------------------------- the hint for a sculpted shape
+
+def test_a_sculpted_shape_on_cad_is_offered_smooth(model, settings, meshes, tmp_path, monkeypatch):
+    log = tmp_path / "args.log"
+    monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
+    settings.quality = 0.3
+    sculpt, part = add_and_read(model, meshes["sculpt.stl"], meshes["one.stl"])
+    assert wait_until(lambda: sculpt.sculpted is not None and part.sculpted is not None)
+    assert model.hint_smooth(sculpt) and not model.hint_smooth(part)
+    model.set_preset_choice(sculpt, "smooth")
+    assert not model.hint_smooth(sculpt) and settings.preset == "cad"
+    model.convert_all()
+    assert wait_until(lambda: model.is_idle)
+    runs = _runs(log)
+    got = {n: (r[r.index("--preset") + 1], r[r.index("--quality") + 1]) for n, r in runs.items()}
+    assert got == {"sculpt.stl": ("smooth", "0.300"), "one.stl": ("cad", "0.900")}     # (the slider's, and the size's)
+
+
+def test_the_hint_stays_away_once_dismissed_and_on_smooth(model, settings, meshes):
+    (job,) = add_and_read(model, meshes["sculpt.stl"])
+    assert wait_until(lambda: job.sculpted)
+    settings.preset = "smooth"
+    assert not model.hint_smooth(job)
+    settings.preset = "cad"
+    assert model.hint_smooth(job)
+    model.dismiss_hint(job)
+    assert not model.hint_smooth(job)
+    settings.preset = "smooth"
+    settings.preset = "cad"
+    assert not model.hint_smooth(job)
+
+
+def test_the_judging_holds_nothing_up(model, meshes):
+    """The file is Ready, and can be converted, while the engine still judges it; the hint then comes during the conversion."""
+    (job,) = add_and_read(model, meshes["latejudge_sculpt.stl"])
+    assert job.status == JobStatus.READY and job.hint_task is not None and job.sculpted is None
+    model.enqueue(job)
+    assert job.status in (JobStatus.CONVERTING, JobStatus.DONE)
+    assert wait_until(lambda: job.sculpted is True and job.hint_task is None)
+    assert wait_until(lambda: job.status == JobStatus.DONE)
+
+
+def test_a_judging_that_fails_leaves_the_file_as_it_was_read(model, meshes):
+    (job,) = add_and_read(model, meshes["judgecrash.stl"])
+    assert wait_until(lambda: job.hint_task is None)
+    assert job.status == JobStatus.READY and job.readable and job.error is None and job.sculpted is None
+
+
+def test_stop_and_use_smooth(model, settings, meshes, tmp_path, monkeypatch):
+    log = tmp_path / "args.log"
+    monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
+    (job,) = add_and_read(model, meshes["very_slow_sculpt.stl"])
+    assert wait_until(lambda: job.sculpted)
+    model.enqueue(job)
+    assert wait_until(lambda: job.status == JobStatus.CONVERTING and job.progress > 0.01)
+    assert model.hint_smooth(job)
+    model.set_preset_choice(job, "smooth")
+    assert wait_until(lambda: (job.run_settings or {}).get("preset") == "smooth" and job.status == JobStatus.CONVERTING)
+    assert not model.hint_smooth(job)
+    model.cancel(job)
+    assert wait_until(lambda: job.status == JobStatus.CANCELLED)
 
 
 # ---------------------------------------------------------------- touching 3MF parts

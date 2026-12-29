@@ -124,6 +124,11 @@ def _inspect(args, rep):
             V, F = _preview_mesh(V, F)
         stepio.export_mesh_preview(V, F, args.preview)
     rep.result(d)
+    if args.suits:
+        # (after the result: whoever asked has the file by now and needn't wait. 0.01 to 11 s on the test models, 37 s on
+        # 1.1 million triangles)
+        from .pipeline import suiting_preset
+        rep.suits(suiting_preset(bodies))
 
 
 def _merged(args):
@@ -185,6 +190,7 @@ def main(argv=None):
     i.add_argument("--layout", default="parts", choices=["parts", "plate"])
     i.add_argument("--preview", default=None)
     i.add_argument("--part-previews", default=None, help="folder for one preview per 3MF part")
+    i.add_argument("--suits", action="store_true", help="say which preset suits the file too, in an event of its own after the result")
     i.add_argument("--json", action="store_true")
 
     sub.add_parser("version")

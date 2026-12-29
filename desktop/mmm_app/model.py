@@ -34,6 +34,11 @@ REPAIR = "auto"
 
 # the files that don't say which unit they were made in (3MF and glTF do)
 NO_UNIT = {"stl", "obj", "ply", "off"}
+# the largest side up to which such a file is asked about, in its own units. Counted on 2026-12-29: of 2,111 parts surely in
+# millimeters 6 are 1 to 10 units across; of 30 designs drawn and saved in inches 24 would be
+ASK_UNIT_BELOW = 10.0
+# seconds the question waits for other files still being read, so that small files added together are asked about once
+ASK_TOGETHER = 3.0
 
 ENGINE_MISSING_MESSAGE = "Part of the app is missing (the converter). Please reinstall Mesh Mix-S2C."
 
@@ -249,6 +254,11 @@ class Fidelity:
         return text
 
 
+def file_preset(job, settings):
+    """The preset a file is converted with: its own, if the user took the hint for a sculpted shape, else the chosen one."""
+    return job.preset_choice or settings.preset
+
+
 def file_unit(job, settings):
     """The unit a file is read in: its own answer, if the app had to ask, else the Units setting."""
     return job.unit_choice or settings.unit
@@ -420,6 +430,13 @@ class Job(QObject):
         self.touching_choice = None
         # the unit the user said this file was made in (asked for a very small model); None: the Units setting
         self.unit_choice = None
+        # the engine took it for a sculpted shape when it was read (None: not known); the hint was sent away; the preset the
+        # user gave this one file; the task that is still judging it
+        self.sculpted = None
+        self.hint_dismissed = False
+        self.preset_choice = None
+        self.hint_task = None
+        self.start_again = False    # (stopped to be converted with another preset)
         # convert as soon as it has been read again (the choice came first)
         self.convert_after_read = False
         # the settings of the last conversion run (see RUN_SETTINGS)
@@ -856,7 +873,7 @@ class AppModel(QObject):
         part_dir = os.path.join(self.preview_dir, f"{job.id}-parts-{stamp}")
         s = self.settings
         args = ["inspect", job.path, "--json", "--preview", prev, "--part-previews", part_dir,
-                "--repair", REPAIR, "--layout", s.plateLayout, "--touching-parts", job.touching_choice or "ask"]
+                "--repair", REPAIR, "--layout", s.plateLayout, "--touching-parts", job.touching_choice or "ask", "--suits"]
         if not s.removeDebris:
             args.append("--keep-debris")
         if job.merge_overlaps:
@@ -871,9 +888,12 @@ class AppModel(QObject):
                 self.engine_missing_changed.emit()
             return
         job.task = t
+        t.finished_reading = False
 
         def on_event(ev):
             kind = ev.get("event")
+            if t.finished_reading and kind != "suits":
+                return
             if kind == "stage":
                 # what the mesh check is doing right now
                 job.stage = str(ev.get("stage") or "")
@@ -911,12 +931,32 @@ class AppModel(QObject):
                     job.part_list = parts
                     job.split = self.settings.splitParts and self.settings.plateLayout == "parts"
                     job.selected_part = 0
+                if not t.cancelled and job in self.jobs:
+                    # the file is read; the engine goes on for a moment, judging which preset suits it (the next event)
+                    job.hint_task = t
+                    read_ended(0)
+                    judging = [j for j in self.jobs if j.hint_task is not None]
+                    if len(judging) > INSPECT_LIMIT:
+                        self._stop_judging(judging[0])      # (each holds its mesh in memory: a hint less, not a slower app)
                 job.touch()
+            elif kind == "suits":
+                if job.hint_task is t:
+                    job.sculpted = ev.get("preset") == "smooth"
+                    job.touch()
             elif kind == "error":
                 take_error(job, ev)
                 job.touch()
 
         def on_exit(code, _stderr):
+            if job.hint_task is t:
+                job.hint_task = None        # (read long ago; however its judging ended)
+                return
+            if t.finished_reading:
+                return
+            read_ended(code)
+
+        def read_ended(code):
+            t.finished_reading = True
             job.task = None
             job.stage = ""
             job.progress = 0.0
@@ -1026,6 +1066,7 @@ class AppModel(QObject):
         separate or are merged into one solid (3MF), or which unit a very small model was made in (the others)."""
         self._ask_waiting.append(job)
         if len(self._ask_waiting) == 1:
+            self._ask_from = time.time()
             QTimer.singleShot(0, self._ask_next)
 
     def _ask_next(self):
@@ -1038,36 +1079,80 @@ class AppModel(QObject):
                     choice = ask(job) if ask and not quiet else "split"
                     self.set_touching_choice(job, choice or "split", convert=self.settings.convertOnDrop)
                 elif self.unit_is_odd(job) and job.unit_choice is None:
+                    # (all that were added together are asked about once; a big file still being read holds nobody up)
+                    if (not quiet and time.time() - self._ask_from < ASK_TOGETHER
+                            and any(j.status == JobStatus.INSPECTING and j.extension in NO_UNIT for j in self.jobs)):
+                        QTimer.singleShot(200, self._ask_next)
+                        return
+                    same = [job] + [j for j in self.jobs if j is not job and j.status == JobStatus.READY and j.unit_choice is None
+                                    and self.unit_is_odd(j)]
                     ask = getattr(self.ui, "ask_unit", None)
-                    choice = ask(job) if ask and not quiet else None
-                    self.set_unit_choice(job, choice or self.settings.unit, convert=self.settings.convertOnDrop)
+                    choice = ask(same) if ask and not quiet else None
+                    for j in same:
+                        self.set_unit_choice(j, choice or self.settings.unit, convert=self.settings.convertOnDrop)
             self._ask_waiting.popleft()
 
     def unit_is_odd(self, job):
         """Whether the mesh check found the model so small that millimeters are unlikely, in a file that doesn't state its
         unit, while Units is still at millimeters (someone who changed it has answered already). A model that is very
-        large gets the check's note alone: no unit the app offers is smaller than a millimeter."""
-        mc, size = job.mesh_check, job.bbox_size
-        return (job.extension in NO_UNIT and self.settings.unit == "mm" and mc is not None and bool(size)
-                and any(i.code == "scale" for i in mc.issues) and max(size) < 1.0)
+        large gets the check's note alone: no unit the app offers is smaller than a millimeter. The answer is a label: the
+        engine finds the same faces whatever it is, and writes the STEP in that unit."""
+        size = job.bbox_size
+        return (job.extension in NO_UNIT and self.settings.unit == "mm" and job.mesh_check is not None and bool(size)
+                and 0.0 < max(size) <= ASK_UNIT_BELOW)
 
     def ask_unit_again(self, job):
         """The Mesh view's "Change Unit…"."""
         ask = getattr(self.ui, "ask_unit", None)
         if ask and job is not None and job.bbox_size and not job.status.is_busy and job.status != JobStatus.QUEUED:
-            self.set_unit_choice(job, ask(job))
+            self.set_unit_choice(job, ask([job]))
 
     @staticmethod
     def _say_unit(job):
-        """The mesh check's note on the size says what was answered (the check itself never hears of it)."""
+        """The mesh check's note on the size speaks of the largest side, as the question does (the check measures the diagonal),
+        and says what was answered (the check never hears of it)."""
         mc = job.mesh_check
-        if job.unit_choice is not None and mc is not None and job.bbox_size:
+        if mc is None or not job.bbox_size:
+            return
+        if job.unit_choice is None:
+            size = max(job.bbox_size)
+            mc.issues = [MeshIssue(i.code, i.count, i.status, f"The model is {size:,.3g} units across", i.result, i.part)
+                         if i.code == "scale" and job.extension in NO_UNIT else i for i in mc.issues]
+        else:
             u = next(c for c in UNITS if c.value == job.unit_choice)
             size = max(job.bbox_size)       # (as the question put it; the check's own figure is the diagonal)
             mm = size * {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}[u.value]
-            mc.issues = [MeshIssue(i.code, i.count, i.status, f"The model is only {size:.3g} units across",
-                                   f"Read as {u.title.lower()}: {mm:,.4g} mm across.", i.part)
-                         if i.code == "scale" else i for i in mc.issues]
+            note = MeshIssue("scale", 0, "note", f"The model is {size:.3g} units across",
+                             f"Read as {u.title.lower()}: {mm:,.4g} mm across.")
+            mc.issues = [i for i in mc.issues if i.code != "scale"] + [note]
+
+    # ------------------------------------------------------------------ the hint for a sculpted shape
+
+    def hint_smooth(self, job):
+        """Whether to say that Smooth may suit this file better: the engine takes it for a sculpted shape, it is (or is about to
+        be) converted with CAD, and the hint hasn't been sent away."""
+        return (job.sculpted is True and not job.hint_dismissed and file_preset(job, self.settings) == "cad"
+                and job.status in (JobStatus.READY, JobStatus.QUEUED, JobStatus.CONVERTING, JobStatus.CANCELLED, JobStatus.FAILED))
+
+    def set_preset_choice(self, job, preset):
+        """Gives one file a preset of its own (None: the chosen one again). A running conversion is stopped and started
+        again with it."""
+        job.preset_choice = preset
+        if job.status == JobStatus.CONVERTING:
+            job.start_again = True
+            self.cancel(job)
+        job.touch()
+        self.state_changed.emit()
+
+    def dismiss_hint(self, job):
+        job.hint_dismissed = True
+        job.touch()
+
+    @staticmethod
+    def _stop_judging(job):
+        t, job.hint_task, job.sculpted = job.hint_task, None, None
+        if t is not None:
+            t.cancel()
 
     def set_unit_choice(self, job, unit, convert=False):
         """The unit this one file was made in; every other file keeps the Units setting. A finished file goes back
@@ -1116,6 +1201,7 @@ class AppModel(QObject):
 
     def _reread(self, job, convert=False):
         """Reads the file again with the current choices (results are dropped)."""
+        self._stop_judging(job)
         self.discard_previews(job.clear_results())
         old = [job.input_preview] + [p.input_preview for p in job.part_list]
         old += [os.path.dirname(p) for p in old if p and os.path.basename(os.path.dirname(p)).startswith(f"{job.id}-parts-")]
@@ -1230,7 +1316,8 @@ class AppModel(QObject):
         stamp = self._next_stamp()
         # the settings this run uses (for reports)
         job.run_settings = {k: getattr(s, k) for k in RUN_SETTINGS}
-        job.run_settings["quality"] = s.quality_for(job.triangles)
+        job.run_settings["preset"] = preset = file_preset(job, s)
+        job.run_settings["quality"] = quality = s.quality_for(job.triangles, preset)
         job.run_settings["unit"] = unit = file_unit(job, s)
         # The STEP files go into the app's temporary folder first; nothing is
         # saved next to the originals until the user exports.
@@ -1240,8 +1327,8 @@ class AppModel(QObject):
         out = part_outs[0] if part_outs else os.path.join(result_dir, "result.step")
         prev = os.path.join(self.preview_dir, f"{job.id}-out-{stamp}.mmmp")
         args = ["convert", job.path, "-o", out, "--json",
-                "--preset", s.preset, "--repair", REPAIR, "--unit", unit,
-                "--quality", f"{s.quality_for(job.triangles):.3f}", "--layout", s.plateLayout, "--preview", prev]
+                "--preset", preset, "--repair", REPAIR, "--unit", unit,
+                "--quality", f"{quality:.3f}", "--layout", s.plateLayout, "--preview", prev]
         if job.is_split:
             args.append("--split")
             for u in part_outs:
@@ -1323,6 +1410,9 @@ class AppModel(QObject):
             if t.cancelled:
                 job.stage = "Cancelled"
                 self._set_status(job, JobStatus.CANCELLED)
+                if job.start_again:
+                    job.start_again = False
+                    self.enqueue(job)
             elif code == 0 and state["result"]:
                 job.progress = 1.0
                 job.stage = "Done"
@@ -1367,7 +1457,7 @@ class AppModel(QObject):
 
     def shutdown(self):
         """Stops every engine (the app is quitting) and removes the temporary files."""
-        tasks = [j.task for j in self.jobs if j.task is not None] + list(self._fix_tasks)
+        tasks = [t for j in self.jobs for t in (j.task, j.hint_task) if t is not None] + list(self._fix_tasks)
         for t in tasks:
             t.cancelled = True
             t.kill()
@@ -1387,6 +1477,7 @@ class AppModel(QObject):
             return
         if job.task is not None:
             job.task.cancel()
+        self._stop_judging(job)
         idx = self.jobs.index(job)
         self.jobs.remove(job)
         if self.selection == job.id:

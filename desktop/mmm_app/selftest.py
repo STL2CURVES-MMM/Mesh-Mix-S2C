@@ -221,6 +221,15 @@ class SelfTest(QObject):
             s.quality = 0.7
             s.preset = "cad"
 
+        yield self.wait(lambda: all(j.hint_task is None for j in m.jobs), 120)
+        taken = [j for j in m.jobs if m.hint_smooth(j)]
+        self.note("sculpted", {"files": [j.file_name for j in taken]})
+        if taken:
+            m.select(taken[0].id)
+            yield 0.6
+            self.shot("sculpted-hint")
+        for j in taken:
+            m.set_preset_choice(j, "smooth")
         m.convert_all()
         self.note("convert-all")
         yield 2.0
