@@ -7,8 +7,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBo
 
 from . import detail, system, theme
 from .model import JobStatus
-from .settings import (MAX_FACES, OUTPUT_MODES, PLATE_LAYOUTS, PRESETS, REPAIR_LEVELS, UNITS, choice, preset_title,
-                       used_kinds)
+from .settings import (MAX_FACES, OUTPUT_MODES, PLATE_LAYOUTS, PRESETS, UNITS, choice)
 from .theme import MEDIUM, SEMIBOLD
 from .widgets import (AccentButton, Card, ElidedLabel, GhostButton, IconLabel, Label, PresetCard, SectionLabel, Divider,
                       hbox, vbox)
@@ -163,12 +162,6 @@ class SettingsPanel(QWidget):
         self.output = OutputModePicker(model, settings)
         export.lay.addWidget(self.output)
         export.lay.addWidget(Divider())
-        self.unit = combo(UNITS, s.unit, 130)
-        self.unit.currentIndexChanged.connect(lambda: setattr(s, "unit", self.unit.currentData()))
-        units_row = QWidget()
-        units_row.setLayout(hbox(Label("Units", 12), None, self.unit))
-        units_row.setToolTip("The unit your STL files were made in. 3D-printing files are almost always millimeters.")
-        export.lay.addWidget(units_row)
         self.replace = QCheckBox("Replace existing files")
         self.replace.setToolTip("When off, the app asks before replacing a file that has the same name, and lets you rename the new one.")
         self.replace.toggled.connect(lambda on: setattr(s, "replaceExisting", on))
@@ -195,12 +188,13 @@ class SettingsPanel(QWidget):
         self.layout_combo.currentIndexChanged.connect(lambda: setattr(s, "plateLayout", self.layout_combo.currentData()))
         self.layout_help = Label("", 10.5, color=theme.TEXT_FAINT, wrap=True)
         body.addLayout(vbox(hbox(Label("3MF projects", 12), None, self.layout_combo), self.layout_help, spacing=4))
-        self.repair = combo(REPAIR_LEVELS, s.repair, 120)
-        self.repair.currentIndexChanged.connect(lambda: setattr(s, "repair", self.repair.currentData()))
-        repair_row = QWidget()
-        repair_row.setLayout(hbox(Label("Mesh repair", 12), None, self.repair))
-        repair_row.setToolTip("Closes holes and fixes broken triangles before converting.")
-        body.addWidget(repair_row)
+        self.unit = combo(UNITS, s.unit, 130)
+        self.unit.currentIndexChanged.connect(lambda: setattr(s, "unit", self.unit.currentData()))
+        units_row = QWidget()
+        units_row.setLayout(hbox(Label("Units", 12), None, self.unit))
+        units_row.setToolTip("The unit your STL, OBJ and PLY files were made in: almost always millimeters. When a part is so "
+                             "small that it can hardly be, the app asks about that file. A 3MF file states its own unit.")
+        body.addWidget(units_row)
         self.debris = QCheckBox("Remove tiny floating pieces")
         self.debris.toggled.connect(lambda on: setattr(s, "removeDebris", on))
         body.addWidget(self.debris)
@@ -283,9 +277,6 @@ class SettingsPanel(QWidget):
         model.jobs_changed.connect(self.refresh_buttons)
         model.state_changed.connect(self.refresh_detail_warning)
         model.jobs_changed.connect(self.refresh_detail_warning)
-        model.state_changed.connect(self.refresh_auto_pick)
-        model.selection_changed.connect(self.refresh_auto_pick)
-        model.jobs_changed.connect(self.refresh_auto_pick)
         model.state_changed.connect(self.refresh_quality)
         model.selection_changed.connect(self.refresh_quality)
         self.refresh()
@@ -301,7 +292,7 @@ class SettingsPanel(QWidget):
     def _setting_changed(self, key):
         if key in ("splitParts", "plateLayout"):
             self.model.apply_split_default()
-        if key in ("repair", "removeDebris", "plateLayout"):
+        if key in ("removeDebris", "plateLayout"):
             self.model.recheck()
         self.refresh()
 
@@ -309,8 +300,8 @@ class SettingsPanel(QWidget):
         self.settings.quality = v / 1000
 
     def refresh_quality(self):
-        """The slider and its words, shown only with Smooth: for every other preset the
-        quality comes from each file's size (see Settings.auto_quality_on)."""
+        """The slider and its words, shown only with Smooth: with CAD the quality comes from
+        each file's size (see Settings.auto_quality_on)."""
         s = self.settings
         self.quality_card.setVisible(not s.auto_quality_on)
         self.auto_q.setVisible(False)
@@ -325,26 +316,10 @@ class SettingsPanel(QWidget):
                                   "mesh more closely, with more surfaces and a bigger file.")
         self.quality_word.set_color(theme.accent())
 
-    def refresh_auto_pick(self):
-        """With Auto selected, marks the preset Auto actually used for the
-        selected file (each one when its parts used different ones). Flat
-        faces have no card: the result's badge explains them."""
-        j = self.model.selected_job
-        ran_auto = j is not None and (j.run_settings or {}).get("preset") == "auto"
-        used = j.used_preset if (ran_auto and j.status == JobStatus.DONE and self.settings.preset == "auto") else None
-        picks = used_kinds(used, j.used_presets) if used else set()
-        for card in self.preset_cards:
-            v = card.preset.value
-            on = v in picks and v != "auto"
-            tip = (f"Auto used {preset_title(used, j.used_presets)} for “{j.file_name}”." if on and used == "mixed" and j else
-                   f"Auto used {card.preset.title} for “{j.file_name}”." if on and j else "")
-            card.set_auto_picked(on, tip)
-
     def refresh(self):
         s = self.settings
         for card in self.preset_cards:
             card.set_selected(card.preset.value == s.preset)
-        self.refresh_auto_pick()
         self.refresh_quality()
         self.refresh_detail_warning()
         set_combo(self.unit, s.unit)
@@ -353,7 +328,6 @@ class SettingsPanel(QWidget):
         self.split.setEnabled(self.model.split_available)
         set_combo(self.layout_combo, s.plateLayout)
         self.layout_help.setText(choice(PLATE_LAYOUTS, s.plateLayout).subtitle)
-        set_combo(self.repair, s.repair)
         set_checked(self.debris, s.removeDebris)
         set_checked(self.custom_tol, s.useCustomTolerance)
         self.tol_row.setVisible(s.useCustomTolerance)

@@ -18,7 +18,7 @@ from PySide6.QtCore import QObject, Qt, QTimer, Signal
 
 from . import system
 from .engine import EngineMissing, EngineTask, engine_command
-from .settings import preset_title, used_kinds
+from .settings import UNITS, preset_title, used_kinds
 
 ACCEPTED_EXTENSIONS = {"stl", "obj", "ply", "off", "3mf", "glb", "gltf"}
 # Reading a file loads the whole mesh; a few at a time keeps memory in check
@@ -26,8 +26,14 @@ ACCEPTED_EXTENSIONS = {"stl", "obj", "ply", "off", "3mf", "glb", "gltf"}
 INSPECT_LIMIT = 3
 
 # what a conversion run used, kept with the job
-RUN_SETTINGS = ("preset", "quality", "autoQuality", "repair", "unit", "plateLayout", "removeDebris",
+RUN_SETTINGS = ("preset", "quality", "autoQuality", "unit", "plateLayout", "removeDebris",
                 "useCustomTolerance", "customTolerance", "maxFaces")
+
+# how the engine is asked to mend a mesh: only what is broken, by its own reading of each file
+REPAIR = "auto"
+
+# the files that don't say which unit they were made in (3MF and glTF do)
+NO_UNIT = {"stl", "obj", "ply", "off"}
 
 ENGINE_MISSING_MESSAGE = "Part of the app is missing (the converter). Please reinstall Mesh Mix-S2C."
 
@@ -166,6 +172,9 @@ class Fidelity:
     wrong_way: float = 0.0  # share of the surface facing another way than the mesh
     scan: bool = False  # judged as a noisy scan (its noise is allowed for)
     rechecked: bool = False  # the first check was close, so it was checked again
+    # why the engine calls the result poor although the figures look close (its own words: a face standing off the
+    # mesh, or a mesh repair that moved the surface: the figures are then against the mended mesh, not the file's)
+    reasons: tuple = ()
 
     # the engine's limit for wrong_way (engine/mmm/fidelity.py, Verdict)
     WRONG_WAY_MAX = 0.005
@@ -174,17 +183,35 @@ class Fidelity:
     def from_event(cls, d):
         if not isinstance(d, dict):
             return None
+        words = d.get("face_words") or ()
+        if isinstance(words, str):
+            words = (words,)
         return cls(ok=d.get("ok") is not False, tolerance=_float(d.get("tolerance")),
                    within2=_float(d.get("within2"), 1.0), p99=_float(d.get("p99")), max=_float(d.get("max")),
                    wrong_way=_float(d.get("wrong_way")), scan=d.get("mesh_kind") == "scan",
-                   rechecked=d.get("rechecked") is True)
+                   rechecked=d.get("rechecked") is True,
+                   reasons=tuple(str(w).strip().rstrip(".") for w in words if str(w).strip()))
+
+    @property
+    def repair_moved(self):
+        """The mesh's own repair moved its surface, so the figures compare the shape with the mended mesh."""
+        return any("mending the mesh moved" in w for w in self.reasons)
+
+    def trouble(self):
+        """What to say after the figures when the result isn't ok: the engine's reasons if it gave any."""
+        if self.ok:
+            return ""
+        if self.reasons:
+            return " But " + "; ".join(self.reasons) + ". Check that spot before relying on the file."
+        return " It doesn't follow the mesh closely everywhere."
 
     def summary(self, unit="mm"):
         if not self.tolerance > 0:
             return "the details weren't reported"
         # rounded down, so a result that fails never shows 100.0%
         pct = math.floor(1000 * min(max(self.within2, 0.0), 1.0) + 1e-6) / 10
-        text = (f"{pct:.1f}% of the surface is within {2 * self.tolerance:.2g} {unit} of the mesh; "
+        mesh = "mended mesh" if self.repair_moved else "mesh"
+        text = (f"{pct:.1f}% of the surface is within {2 * self.tolerance:.2g} {unit} of the {mesh}; "
                 f"the largest gap is {self.max:.2g} {unit}")
         if self.wrong_way > self.WRONG_WAY_MAX:
             text += f"; {100 * self.wrong_way:.1f}% of it faces another way than the mesh (wrinkles or dents)"
@@ -195,13 +222,18 @@ class Fidelity:
         return text
 
 
+def file_unit(job, settings):
+    """The unit a file is read in: its own answer, if the app had to ask, else the Units setting."""
+    return job.unit_choice or settings.unit
+
+
 def result_unit(job, settings):
     """The unit a job's result is in: 3MF files carry their own (the engine
     saves them in mm), others the unit the last conversion used."""
     if job.extension == "3mf":
         return "mm"
     run = job.run_settings or {}
-    return run.get("unit") or settings.unit
+    return run.get("unit") or file_unit(job, settings)
 
 
 @dataclass
@@ -359,6 +391,8 @@ class Job(QObject):
         # and what to do with them: None (not asked yet), "split" or "merge"
         self.touching = []
         self.touching_choice = None
+        # the unit the user said this file was made in (asked for a very small model); None: the Units setting
+        self.unit_choice = None
         # convert as soon as it has been read again (the choice came first)
         self.convert_after_read = False
         # the settings of the last conversion run (see RUN_SETTINGS)
@@ -599,15 +633,15 @@ def crash_message(code):
         if sig == SIGKILL:
             return _memory_stop_message()
         if sig in (SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE):
-            return "The converter crashed on this file. Try another preset, or set Mesh repair to Thorough under Advanced."
+            return "The converter crashed on this file. Try the other preset."
         return f"The conversion was stopped unexpectedly (signal {sig})."
     if system.IS_WINDOWS and code >= 0xC0000000:
         if code in WIN_OUT_OF_MEMORY:
             return _memory_stop_message()
-        return "The converter crashed on this file. Try another preset, or set Mesh repair to Thorough under Advanced."
+        return "The converter crashed on this file. Try the other preset."
     if code == 0:
         return "The converter finished without saving a STEP file. Convert the file again."
-    return f"The converter stopped unexpectedly (code {code}). Convert the file again; if it keeps failing, try another preset."
+    return f"The converter stopped unexpectedly (code {code}). Convert the file again; if it keeps failing, try the other preset."
 
 
 def unreadable_message(code):
@@ -641,7 +675,7 @@ class AppModel(QObject):
         self.selection = None
         self.engine_missing = engine_command() is None
         self._inspect_waiting = deque()
-        self._touch_waiting = deque()
+        self._ask_waiting = deque()
         self._fix_tasks = set()
         self._stamp = 0
         # a new private folder: a shared, predictable one would let another
@@ -795,7 +829,7 @@ class AppModel(QObject):
         part_dir = os.path.join(self.preview_dir, f"{job.id}-parts-{stamp}")
         s = self.settings
         args = ["inspect", job.path, "--json", "--preview", prev, "--part-previews", part_dir,
-                "--repair", s.repair, "--layout", s.plateLayout, "--touching-parts", job.touching_choice or "ask"]
+                "--repair", REPAIR, "--layout", s.plateLayout, "--touching-parts", job.touching_choice or "ask"]
         if not s.removeDebris:
             args.append("--keep-debris")
         if job.merge_overlaps:
@@ -831,6 +865,7 @@ class AppModel(QObject):
                 job.parts = _int(ev.get("parts"), None)
                 job.bbox_size = _bbox_size(ev.get("bbox"))
                 job.mesh_check = MeshCheck.from_event(ev.get("mesh_check"))
+                self._say_unit(job)
                 t_ = ev.get("touching")
                 job.touching = [g for g in t_ if isinstance(g, dict) and isinstance(g.get("names"), list)] \
                     if isinstance(t_, list) else []
@@ -867,7 +902,10 @@ class AppModel(QObject):
                 self._set_status(job, JobStatus.READY)
                 if job.touching and job.touching_choice is None:
                     # ask whether to keep the touching parts separate (then convert)
-                    self._ask_touching(job)
+                    self._ask(job)
+                elif self.unit_is_odd(job) and job.unit_choice is None:
+                    # ask which unit it was made in (then convert)
+                    self._ask(job)
                 elif job.convert_after_read or (self.settings.convertOnDrop and not job.merge_error
                                                 and not job.reinspecting):
                     self.enqueue(job)
@@ -956,21 +994,72 @@ class AppModel(QObject):
         job.merge_error = None
         self._reread(job)
 
-    def _ask_touching(self, job):
-        """Asks (one file at a time) whether parts that touch each other stay
-        separate or are merged into one solid."""
-        self._touch_waiting.append(job)
-        if len(self._touch_waiting) == 1:
-            QTimer.singleShot(0, self._ask_next_touching)
+    def _ask(self, job):
+        """Asks (one file at a time) what only the user knows: whether parts that touch each other stay
+        separate or are merged into one solid (3MF), or which unit a very small model was made in (the others)."""
+        self._ask_waiting.append(job)
+        if len(self._ask_waiting) == 1:
+            QTimer.singleShot(0, self._ask_next)
 
-    def _ask_next_touching(self):
-        while self._touch_waiting:
-            job = self._touch_waiting[0]
-            if job in self.jobs and job.touching_choice is None and job.status == JobStatus.READY:
-                ask = getattr(self.ui, "ask_touching", None)
-                choice = ask(job) if ask and not os.environ.get("MMM_SELFTEST") else "split"
-                self.set_touching_choice(job, choice or "split", convert=self.settings.convertOnDrop)
-            self._touch_waiting.popleft()
+    def _ask_next(self):
+        while self._ask_waiting:
+            job = self._ask_waiting[0]
+            if job in self.jobs and job.status == JobStatus.READY:
+                quiet = bool(os.environ.get("MMM_SELFTEST"))
+                if job.touching and job.touching_choice is None:
+                    ask = getattr(self.ui, "ask_touching", None)
+                    choice = ask(job) if ask and not quiet else "split"
+                    self.set_touching_choice(job, choice or "split", convert=self.settings.convertOnDrop)
+                elif self.unit_is_odd(job) and job.unit_choice is None:
+                    ask = getattr(self.ui, "ask_unit", None)
+                    choice = ask(job) if ask and not quiet else None
+                    self.set_unit_choice(job, choice or self.settings.unit, convert=self.settings.convertOnDrop)
+            self._ask_waiting.popleft()
+
+    def unit_is_odd(self, job):
+        """Whether the mesh check found the model so small that millimeters are unlikely, in a file that doesn't state its
+        unit, while Units is still at millimeters (someone who changed it has answered already). A model that is very
+        large gets the check's note alone: no unit the app offers is smaller than a millimeter."""
+        mc, size = job.mesh_check, job.bbox_size
+        return (job.extension in NO_UNIT and self.settings.unit == "mm" and mc is not None and bool(size)
+                and any(i.code == "scale" for i in mc.issues) and max(size) < 1.0)
+
+    def ask_unit_again(self, job):
+        """The Mesh view's "Change Unit…"."""
+        ask = getattr(self.ui, "ask_unit", None)
+        if ask and job is not None and job.bbox_size and not job.status.is_busy and job.status != JobStatus.QUEUED:
+            self.set_unit_choice(job, ask(job))
+
+    @staticmethod
+    def _say_unit(job):
+        """The mesh check's note on the size says what was answered (the check itself never hears of it)."""
+        mc = job.mesh_check
+        if job.unit_choice is not None and mc is not None and job.bbox_size:
+            u = next(c for c in UNITS if c.value == job.unit_choice)
+            size = max(job.bbox_size)       # (as the question put it; the check's own figure is the diagonal)
+            mm = size * {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}[u.value]
+            mc.issues = [MeshIssue(i.code, i.count, i.status, f"The model is only {size:.3g} units across",
+                                   f"Read as {u.title.lower()}: {mm:,.4g} mm across.", i.part)
+                         if i.code == "scale" else i for i in mc.issues]
+
+    def set_unit_choice(self, job, unit, convert=False):
+        """The unit this one file was made in; every other file keeps the Units setting. A finished file goes back
+        to Ready."""
+        if unit not in {u.value for u in UNITS} or job.status.is_busy or job.status == JobStatus.QUEUED:
+            return
+        before = file_unit(job, self.settings)
+        if job.status == JobStatus.DONE and unit != before:
+            if job.needs_export and not self._confirm_discard(1, "Change"):
+                return
+            self.discard_previews(job.clear_results())
+            job.stage = ""
+            job.status = JobStatus.READY
+        job.unit_choice = unit
+        self._say_unit(job)
+        job.touch()
+        self.state_changed.emit()
+        if convert:
+            self.enqueue(job)
 
     def set_touching_choice(self, job, choice, convert=False):
         """Keeps parts that touch each other separate ("split") or merges them
@@ -1019,7 +1108,7 @@ class AppModel(QObject):
         saves the fixed copy (.stl or .3mf). completion(error message or
         None) is called on the main thread."""
         s = self.settings
-        args = ["fix", job.path, "-o", dest, "--json", "--repair", s.repair, "--layout", s.plateLayout]
+        args = ["fix", job.path, "-o", dest, "--json", "--repair", REPAIR, "--layout", s.plateLayout]
         if not s.removeDebris:
             args.append("--keep-debris")
         if job.merge_overlaps:
@@ -1060,7 +1149,7 @@ class AppModel(QObject):
             later(f"The converter couldn't start ({e.strerror or e}). Try reinstalling Mesh Mix-S2C.")
 
     def recheck(self):
-        """Mesh repair or Remove debris changed: files that aren't converted
+        """Remove debris or the 3MF layout changed: files that aren't converted
         yet are checked again, so the Mesh view shows what will happen."""
         for j in self.jobs:
             if j.readable and j.status == JobStatus.READY and j.task is None:
@@ -1112,9 +1201,10 @@ class AppModel(QObject):
     def _start(self, job):
         s = self.settings
         stamp = self._next_stamp()
-        # the settings this run uses (for the "Auto used" mark and reports)
+        # the settings this run uses (for reports)
         job.run_settings = {k: getattr(s, k) for k in RUN_SETTINGS}
         job.run_settings["quality"] = s.quality_for(job.triangles)
+        job.run_settings["unit"] = unit = file_unit(job, s)
         # The STEP files go into the app's temporary folder first; nothing is
         # saved next to the originals until the user exports.
         result_dir = os.path.join(self.preview_dir, "results", f"{job.id}-{stamp}")
@@ -1123,7 +1213,7 @@ class AppModel(QObject):
         out = part_outs[0] if part_outs else os.path.join(result_dir, "result.step")
         prev = os.path.join(self.preview_dir, f"{job.id}-out-{stamp}.mmmp")
         args = ["convert", job.path, "-o", out, "--json",
-                "--preset", s.preset, "--repair", s.repair, "--unit", s.unit,
+                "--preset", s.preset, "--repair", REPAIR, "--unit", unit,
                 "--quality", f"{s.quality_for(job.triangles):.3f}", "--layout", s.plateLayout, "--preview", prev]
         if job.is_split:
             args.append("--split")
@@ -1190,6 +1280,7 @@ class AppModel(QObject):
                 mc = MeshCheck.from_event(ev.get("mesh_check"))
                 if mc is not None:
                     job.mesh_check = mc
+                    self._say_unit(job)
             job.touch()
 
         def on_exit(code, stderr):

@@ -6,11 +6,11 @@ import threading
 from collections import OrderedDict
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QLinearGradient, QPainter, QPen
-from PySide6.QtWidgets import QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtGui import QActionGroup, QColor, QFontMetrics, QLinearGradient, QPainter, QPen
+from PySide6.QtWidgets import QMenu, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from . import icons, system, theme
-from .model import JobStatus, result_unit
+from .model import JobStatus, file_unit, result_unit
 from .settings import FACETED_TIP
 from .sidebar import format_bytes, format_int
 from .theme import BOLD, MEDIUM, SEMIBOLD
@@ -165,6 +165,74 @@ class _Bar(QWidget):
         p.fillRect(self.rect(), g)
 
 
+# the ways the STEP view can color a result: (colorFaces, colorByType, name in the menu, what it is for)
+COLORINGS = (
+    (False, False, "One color", "The body in one color, the way a CAD program shows it"),
+    (False, True, "By kind of surface", "Flat, cylinder, cone, fillet, thread, turned, extruded, freeform: a color for each kind, "
+                                        "with a legend that counts the faces"),
+    (True, False, "Every face its own", "Every face in a color of its own, to see how the surfaces were split up"),
+)
+
+
+class Legend(QWidget):
+    """What each color of the "by surface type" view means, with how many faces of each kind the result has. It sits
+    over the 3D view's left edge and lets the mouse through."""
+
+    ROW, SWATCH, PAD = 20, 11, 10
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.rows = []
+        self.hide()
+
+    def set_rows(self, rows):
+        """rows: (name, (r, g, b) from 0 to 1, faces)."""
+        rows = list(rows)
+        if rows != self.rows:
+            self.rows = rows
+            self.resize(self.sizeHint())
+            self.update()
+        self.setVisible(bool(rows))
+
+    def sizeHint(self):
+        from PySide6.QtCore import QSize
+
+        name, count = QFontMetrics(theme.font(11.5, MEDIUM)), QFontMetrics(theme.font(11, mono=True))
+        w = max([name.horizontalAdvance(r[0]) + count.horizontalAdvance(format_int(r[2])) for r in self.rows] or [0])
+        head = QFontMetrics(theme.font(10, SEMIBOLD)).horizontalAdvance("SURFACE TYPE  FACES") + 14
+        return QSize(max(self.PAD * 2 + self.SWATCH + 8 + w + 18, self.PAD * 2 + head),
+                     self.PAD * 2 + self.ROW * len(self.rows) + 18)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.setPen(QPen(theme.STROKE, 1))
+        p.setBrush(theme.with_alpha(theme.BG, 0.82))
+        p.drawRoundedRect(r, theme.R_MED, theme.R_MED)
+        x, y = self.PAD, self.PAD
+        p.setFont(theme.font(10, SEMIBOLD))
+        p.setPen(theme.TEXT_FAINT)
+        p.drawText(QRectF(x, y, self.width() - 2 * x, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   "SURFACE TYPE")
+        p.drawText(QRectF(x, y, self.width() - 2 * x, 14), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                   "FACES")
+        y += 18
+        for name, rgb, faces in self.rows:
+            p.setPen(QPen(theme.ink(0.35), 1))
+            p.setBrush(QColor.fromRgbF(*rgb))
+            p.drawRoundedRect(QRectF(x, y + (self.ROW - self.SWATCH) / 2, self.SWATCH, self.SWATCH), 2.5, 2.5)
+            p.setPen(theme.TEXT)
+            p.setFont(theme.font(11.5, MEDIUM))
+            row = QRectF(x + self.SWATCH + 8, y, self.width() - 2 * x - self.SWATCH - 8, self.ROW)
+            p.drawText(row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
+            p.setPen(theme.TEXT_DIM)
+            p.setFont(theme.font(11, mono=True))
+            p.drawText(row, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, format_int(faces))
+            y += self.ROW
+
+
 class Placeholder(QWidget):
     """Centered message over the 3D view (reading, converting, failed, ...)."""
 
@@ -215,6 +283,7 @@ class JobPreview(QWidget):
 
         self.viewport = Viewport(self)
         self.placeholder = Placeholder(self)
+        self.legend = Legend(self)
         self.top = _Bar(True, self)
         self.bottom = _Bar(False, self)
 
@@ -223,9 +292,11 @@ class JobPreview(QWidget):
         self.tab_lay = self.tab_area.lay
         self.segment = Segmented(["Mesh", "STEP"])
         self.segment.changed.connect(lambda i: self.set_mode("result" if i else "mesh"))
-        self.palette_btn = GhostButton(icon="palette", checkable=True)
-        self.palette_btn.setToolTip("Give every face its own color, to see how the surfaces were split up")
-        self.palette_btn.toggled.connect(self._toggle_colors)
+        # (one named button for both ways to color the faces: as two bare icons beside each other nobody could tell them apart)
+        self.colors_btn = GhostButton("Colors", "palette", checkable=True)
+        self.colors_btn.setToolTip("Color the faces by their kind of surface, with a legend, or give every face its own color")
+        self.colors_btn.setAccessibleName("Colors of the faces")
+        self.colors_btn.clicked.connect(self._show_colors_menu)
         self.edges_btn = GhostButton(icon="square-dashed", checkable=True)
         self.edges_btn.setToolTip("Show edges")
         self.edges_btn.setChecked(True)
@@ -240,7 +311,7 @@ class JobPreview(QWidget):
         self.split_btn = GhostButton("Split to parts", "split", checkable=True)
         self.split_btn.setFont(theme.font(11.5, MEDIUM))
         self.split_btn.clicked.connect(self._toggle_split)
-        row1 = hbox(self.tab_area, self.segment, self.palette_btn, self.edges_btn, self.reset_btn, spacing=6)
+        row1 = hbox(self.tab_area, self.segment, self.colors_btn, self.edges_btn, self.reset_btn, spacing=6)
         row1.setStretch(0, 1)
         row2 = hbox(self.path, self.mesh_pill, self.check_pill, self.export_pill, self.split_btn, spacing=8)
         row2.setStretch(0, 1)
@@ -256,11 +327,15 @@ class JobPreview(QWidget):
         self.touch_btn = GhostButton("Merge Touching Parts", "split", checkable=True)
         self.touch_btn.setFont(theme.font(11.5, MEDIUM))
         self.touch_btn.clicked.connect(self._toggle_touching)
+        self.unit_btn = GhostButton("Change Unit…")
+        self.unit_btn.setFont(theme.font(11.5, MEDIUM))
+        self.unit_btn.setToolTip("Say which unit this file was made in. The answer counts for this file alone.")
+        self.unit_btn.clicked.connect(lambda: self.model.ask_unit_again(self.job))
         self.fixed_btn = GhostButton("Save Fixed Mesh…", "import")
         self.fixed_btn.setFont(theme.font(11.5, MEDIUM))
         self.fixed_btn.setToolTip("Save the checked and fixed mesh as an STL or 3MF file, for example for your slicer")
         self.fixed_btn.clicked.connect(self._save_fixed)
-        self.mesh_buttons = hbox(None, self.touch_btn, self.merge_btn, self.fixed_btn, spacing=8)
+        self.mesh_buttons = hbox(None, self.unit_btn, self.touch_btn, self.merge_btn, self.fixed_btn, spacing=8)
         self.mesh_card.lay.addLayout(self.mesh_buttons)
         self._saving_fixed = None  # job whose fixed mesh is being saved
         self.error_card = Card(padding=10, spacing=6)
@@ -348,6 +423,8 @@ class JobPreview(QWidget):
         self.top.setGeometry(0, 0, w, th)
         bh = self.bottom.layout().heightForWidth(w) if self.bottom.layout().hasHeightForWidth() else self.bottom.layout().sizeHint().height()
         self.bottom.setGeometry(0, h - bh, w, bh)
+        self.legend.move(12, th + 4)
+        self.legend.raise_()
         self.top.raise_()
         self.bottom.raise_()
 
@@ -431,11 +508,9 @@ class JobPreview(QWidget):
             self._last_part_preview = pp
         self.segment.set_index(1 if self.mode == "result" else 0)
         result_mode = self.mode == "result"
-        self.palette_btn.setVisible(result_mode)
+        self.colors_btn.setVisible(result_mode)
         self.edges_btn.setVisible(result_mode)
-        self.palette_btn.blockSignals(True)
-        self.palette_btn.setChecked(self.settings.colorFaces)
-        self.palette_btn.blockSignals(False)
+        self.colors_btn.setChecked(self.settings.colorFaces or self.settings.colorByType)
         self._refresh_tabs()
         self._refresh_badges()
         self._refresh_bottom()
@@ -446,7 +521,7 @@ class JobPreview(QWidget):
         QTimer.singleShot(0, self._layout)
 
     def _setting_changed(self, key):
-        if key in ("colorFaces", "accent", "unit", "plateLayout"):
+        if key in ("colorFaces", "colorByType", "accent", "unit", "plateLayout"):
             self._chips_key = None
             self._tabs_key = None
             self._mesh_key = self._issues_key = self._log_key = None
@@ -509,8 +584,7 @@ class JobPreview(QWidget):
     def _fit_line(self, r):
         if r.fidelity is None:
             return ""
-        return ("\nCompared with the mesh: " + r.fidelity.summary(self._unit()) + "."
-                + ("" if r.fidelity.ok else " It doesn't follow the mesh closely everywhere."))
+        return "\nCompared with the mesh: " + r.fidelity.summary(self._unit()) + "." + r.fidelity.trouble()
 
     # badges
     def _refresh_badges(self):
@@ -531,9 +605,14 @@ class JobPreview(QWidget):
             pill.show()
         elif r.off_mesh:
             pill.set("Doesn't match the mesh everywhere", theme.WARN, "exclamation")
-            pill.setToolTip("The shape was compared with the mesh: " + r.fidelity.summary(self._unit())
-                            + ".\nNo method followed it closely everywhere; this is the closest result. "
-                              "A higher quality, or another preset, may do better.")
+            if r.fidelity.reasons:
+                # (the engine says why: the figures alone can look close, as when a repair moved the mesh)
+                pill.setToolTip("The shape was compared with the mesh: " + r.fidelity.summary(self._unit())
+                                + "." + r.fidelity.trouble().replace(" But ", "\nBut ", 1))
+            else:
+                pill.setToolTip("The shape was compared with the mesh: " + r.fidelity.summary(self._unit())
+                                + ".\nNo method followed it closely everywhere; this is the closest result. "
+                                  "The other preset may do better.")
             pill.show()
         elif r.faceted:
             pill.set("Saved as flat faces", theme.accent(), "info")
@@ -639,8 +718,29 @@ class JobPreview(QWidget):
             self.model.set_split(self.job, self.split_btn.isChecked())
             self.split_btn.setChecked(self.job.split)
 
-    def _toggle_colors(self, on):
-        self.settings.colorFaces = on
+    def colors_menu(self):
+        """The ways to color the faces, one of them on."""
+        m, s = QMenu(self), self.settings
+        m.setToolTipsVisible(True)
+        group = QActionGroup(m)
+        now = (s.colorFaces and not s.colorByType, s.colorByType)
+        for own, kind, name, tip in COLORINGS:
+            a = m.addAction(name)
+            a.setToolTip(tip)
+            a.setCheckable(True)
+            a.setChecked((own, kind) == now)
+            a.triggered.connect(lambda _=False, o=own, k=kind: self.set_coloring(o, k))
+            group.addAction(a)
+        return m
+
+    def _show_colors_menu(self):
+        self.colors_menu().exec(self.colors_btn.mapToGlobal(self.colors_btn.rect().bottomLeft()))
+        # (the click itself flipped the button: it shows whether a coloring is on)
+        self.colors_btn.setChecked(self.settings.colorFaces or self.settings.colorByType)
+
+    def set_coloring(self, own, kind):
+        self.settings.colorFaces = own
+        self.settings.colorByType = kind
 
     def _toggle_edges(self, on):
         self.show_edges = on
@@ -680,6 +780,8 @@ class JobPreview(QWidget):
             "The touching parts are merged into one solid. Click to keep them as separate parts again."
             if j.touching_choice == "merge" else
             "Merge the parts that touch each other into one solid (the file is read again)")
+        self.unit_btn.setVisible(self.model.unit_is_odd(j))
+        self.unit_btn.setEnabled(not busy)
         saving = self._saving_fixed is j
         self.fixed_btn.setVisible(mc.fixed_anything or j.merge_overlaps or j.touching_choice == "merge")
         self.fixed_btn.setEnabled(not saving and j.readable and j.status != JobStatus.INSPECTING)
@@ -828,7 +930,7 @@ class JobPreview(QWidget):
             chips.append(("Triangles", format_int(tri), False))
         bb = (p.bbox_size if p else None) or j.bbox_size
         if bb and len(bb) == 3:
-            chips.append(("Size", "×".join(f"{v:.0f}" if v >= 100 else f"{v:.1f}" for v in bb) + " " + self.settings.unit, False))
+            chips.append(("Size", "×".join(f"{v:.0f}" if v >= 100 else f"{v:.1f}" for v in bb) + " " + file_unit(j, self.settings), False))
         if r is not None:
             chips += [("Preset", r.preset_title, True), ("Faces", format_int(r.faces), True),
                       ("Solids" if r.solids > 0 else "Shells", str(r.solids if r.solids > 0 else r.shells), False),
@@ -855,8 +957,11 @@ class JobPreview(QWidget):
         result_mode = self.mode == "result"
         path = b if result_mode else a
         mesh = self.meshes.get(path) if path else None
-        self.viewport.set_style(result_mode and self.settings.colorFaces, result_mode and self.show_edges,
-                                STEP_TINT if result_mode else MESH_TINT)
+        by_type = result_mode and self.settings.colorByType
+        self.viewport.set_style(result_mode and self.settings.colorFaces and not by_type,
+                                result_mode and self.show_edges, STEP_TINT if result_mode else MESH_TINT, by_type)
+        # (a preview made by an older engine doesn't name the kinds: no legend, and the view stays one color)
+        self.legend.set_rows(mesh.legend() if by_type and mesh is not None else [])
         self.viewport.set_mesh(mesh, f"{self.mode}-{path}" if mesh is not None else None)
         self._refresh_placeholder(mesh is not None)
 

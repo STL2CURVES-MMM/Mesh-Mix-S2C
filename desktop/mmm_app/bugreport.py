@@ -15,8 +15,8 @@ import time
 from types import SimpleNamespace
 
 from . import system
-from .model import RUN_SETTINGS, result_unit
-from .settings import MAX_FACES, PLATE_LAYOUTS, PRESETS, REPAIR_LEVELS, UNITS, choice
+from .model import RUN_SETTINGS, file_unit, result_unit
+from .settings import MAX_FACES, PLATE_LAYOUTS, PRESETS, UNITS, choice
 from .version import __version__
 
 STATUS_WORDS = {"fixed": "Fixed", "not_fixed": "Not fixed", "action": "Your choice", "note": "Note"}
@@ -118,7 +118,7 @@ def build(job, settings):
     if job.parts:
         add(f"  Parts:     {job.parts}")
     if job.bbox_size:
-        add("  Dimensions: " + " x ".join(f"{v:.4g}" for v in job.bbox_size) + f" {s.unit}")
+        add("  Dimensions: " + " x ".join(f"{v:.4g}" for v in job.bbox_size) + f" {file_unit(job, s)}")
     add("")
     # the settings the last conversion used (else the current ones)
     run = job.run_settings or {}
@@ -126,10 +126,9 @@ def build(job, settings):
     add("Settings" + (" (of the last conversion)" if run else " (current)"))
     add(f"  Preset:        {choice(PRESETS, r.preset).title}")
     q = run["quality"] if run else s.quality_for(job.triangles)
-    auto = r.preset != "smooth"     # (every preset but Smooth takes it from the file's size)
+    auto = r.preset != "smooth"     # (CAD takes it from the file's size)
     add(f"  Quality:       {'Auto, ' if auto else ''}{round(q * 100)}%")
-    add(f"  Mesh repair:   {choice(REPAIR_LEVELS, r.repair).title}")
-    add(f"  Units:         {choice(UNITS, r.unit).title}")
+    add(f"  Units:         {choice(UNITS, r.unit).title}" + (" (chosen for this file)" if job.unit_choice else ""))
     add(f"  3MF projects:  {choice(PLATE_LAYOUTS, r.plateLayout).title}")
     add(f"  Remove debris: {'yes' if r.removeDebris else 'no'}")
     add(f"  Merge overlapping pieces: {'yes' if job.merge_overlaps else 'no'}")
@@ -164,6 +163,8 @@ def build(job, settings):
         if r.fidelity is not None:
             add(f"  Compared with the mesh: {r.fidelity.summary(result_unit(job, s))}"
                 + ("" if r.fidelity.ok else " (doesn't follow it closely everywhere)"))
+            for why in r.fidelity.reasons:
+                add(f"  Marked poor by the engine: {why}")
         if r.checked:
             add("  STEP file read back and checked" + (" (repaired automatically: " + ", ".join(r.repaired) + ")"
                                                       if r.repaired else ""))

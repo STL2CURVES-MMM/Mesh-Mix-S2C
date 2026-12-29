@@ -227,6 +227,24 @@ class MainWindow(QMainWindow):
         box.exec()
         return "merge" if box.clickedButton() is merge else "split"
 
+    def ask_unit(self, job):
+        """A model so small that millimeters are unlikely: which unit was it made in? Returns "mm", "in" or "m"."""
+        size = max(job.bbox_size)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(APP_NAME)
+        box.setText(f"“{job.file_name}” is {size:.3g} units across")
+        box.setInformativeText(f"Is that {size:.3g} mm, {size:.3g} inches ({size * 25.4:.3g} mm) or {size:.3g} meters "
+                               f"({size * 1000:,.4g} mm)? The file doesn't say.\n\n"
+                               "The answer counts for this file alone. You can change it later in the Mesh view.")
+        mm = box.addButton("Millimeters", QMessageBox.ButtonRole.RejectRole)
+        inch = box.addButton("Inches", QMessageBox.ButtonRole.AcceptRole)
+        meter = box.addButton("Meters", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(mm)
+        box.setEscapeButton(mm)
+        box.exec()
+        return {inch: "in", meter: "m"}.get(box.clickedButton(), "mm")
+
     def save_fixed_mesh(self, job, done=None):
         """Asks where to save the checked and fixed copy of the mesh, then
         saves it (.stl, or .3mf with one object per part)."""

@@ -160,14 +160,12 @@ class SelfTest(QObject):
         env = os.environ
         w.resize(*self.size)
         yield 1.0
-        s.preset = "auto"
+        s.preset = "cad"
         s.quality = 0.7
         s.autoQuality = True
         s.outputMode = "subfolder"
         s.subfolderName = env.get("MMM_SELFTEST_SUBFOLDER") or "SelfTest STEP"
         s.replaceExisting = True
-        if env.get("MMM_SELFTEST_REPAIR"):
-            s.repair = env["MMM_SELFTEST_REPAIR"]
         convert_only = bool(env.get("MMM_SELFTEST_CONVERT_ONLY"))
         s.parallelJobs = 2
         s.convertOnDrop = False
@@ -200,7 +198,7 @@ class SelfTest(QObject):
                 s.preset = p.value
                 yield 0.4
                 self.shot(f"preset-{p.value}")
-            s.preset = "auto"
+            s.preset = "cad"
             s.outputMode = "custom"
             s.outputFolder = ""
             yield 0.4
@@ -213,7 +211,7 @@ class SelfTest(QObject):
             yield 0.3
             self.shot("quality-fast")
             s.quality = 0.7
-            s.preset = "auto"
+            s.preset = "cad"
 
         m.convert_all()
         self.note("convert-all")

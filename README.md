@@ -104,11 +104,11 @@ Every version can update itself. Click the **⬇ button** next to the app name (
 
 1. Open **Mesh Mix-S2C** (Applications on the Mac, the Start menu on Windows, the AppImage on Linux).
 2. Drop files or whole folders onto the window, or click the drop area to browse. You can also right-click a file and choose **Open With → Mesh Mix-S2C** (Finder on the Mac, Explorer on Windows).
-3. Pick a **preset** (Auto is fine for almost everything). With **Smooth**, also set how much surface detail to keep with the **Speed ↔ Quality** slider.
+3. Pick a **preset**: **CAD**, which the app starts with, for mechanical parts, or **Smooth** for sculpted shapes and scans. With **Smooth**, also set how much surface detail to keep with the **Speed ↔ Quality** slider.
 4. Press **Convert** (⌘↩ on the Mac, Ctrl+Enter on Windows/Linux). The STEP files stay inside the app until you export them; nothing is saved into your folders yet.
-5. Click a file in the queue to compare the **Mesh** and **STEP** views. The STEP view shows the body the way a CAD program does; the palette button gives every face its own color, so you can see how the surfaces were split up.
+5. Click a file in the queue to compare the **Mesh** and **STEP** views. The STEP view shows the body the way a CAD program does; the **Colors** button above it colors the faces instead: **By kind of surface** (flat, cylinder, cone, sphere, torus, fillet, thread or helix, turned, extruded, freeform), with a legend that counts the faces of each kind, or **Every face its own**, so you can see how the surfaces were split up. The kinds are read from the saved faces themselves: *turned* is a profile turned round an axis, *extruded* a drawn outline pulled straight up, and *freeform* everything that is none of the others.
 6. Press **Export…** (⌘E / Ctrl+E, or **Export All** ⇧⌘E / Ctrl+Shift+E). The export window shows the file names, where they go (by default a **STEP Files** folder next to each original) and whether existing files are replaced. If replace is off and a file with the same name is already there, the app asks whether to replace it or save under a new name.
-7. A green **File checked** badge means the saved STEP file was read back and is a valid solid with the mesh's volume, and that its surface follows the mesh (hover over the badge to see how closely, for example "99.9% of the surface is within 0.13 mm of the mesh"). Otherwise the app lists each problem it found in plain words (for example gaps in the surface, a part that isn't a closed solid, or a volume that doesn't match the mesh), or shows **Doesn't match the mesh everywhere** when no method followed the mesh closely enough. In that case the app keeps two versions, the one closest to the mesh and a valid one, and shows **Two versions were made** above the preview: the one you pick is shown and exported.
+7. A green **File checked** badge means the saved STEP file was read back and is a valid solid with the mesh's volume, and that its surface follows the mesh (hover over the badge to see how closely, for example "99.9% of the surface is within 0.13 mm of the mesh"). Otherwise the app lists each problem it found in plain words (for example gaps in the surface, a part that isn't a closed solid, or a volume that doesn't match the mesh), or shows **Doesn't match the mesh everywhere** when no method followed the mesh closely enough. Hover over that badge for the reason, for example which face stands off the mesh, where and how far. In that case the app keeps two versions, the one closest to the mesh and a valid one, and shows **Two versions were made** above the preview: the one you pick is shown and exported.
    **Automatic repair.** If reading the file back finds small errors (faces whose edges don't line up, small gaps, a solid whose surfaces cross), the app repairs the file the way CAD programs like Fusion do when they import one, and checks it again. Then the badge says **Repaired automatically**, so the file is clean in every program, not just in CAD programs that heal files themselves. The repair only runs when there is a problem, and a repaired version is kept only if it reads back better with the same shape and volume. If a part still has errors the repair can't fix, the app converts just that part again another way: smooth surfaces instead of CAD faces, CAD faces instead of smooth surfaces for mechanical parts, or denser smooth surfaces for organic ones. It uses the new version only if that checks out clean. It tells you when it did. Problems in the mesh itself (holes, missing pieces) can't be repaired this way and are still listed.
 
 ### Mesh check
@@ -126,7 +126,8 @@ Every file is checked when you add it, and again right before it's converted. Th
 | The surface passing through itself | Repairs it only where that doesn't change the shape: every repaired spot is compared with the original solid, and spots where material would be added or removed are put back. What's left is listed. |
 | Pieces that overlap each other | Asks you: they stay separate solids unless you click **Merge Overlapping Pieces**, which joins them into one. |
 | A surface with no thickness, or holes too big to fill | Converts it as a surface instead of a solid, and tells you. |
-| A model that's tiny or huge | Notes that it may be in inches or meters, so you can change **Units**. |
+| A model that's less than 1 unit across (STL, OBJ, PLY) | Asks which unit that one file was made in: millimeters, inches or meters. **Change Unit…** in the Mesh view changes the answer. A 3MF file states its own unit. For files that are all in another unit, set **Advanced → Units**. |
+| A model that's huge | Notes its size. |
 
 **Save Fixed Mesh…** saves the checked and fixed mesh as an STL or 3MF (one object per part), for example to print it from your slicer. Nothing in your original file changes.
 
@@ -138,9 +139,10 @@ If a conversion fails, the app says what went wrong and **why**, in plain words 
 
 | Preset | Best for | What you get |
 |---|---|---|
-| **Auto** | Everything | Checks every part and picks CAD or Smooth for it. After converting, the preset Auto used is marked **Auto used** in its own color. |
-| **CAD** | Mechanical parts, brackets, enclosures, wheels | Planes, holes, cylinders, cones, fillets (tori) and spheres as exact CAD faces you can select, measure and edit. Anything else becomes fitted NURBS. |
+| **CAD** (the app starts with it) | Mechanical parts, brackets, enclosures, wheels | Planes, holes, cylinders, cones, fillets (tori) and spheres as exact CAD faces you can select, measure and edit. Anything else becomes fitted NURBS. |
 | **Smooth** | Sculpts, figurines, organic shapes, scans | Large smooth NURBS surfaces fitted to the mesh. |
+
+On the command line, `--preset auto` (the default there) picks one of the two for each part.
 
 ### 3MF projects (Bambu Studio, OrcaSlicer, Snapmaker Orca, PrusaSlicer)
 
@@ -155,7 +157,7 @@ The app reads the actual parts from slicer project files:
 
 Higher quality gives smooth surfaces more detail, but takes longer.
 
-**Only with Smooth.** CAD and Auto take the quality from each file's size, and the slider is hidden for them: for those it only loosened how far the CAD faces may stray from the mesh, and results depended on exactly where it sat. The quality by size: under 50,000 triangles 90%, up to 300,000 80%, up to 1 million 70%, up to 3 million 60%, and 50% above that, because small meshes are quick while very big ones would take hours.
+**Only with Smooth.** CAD takes the quality from each file's size, and the slider is hidden for it: there it only loosened how far the CAD faces may stray from the mesh, and results depended on exactly where it sat. The quality by size: under 50,000 triangles 90%, up to 300,000 80%, up to 1 million 70%, up to 3 million 60%, and 50% above that, because small meshes are quick while very big ones would take hours.
 
 **Best quality keeps fine detail.** In the *Best quality* part of the slider (85% and up), organic shapes get more surfaces the denser the mesh is, so sculpted texture like cracks, scales and tool marks survives. At the far right the surfaces stay within a few hundredths of a millimeter of a typical sculpt. Dense meshes then make much bigger STEP files and take a lot longer: a 2-million-triangle bust took about 20 minutes and made a 130 MB file, instead of about 8 minutes and 25 MB. When that's about to happen, a warning under the slider gives the expected file size. It needs a few GB of memory. A **Smooth surface limit** (Advanced) turns it off.
 

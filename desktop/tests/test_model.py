@@ -173,7 +173,6 @@ def test_engine_arguments_follow_settings(model, settings, meshes, tmp_path, mon
     log = tmp_path / "args.log"
     monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
     settings.preset = "smooth"
-    settings.repair = "aggressive"
     settings.unit = "in"
     settings.quality = 0.25
     settings.removeDebris = False
@@ -187,7 +186,7 @@ def test_engine_arguments_follow_settings(model, settings, meshes, tmp_path, mon
 
     convert = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('["convert"')][0]
     s = " ".join(convert)
-    for part in ("--preset smooth", "--repair aggressive", "--unit in", "--quality 0.250", "--keep-debris",
+    for part in ("--preset smooth", "--repair auto", "--unit in", "--quality 0.250", "--keep-debris",
                  "--tolerance 0.02", "--max-faces 4000", "--layout parts"):
         assert part in s, part
 
@@ -370,13 +369,12 @@ def test_mesh_check_from_event():
 def test_inspect_reports_mesh_check(model, settings, meshes, tmp_path, monkeypatch):
     log = tmp_path / "args.log"
     monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
-    settings.repair = "off"
     a, b = add_and_read(model, meshes["holes.stl"], meshes["one.stl"])
     assert a.mesh_check.status == "fixed" and a.mesh_check.fixed_anything and a.mesh_check.ready
     assert b.mesh_check.status == "ok" and not b.mesh_check.issues
-    # the check repairs the way the conversion will
+    # the check repairs the way the conversion will: the engine's own
     inspect = [line for line in log.read_text().splitlines() if line.startswith('["inspect"')]
-    assert all('"--repair", "off"' in line for line in inspect)
+    assert inspect and all('"--repair", "auto"' in line for line in inspect)
 
 
 def test_merge_overlapping_pieces(model, settings, meshes, tmp_path, monkeypatch):
@@ -467,13 +465,11 @@ def test_auto_quality_steps(settings):
     assert [auto_quality(n) for n in (1, 49_999, 50_000, 299_999, 300_000, 999_999, 1_000_000, 2_999_999,
                                       3_000_000, 50_000_000)] == [0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.6, 0.6, 0.5, 0.5]
     settings.quality = 0.3
-    # every preset but Smooth takes the quality from the file's size, whatever the slider says
-    for preset in ("auto", "cad"):
-        settings.preset = preset
-        assert settings.auto_quality_on and settings.quality_for(2_000_000) == 0.6
-        assert settings.quality_for(None) == 0.9      # not read yet: as a small file
+    # CAD takes the quality from the file's size, whatever the slider says
+    settings.preset = "cad"
+    assert settings.auto_quality_on and settings.quality_for(2_000_000) == 0.6
+    assert settings.quality_for(None) == 0.9          # not read yet: as a small file
     settings.autoQuality = False                      # (an old setting: no longer matters)
-    settings.preset = "auto"
     assert settings.quality_for(2_000_000) == 0.6
     settings.preset = "smooth"                        # Smooth keeps the slider
     assert not settings.auto_quality_on and settings.quality_for(2_000_000) == 0.3
@@ -484,7 +480,7 @@ def test_auto_quality_per_file(model, settings, meshes, tmp_path, monkeypatch):
 
     log = tmp_path / "args.log"
     monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
-    settings.preset = "auto"
+    settings.preset = "cad"
     settings.quality = 0.4
     small, dense = add_and_read(model, meshes["one.stl"], meshes["dense_sculpt.stl"])
     model.convert_all()
@@ -492,6 +488,65 @@ def test_auto_quality_per_file(model, settings, meshes, tmp_path, monkeypatch):
     runs = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('["convert"')]
     q = {os.path.basename(r[1]): r[r.index("--quality") + 1] for r in runs}
     assert q == {"one.stl": "0.900", "dense_sculpt.stl": "0.600"}
+
+
+# ---------------------------------------------------------------- which unit a very small model was made in
+
+def unit_answers(model, *answers):
+    """The window's question about the unit, answered at once with the next of the answers: the files it was put for."""
+    asked, left = [], list(answers)
+    model.ui.ask_unit = lambda job: (asked.append(job.file_name), left.pop(0))[1]
+    return asked
+
+
+def _runs(log, what="convert"):
+    import json
+
+    return {os.path.basename(r[1]): r for r in map(json.loads, log.read_text().splitlines()) if r[0] == what}
+
+
+def test_a_very_small_model_asks_for_its_unit_and_only_for_itself(model, settings, meshes, tmp_path, monkeypatch):
+    from mmm_app.model import file_unit, result_unit
+
+    log = tmp_path / "args.log"
+    monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
+    asked = unit_answers(model, "in", "mm", "m")
+    tiny, one, obj, huge, project = add_and_read(model, meshes["tiny.stl"], meshes["one.stl"], meshes["tiny.obj"],
+                                                 meshes["huge.stl"], meshes["tiny.3mf"])
+    assert wait_until(lambda: tiny.unit_choice and obj.unit_choice)
+    # asked for the two small meshes; not for a usual one, a very large one, or a 3MF, which states its unit
+    assert asked == ["tiny.stl", "tiny.obj"]
+    assert (tiny.unit_choice, obj.unit_choice, one.unit_choice, huge.unit_choice, project.unit_choice) == ("in", "mm", None, None, None)
+    assert settings.unit == "mm" and file_unit(tiny, settings) == "in" and file_unit(one, settings) == "mm"
+    assert tiny.mesh_check.issues[0].result == "Read as inches: 20.32 mm across."
+    model.convert_all()
+    assert wait_until(lambda: model.is_idle)
+    runs = _runs(log)
+    assert {n: r[r.index("--unit") + 1] for n, r in runs.items()} == \
+        {"tiny.stl": "in", "one.stl": "mm", "tiny.obj": "mm", "huge.stl": "mm", "tiny.3mf": "mm"}
+    assert result_unit(tiny, settings) == "in" and result_unit(one, settings) == "mm"
+    # answered again in the Mesh view: the finished file goes back to Ready
+    model.ask_unit_again(tiny)
+    assert tiny.unit_choice == "m" and tiny.status == JobStatus.READY and tiny.result is None
+    assert tiny.mesh_check.issues[0].result == "Read as meters: 800 mm across."
+
+
+def test_nobody_is_asked_who_changed_units_already(model, settings, meshes):
+    asked = unit_answers(model)
+    settings.unit = "in"
+    (job,) = add_and_read(model, meshes["tiny.stl"])
+    assert not model.unit_is_odd(job) and job.unit_choice is None and asked == []
+
+
+def test_the_unit_is_asked_before_a_file_converts_by_itself(model, settings, meshes, tmp_path, monkeypatch):
+    log = tmp_path / "args.log"
+    monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
+    unit_answers(model, "in")
+    settings.convertOnDrop = True
+    (job,) = add_and_read(model, meshes["tiny.stl"])
+    assert wait_until(lambda: job.status == JobStatus.DONE)
+    run = _runs(log)["tiny.stl"]
+    assert run[run.index("--unit") + 1] == "in"
 
 
 # ---------------------------------------------------------------- touching 3MF parts
@@ -691,3 +746,23 @@ def test_alternative_needs_its_file():
     # an alternative whose file is missing is never offered
     r = ConversionResult.from_event({"alternative": {"output": "/nonexistent/x.valid.step", "valid": True}})
     assert r.alternative is None and r.extra_files == []
+
+
+def test_a_result_marked_poor_for_a_repair_says_so():
+    """The engine marks a result poor when mending the mesh moved its surface far (it filled two notches, say): the
+    figures are then against the mended mesh, and read as a clean fit."""
+    from mmm_app.model import Fidelity
+
+    words = "mending the mesh moved its surface 2.33 mm near (10.2, 28.3, 17.9) to patch a spot where it crosses itself, more than 0.25 mm"
+    f = Fidelity.from_event({"ok": False, "tolerance": 0.026, "within2": 1.0, "max": 0.033, "face_poor": True,
+                             "face_words": [words]})
+    assert not f.ok and f.repair_moved and f.reasons == (words,)
+    assert "of the mended mesh" in f.summary()
+    assert f.trouble() == " But " + words + ". Check that spot before relying on the file."
+    # a poor result with no reason given keeps the general words, and a good one says nothing
+    plain = Fidelity.from_event({"ok": False, "tolerance": 0.05, "within2": 0.9})
+    assert plain.trouble() == " It doesn't follow the mesh closely everywhere." and "mended" not in plain.summary()
+    assert Fidelity.from_event({"tolerance": 0.05}).trouble() == ""
+    # a face standing off the mesh is a reason too, but not a repair
+    face = Fidelity.from_event({"ok": False, "tolerance": 0.05, "face_words": "face 12 stands 0.4 mm off the mesh."})
+    assert face.reasons == ("face 12 stands 0.4 mm off the mesh",) and not face.repair_moved

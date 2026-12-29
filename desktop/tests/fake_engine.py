@@ -56,6 +56,9 @@ def mesh_check(name, merge, touching="ask"):
         issues.append(issue("touching_parts", "fixed" if merged else "note" if touching == "split" else "action",
                             "2 parts touch each other (Left, Right)", "Merged them into one solid." if merged else "Kept.", 2))
         status = "fixed" if merged else "ok" if touching == "split" else "action"
+    if "tiny" in name or "huge" in name:
+        issues.append(issue("scale", "note", "The model is only 0.8 units across" if "tiny" in name else
+                            "The model is 5,000 units across", "If it was made in another unit, change Units.", 0))
     if "holes" in name:
         issues += [issue("holes", "fixed", "2 holes in the surface", "Filled them.", 2),
                    issue("flipped", "fixed", "3 triangles facing the wrong way", "Turned them around.", 3)]
@@ -155,7 +158,8 @@ def main():
         preview(args.preview)
         ev = {"event": "result", "triangles": 2_060_000 if "dense" in name else 1234, "bodies": 2 if parts else 1,
               "open_shells": 0,
-              "parts": 2 if parts else 1, "bbox": [[0, 0, 0], [40, 30, 20.5]], "part_list": [],
+              "parts": 2 if parts else 1, "bbox": [[0, 0, 0], [0.8, 0.5, 0.4] if "tiny" in name else
+                                                   [5000, 30, 20.5] if "huge" in name else [40, 30, 20.5]], "part_list": [],
               "mesh_check": mesh_check(name, args.merge_overlaps, getattr(args, "touching_parts", "ask"))}
         if touching:
             ev["touching"] = [{"parts": [0, 1], "names": ["Left", "Right"]}]

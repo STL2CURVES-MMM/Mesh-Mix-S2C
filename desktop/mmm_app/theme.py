@@ -185,12 +185,6 @@ def on_accent():
     return QColor(255, 255, 255) if _light else QColor(10, 11, 14)
 
 
-def auto_pick():
-    """The color that marks the preset Auto chose: one that stands apart
-    from the accent color."""
-    return _for_theme("mint" if _accent_name in ("violet", "pink") else "violet")
-
-
 def with_alpha(c, a):
     c = QColor(c)
     c.setAlphaF(max(0.0, min(1.0, a)))
