@@ -1,3 +1,5 @@
+# Modified 2026-12-29 (words only): the unit chosen for a file is the one its reasons for a poor result are given in, and nobody who chose one is
+# told to change Units (_said_unit, convert_file).
 # Modified 2026-12-28 (DESIGN_RADIUS_REFUTED, standing on): a cylinder is not brought to the radius its copies share,
 # or to a round one, where its own corners refute that radius and state another (_motifs, _refuted).
 # Modified 2026-12-28 (DESIGN_TURNED_NO_FOLD, standing on): a shell in which a turned face came
@@ -2764,7 +2766,7 @@ def convert_file(path, out, quality_=None, report=None, preset="auto", base=None
     if base is not None and base.split and str(path).lower().endswith(PLATE_FORMATS):
         res = _convert_parts(path, out, quality_, report, preset, base)
         if res is not None:
-            return _mark_repair_moved(res, report)
+            return _mark_repair_moved(res, report, _said_unit(path, base))
     if quality_ is not None:
         mpipe.Options(quality=quality_)     # (refuses NaN and out of range: OptionError)
     if str(path).lower().endswith(OTHER_FORMATS) and preset in ("auto", "cad") + mpipe.RETIRED_PRESETS:
@@ -2778,7 +2780,7 @@ def convert_file(path, out, quality_=None, report=None, preset="auto", base=None
     elif stl and not UNIT_NOTE[0] <= diag <= UNIT_NOTE[1]:
         if PARTS_MM and (str(path).lower().endswith(PLATE_FORMATS) or getattr(base, "stated_unit", False)):
             report.warn(f"The model is {diag:,.3g} mm across, by the unit the 3MF file states.")      # (the Units setting has no say there)
-        else:
+        elif getattr(base, "unit", "mm") == "mm":
             report.warn(f"The model is {diag:,.3g} units across. If it was made in "
                         + ("inches or meters" if diag < UNIT_NOTE[0] else "a smaller unit than millimeters")
                         + ", change Units in the settings.")
@@ -2797,7 +2799,7 @@ def convert_file(path, out, quality_=None, report=None, preset="auto", base=None
         return mpipe.convert(str(path), str(out), opts, report, front=front if stl else None)
     try:
         with _keeping() as kept:
-            return _mark_repair_moved(restart.run("part", go, report, kept, _run_left), report)
+            return _mark_repair_moved(restart.run("part", go, report, kept, _run_left), report, _said_unit(path, base))
     finally:
         workers.finish()
         workers.stop()      # (the conversion's one pool: each worker holds a copy of the mesh)
@@ -2858,7 +2860,12 @@ EXIT_POOR = 3           # saved, but not sound or valid, or it doesn't follow th
 EXIT_FAULT = 4          # saved, but a bug in the engine got in the way (the result's "code_errors")
 
 
-def _mark_repair_moved(res, report):
+def _said_unit(path, base):
+    """The unit a result's numbers are in: a 3MF is saved in millimetres, any other file in the unit chosen for it."""
+    return "mm" if str(path).lower().endswith(PLATE_FORMATS) else getattr(base, "unit", "mm")
+
+
+def _mark_repair_moved(res, report, unit="mm"):
     """(DESIGN_VERDICT_FACE) A result whose mesh repair moved the surface farther than fidelity.FACE_OFF_LIMIT to patch a
     self-crossing knot is poor, as a face standing that far off would be: the faces follow the mended mesh, and the judge,
     measuring that, calls them close (00008697: a speck patch moved a true surface 0.255 mm, 00000492 0.25, tc-hotend
@@ -2870,9 +2877,9 @@ def _mark_repair_moved(res, report):
     moved = max((c.get("repair_moved") for c in checks if c.get("repair_moved")), key=lambda m: m["distance"], default=None)
     if moved is None or moved["distance"] <= _fid.FACE_OFF_LIMIT:
         return res
-    words = (f"mending the mesh moved its surface {moved['distance']:.2f} mm near ("
+    words = (f"mending the mesh moved its surface {moved['distance']:.2f} {unit} near ("
              + ", ".join(f"{x:.1f}" for x in moved["at"]) + f") to patch a spot where it crosses itself, more than "
-             f"{_fid.FACE_OFF_LIMIT:g} mm")
+             f"{_fid.FACE_OFF_LIMIT:g} {unit}")
     fit = res.get("fidelity")
     if isinstance(fit, dict):
         fit["ok"] = False

@@ -18,6 +18,7 @@
 # Modified 2026-12-10 (with DESIGN_EDGE_REPORT=1, off by default): verify_step also reads how far each edge stands from its own faces in the file as read back (_edges_as_read); a report only.
 # Modified 2026-12-09: is_valid() goes through meshguard.valid (watched with DESIGN_CHECK_GUARD=1).
 """STEP writing, validation and preview export."""
+# Modified 2026-12-02: the preview file also says what kind of surface each face is (facekind.py; the "KIND" block).
 # Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
 # Modified 2026-12-06: OpenCascade's process-wide counts are taken out of what is written, so the same part's file is the same bytes whichever process wrote it: write_step takes the count off the product's name ('B 6' after other files, 'B 3' in a fresh process; _patch_header uncount), write_step_named numbers the assembly's usage occurrences 1, 2,... (renumber).
 # Modified 2026-11-15 (design intent): the read-back check names each broken face (and which of its outlines, edges and corners fail; slivers called so, patch 97), where it is and why (_describe_bad_face; "bad_face_list" in the result).
@@ -953,6 +954,12 @@ def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0, loose_li
 #   colors    uint8[n_verts*4]
 #   indices   uint32[n_tris*3]
 #   lines     float32[n_line_pts*3]   (pairs of points = segments)
+#
+# then, optional (readers that don't know it stop before it):
+#   b"KIND"                    4 bytes
+#   n_kinds uint32             the kinds are facekind.KINDS, in that order
+#   faces   uint32[n_kinds]    how many faces of each kind
+#   kinds   uint8[n_verts]     each vertex's face's kind
 
 
 def _face_color(i):
@@ -970,11 +977,15 @@ def export_preview(shape, path, diag, max_faces_colored=200000):
     lin = max(diag * 0.0015, 1e-6)
     meshguard.mesh(shape, lin, False, 0.35, True)
     pos, nrm, col, idx = [], [], [], []
+    faces, samples, counts = [], [], []
     base = 0
     exp = TopExp_Explorer(shape, TopAbs_FACE)
     fi = 0
     while exp.More():
         face = TopoDS.Face(exp.Current())
+        faces.append(face)
+        samples.append(None)
+        counts.append(0)
         face, tri, loc = _face_triangulation(face, lin)
         if tri is not None:
             n = tri.NbNodes()
@@ -1015,10 +1026,44 @@ def export_preview(shape, path, diag, max_faces_colored=200000):
             col.append(np.tile(np.array([*c, 255], dtype=np.uint8), (n, 1)))
             idx.append(T + base)
             base += n
+            samples[-1] = (P, N)
+            counts[-1] = n
         fi += 1
         exp.Next()
     lines = _edge_polylines(shape)
-    _write_preview(path, pos, nrm, col, idx, lines)
+    _write_preview(path, pos, nrm, col, idx, lines, _vertex_kinds(faces, samples, counts))
+
+
+def _vertex_kinds(faces, samples, counts):
+    """The kind of surface of every face (facekind.py), as (faces of each kind, each vertex's kind), or None if it
+    couldn't be worked out: the preview is then saved without it."""
+    from . import facekind
+
+    try:
+        surfaces = {}
+        seen = {}   # edge -> [(face index, normal there)]
+        for i, face in enumerate(faces):
+            eexp = TopExp_Explorer(face, TopAbs_EDGE)
+            while eexp.More():
+                e = TopoDS.Edge(eexp.Current())
+                eexp.Next()
+                seen.setdefault(hash(e), []).append((i, _face_normal_at(e, face, surfaces)))
+        cos_smooth = np.cos(np.radians(facekind.SMOOTH_DEG))
+        joins = [[] for _ in faces]
+        for sides in seen.values():
+            if len(sides) != 2 or sides[0][0] == sides[1][0]:
+                continue
+            (i, n1), (j, n2) = sides
+            smooth = n1 is not None and n2 is not None and float(n1 @ n2) > cos_smooth
+            joins[i].append((j, smooth))
+            joins[j].append((i, smooth))
+        kinds = facekind.kinds(faces, samples, joins)
+        per_kind = np.bincount(np.asarray(kinds, dtype=np.int64), minlength=len(facekind.KINDS)).astype(np.uint32)
+        per_vertex = np.repeat(np.asarray(kinds, dtype=np.uint8), counts)
+        return per_kind, per_vertex
+    except Exception as fault:
+        faults.caught(fault)
+        return None
 
 
 def _tri_area(tri):
@@ -1165,7 +1210,7 @@ def _edge_polylines(shape, max_edges=60000, sharp_deg=20.0):
     return np.asarray(segs, dtype=np.float32).reshape(-1, 3)
 
 
-def _write_preview(path, pos, nrm, col, idx, lines):
+def _write_preview(path, pos, nrm, col, idx, lines, kinds=None):
     P = np.vstack(pos).astype(np.float32) if pos else np.zeros((0, 3), np.float32)
     N = np.vstack(nrm).astype(np.float32) if nrm else np.zeros((0, 3), np.float32)
     C = np.vstack(col).astype(np.uint8) if col else np.zeros((0, 4), np.uint8)
@@ -1179,6 +1224,11 @@ def _write_preview(path, pos, nrm, col, idx, lines):
         fh.write(C.tobytes())
         fh.write(I.tobytes())
         fh.write(L.tobytes())
+        if kinds is not None and len(kinds[1]) == len(P):
+            fh.write(b"KIND")
+            fh.write(struct.pack("<I", len(kinds[0])))
+            fh.write(np.asarray(kinds[0], dtype=np.uint32).tobytes())
+            fh.write(np.asarray(kinds[1], dtype=np.uint8).tobytes())
 
 
 def export_mesh_preview(V, F, path, color=(150, 160, 175), edges=None):

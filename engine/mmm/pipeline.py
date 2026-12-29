@@ -1,3 +1,4 @@
+# Modified 2026-12-29 (words only): the face that makes a result poor is told of in the file's own unit (_record).
 # Modified 2026-12-27 last (DESIGN_VOLUME_ROOM, standing on): the check of a saved file is handed the
 # mesh's shells, for the room its curves need (stepio.mesh_room).
 # Modified 2026-12-28 (with DESIGN_PART_NAMES=1, standing on): two parts of a 3MF project whose names differ only in
@@ -1282,6 +1283,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         if d and not d.get("empty"):
             verdicts[bi] = d
             if d.get("face_poor"):
+                d["face_words"] = c.verdict.face_words(unit)        # (as_dict doesn't know the file's unit)
                 # (DESIGN_VERDICT_FACE: the result is kept as it is, and the user told which face is off)
                 report.warn("The converted shape doesn't follow the mesh everywhere: " + d["face_words"]
                             + ". The file is saved as it is; check that face before relying on it.")
