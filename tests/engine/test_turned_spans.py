@@ -15,7 +15,8 @@ from mmm import sweep  # noqa: E402
 
 def _open(O, t_inner):
     seg = np.linalg.norm(np.diff(O, axis=0), axis=1)
-    u = np.r_[0.0, np.cumsum(seg)] / seg.sum()
+    u = np.r_[0.0, np.cumsum(seg)]
+    u /= u[-1]      # (its own last value: seg.sum() adds in another order, and the end could lie just past the last knot)
     spl = make_lsq_spline(u, O.T, np.r_[[0.0] * 4, t_inner, [1.0] * 4], k=3, axis=1)
     return spl, u
 
@@ -37,7 +38,8 @@ def test_a_knot_in_a_gap_without_rows_is_dropped_and_the_curve_refitted():
     th = np.r_[np.linspace(0.0, 0.4, 30), np.linspace(0.6, 1.0, 30)]
     O = np.c_[10.0 + np.cos(th), np.sin(th)]
     seg = np.linalg.norm(np.diff(O, axis=0), axis=1)
-    u = np.r_[0.0, np.cumsum(seg)] / seg.sum()
+    u = np.r_[0.0, np.cumsum(seg)]
+    u /= u[-1]      # (its own last value: seg.sum() adds in another order, and the end could lie just past the last knot)
     gap = (u[29] + u[30]) / 2
     spl = make_lsq_spline(u, O.T, np.r_[[0.0] * 4, [0.2, gap - 0.001, gap + 0.001, 0.8], [1.0] * 4], k=3, axis=1)
     curve = sweep.ProfileCurve.from_spline(O, 0.01, False, spl, 4000)
