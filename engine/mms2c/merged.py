@@ -1,5 +1,4 @@
-# Modified 2026-12-29 (words only): the unit chosen for a file is the one its reasons for a poor result are given in, and nobody who chose one is
-# told to change Units (_said_unit, convert_file).
+# Modified 2026-12-29 (words only): the unit chosen for a file is the one its reasons for a poor result are given in (_said_unit).
 # Modified 2026-12-28 (DESIGN_RADIUS_REFUTED, standing on): a cylinder is not brought to the radius its copies share,
 # or to a round one, where its own corners refute that radius and state another (_motifs, _refuted).
 # Modified 2026-12-28 (DESIGN_TURNED_NO_FOLD, standing on): a shell in which a turned face came
@@ -2780,7 +2779,7 @@ def convert_file(path, out, quality_=None, report=None, preset="auto", base=None
     elif stl and not UNIT_NOTE[0] <= diag <= UNIT_NOTE[1]:
         if PARTS_MM and (str(path).lower().endswith(PLATE_FORMATS) or getattr(base, "stated_unit", False)):
             report.warn(f"The model is {diag:,.3g} mm across, by the unit the 3MF file states.")      # (the Units setting has no say there)
-        elif getattr(base, "unit", "mm") == "mm":
+        else:
             report.warn(f"The model is {diag:,.3g} units across. If it was made in "
                         + ("inches or meters" if diag < UNIT_NOTE[0] else "a smaller unit than millimeters")
                         + ", change Units in the settings.")

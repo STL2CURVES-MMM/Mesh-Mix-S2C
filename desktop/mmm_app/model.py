@@ -1283,7 +1283,8 @@ class AppModel(QObject):
                 if isinstance(ev.get("message"), str):
                     job.log.append(ev["message"])
             elif kind == "warning":
-                if isinstance(ev.get("message"), str):
+                # (someone who has just said which unit the file is in isn't told to go and set one)
+                if isinstance(ev.get("message"), str) and not (job.unit_choice and "change Units in the settings" in ev["message"]):
                     job.warnings.append(ev["message"])
             elif kind == "error":
                 take_error(job, ev)

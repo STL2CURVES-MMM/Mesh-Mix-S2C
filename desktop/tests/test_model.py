@@ -578,6 +578,7 @@ def test_a_very_small_model_asks_for_its_unit_and_only_for_itself(model, setting
     assert {n: r[r.index("--unit") + 1] for n, r in runs.items()} == \
         {"tiny.stl": "in", "one.stl": "mm", "tiny.obj": "mm", "huge.stl": "mm", "tiny.3mf": "mm"}
     assert result_unit(tiny, settings) == "in" and result_unit(one, settings) == "mm"
+    assert tiny.warnings == ["A small warning."] and len(project.warnings) == 2     # (answered: not told to set it)
     # answered again in the Mesh view: the finished file goes back to Ready
     model.ask_unit_again(tiny)
     assert tiny.unit_choice == "m" and tiny.status == JobStatus.READY and tiny.result is None

@@ -186,6 +186,9 @@ def main():
         return 1
     emit({"event": "stage", "stage": "Writing STEP", "progress": 0.9})
     emit({"event": "warning", "message": "A small warning."})
+    if "tiny" in name:
+        emit({"event": "warning", "message": "The model is 0.98 units across. If it was made in inches or meters, change Units "
+                                             "in the settings."})
     checks = [{"code": "gaps", "level": "warning", "message": "There is 1 open edge."}] if "issues" in name else []
     base = {"preset": "cad", "valid": True, "solids": 1, "shells": 1, "faces": 69, "seconds": 1.5,
             "volume": 100.0, "mesh_volume": 100.0, "tolerance": 0.05, "checked": True, "checks": checks,
