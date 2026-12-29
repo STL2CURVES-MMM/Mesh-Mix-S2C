@@ -9,6 +9,9 @@
    checks that it downloaded the installer, ran it silently and started
    again.
 3. Uninstalls silently and checks that the app is gone.
+
+It replaces, stops and removes the Mesh Mix-S2C installed for the current user, so it runs on a build machine only
+(CI is set there), or with --on-this-computer from someone who means it.
 """
 import csv
 import functools
@@ -40,6 +43,9 @@ def kill_all():
 
 
 def main():
+    if not os.environ.get("CI") and "--on-this-computer" not in sys.argv:
+        sys.exit("This test installs over the Mesh Mix-S2C on this computer, stops it and removes it. It is for the build "
+                 "machine. To run it here all the same, add --on-this-computer.")
     setup = os.path.abspath(sys.argv[1])
     problems = []
     work = tempfile.mkdtemp(prefix="mmm-update-test-")

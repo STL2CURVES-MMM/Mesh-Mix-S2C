@@ -120,6 +120,12 @@ def main():
             fail(problems, f"update check: expected {args.expect_update}, got {u}")
         else:
             print("update check:", u)
+    colors = ev.get("colors")       # (the Windows/Linux app: the Mac app has no such view)
+    if colors is not None:
+        if not colors.get("legend") or sum(n for _, n in colors["legend"]) != colors.get("faces"):
+            fail(problems, f"the colors by kind of surface: {colors}")
+        else:
+            print("kinds of surface:", colors["file"], ", ".join(f"{k} {n}" for k, n in colors["legend"]))
     if args.expect_fusion_addin:
         f = ev.get("fusion-addin")
         if f is None:

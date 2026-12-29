@@ -110,6 +110,11 @@ MESH_STATUS_TITLES = {
 }
 
 
+def _status_of(issues):
+    st = {i.status for i in issues}
+    return "problems" if "not_fixed" in st else "action" if "action" in st else "fixed" if "fixed" in st else "ok"
+
+
 @dataclass
 class MeshCheck:
     """The engine's mesh check: what it found and fixed, and whether a
@@ -119,6 +124,10 @@ class MeshCheck:
     issues: list = field(default_factory=list)
     ready: object = None  # True / False / None (not reported)
     problems: list = field(default_factory=list)
+    # what a CAD conversion mended, in its own words ("1 hole filled"), or None when this isn't such a report; and the
+    # farthest its mending moved the surface: (distance, (x, y, z)) in the file's unit, or None
+    repairs: object = None
+    moved: object = None
 
     @classmethod
     def from_event(cls, d):
@@ -134,7 +143,27 @@ class MeshCheck:
         if isinstance(v, dict):
             mc.ready = v.get("ready") if isinstance(v.get("ready"), bool) else None
             mc.problems = [str(x) for x in v.get("problems") or [] if isinstance(x, str)]
+        if isinstance(d.get("repairs"), list):
+            mc.repairs = [str(x) for x in d["repairs"] if isinstance(x, str) and x.strip()]
+        r = d.get("repair_moved")
+        if isinstance(r, dict) and _float(r.get("distance")) > 0 and isinstance(r.get("at"), list) and len(r["at"]) == 3:
+            mc.moved = (_float(r["distance"]), tuple(_float(x) for x in r["at"]))
         return mc
+
+    def after_converting(self, before, unit="mm"):
+        """This report as the Mesh view shows it. A CAD conversion mends the mesh itself and reports only what it did: the
+        rows say that, in place of what the check before it had fixed; what the check only noted or couldn't fix stays."""
+        if self.repairs is None or self.issues:
+            return self
+        rows = [MeshIssue("mended", 0, "fixed", r, "Mended before converting.") for r in self.repairs]
+        if self.moved is not None:
+            d, at = self.moved
+            rows.append(MeshIssue("moved", 0, "note", f"Mending moved the surface by up to {d:.2g} {unit}",
+                                  "Near (" + ", ".join(f"{x:.1f}" for x in at) + ")."))
+        if before is not None:
+            rows += [i for i in before.issues if i.status != "fixed"]
+        self.issues, self.status = rows, _status_of(rows)
+        return self
 
     @property
     def title(self):
@@ -155,9 +184,7 @@ class MeshCheck:
         self.issues = [MeshIssue(i.code, i.count, "note", i.problem,
                                  "Kept as separate parts, as you chose. Use “Merge Touching Parts” to join them "
                                  "into one solid.", i.part) if i.code == "touching_parts" else i for i in self.issues]
-        st = {i.status for i in self.issues}
-        self.status = ("problems" if "not_fixed" in st else "action" if "action" in st else
-                       "fixed" if "fixed" in st else "ok")
+        self.status = _status_of(self.issues)
 
 
 @dataclass
@@ -1279,7 +1306,7 @@ class AppModel(QObject):
                 job.used_presets = list(job.result.presets)
                 mc = MeshCheck.from_event(ev.get("mesh_check"))
                 if mc is not None:
-                    job.mesh_check = mc
+                    job.mesh_check = mc.after_converting(job.mesh_check, result_unit(job, s))
                     self._say_unit(job)
             job.touch()
 

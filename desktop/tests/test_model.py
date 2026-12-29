@@ -339,6 +339,39 @@ def test_pid_alive():
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_windows_hands_explorer_the_right_files(tmp_path, monkeypatch):
+    """What Explorer is asked for, read back from the shell's own item lists; nothing opens."""
+    import ctypes
+
+    from mmm_app import system
+
+    asked = []
+
+    def name(shell32, item):
+        shell32.SHGetPathFromIDListW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+        text = ctypes.create_unicode_buffer(1024)
+        assert shell32.SHGetPathFromIDListW(item, text)
+        return text.value
+
+    def stand_in(shell32, folder, count, items):
+        asked.append((name(shell32, folder), [name(shell32, items[i]) for i in range(count)]))
+        return 0
+
+    monkeypatch.setattr(system, "_open_and_select", stand_in)
+    other = tmp_path / "Saída"
+    other.mkdir()
+    files = [tmp_path / "a.step", tmp_path / "Peça b.step", other / "c.step"]
+    for f in files:
+        f.write_text("x")
+    a, b, c = map(str, files)
+    assert system.reveal([b, a, c, str(tmp_path / "gone.step")])
+    # one window a folder, the files in the order given, the one that isn't there left out
+    assert asked == [(str(tmp_path), [b, a]), (str(other), [c])]
+
+
+@pytest.mark.skipif(sys.platform != "win32" or not os.environ.get("CI"),
+                    reason="opens real Explorer windows: on the build machine only")
+@pytest.mark.opens_windows
 def test_windows_show_in_explorer(tmp_path):
     """Explorer opens with the files selected (the shell call doesn't fail)."""
     from mmm_app import system
@@ -488,6 +521,26 @@ def test_auto_quality_per_file(model, settings, meshes, tmp_path, monkeypatch):
     runs = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('["convert"')]
     q = {os.path.basename(r[1]): r[r.index("--quality") + 1] for r in runs}
     assert q == {"one.stl": "0.900", "dense_sculpt.stl": "0.600"}
+
+
+def test_a_converted_file_still_says_what_was_mended():
+    """A CAD conversion mends the mesh itself and sends its own short report. It said "ok" with no rows, and the app showed
+    "Mesh is clean" for a file whose hole had been filled."""
+    from mmm_app.model import MeshCheck
+
+    before = MeshCheck.from_event({"status": "fixed", "issues": [
+        {"code": "holes", "status": "fixed", "problem": "2 holes in the surface", "result": "Filled them."},
+        {"code": "overlaps", "status": "action", "problem": "2 pieces overlapping each other", "result": "Kept."}]})
+    mc = MeshCheck.from_event({"status": "ok", "issues": [], "repairs": ["1 hole filled"],
+                               "repair_moved": {"distance": 0.124, "at": [1, 2, 3.04]}}).after_converting(before, "in")
+    assert mc.fixed_anything and mc.has_overlaps and mc.status == "action"
+    assert [i.problem for i in mc.issues] == ["1 hole filled", "Mending moved the surface by up to 0.12 in",
+                                              "2 pieces overlapping each other"]
+    assert mc.issues[1].result == "Near (1.0, 2.0, 3.0)."
+    # nothing mended: clean; and a report that lists its findings itself (Smooth) is shown as it is
+    assert MeshCheck.from_event({"status": "ok", "issues": [], "repairs": []}).after_converting(None).title == "Mesh is clean"
+    full = MeshCheck.from_event({"status": "fixed", "issues": [{"code": "holes", "status": "fixed", "problem": "a", "result": "b"}]})
+    assert full.after_converting(before).issues == full.issues and full.title == "Mesh fixed"
 
 
 # ---------------------------------------------------------------- which unit a very small model was made in

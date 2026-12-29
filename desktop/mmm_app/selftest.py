@@ -240,6 +240,19 @@ class SelfTest(QObject):
                 job.selected_part = 0
                 job.touch()
 
+        # the faces of the first result by their kind of surface: the engine names the kinds, the legend counts them
+        done = next((j for j in m.jobs if j.result is not None and j.output_preview), None)
+        if done is not None:
+            m.select(done.id)
+            jp = w.preview.preview
+            jp.set_coloring(False, True)
+            yield self.wait(lambda: bool(jp.legend.rows), 30)
+            yield 0.5
+            self.shot("colors-by-kind")
+            self.note("colors", {"file": done.file_name, "faces": done.result.faces,
+                                 "legend": [[name, faces] for name, _rgb, faces in jp.legend.rows]})
+            jp.set_coloring(False, False)
+
         # Export window, then the export itself
         if m.jobs:
             m.select(m.jobs[0].id)
