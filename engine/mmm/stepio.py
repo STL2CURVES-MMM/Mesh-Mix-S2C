@@ -1,5 +1,25 @@
+# Modified 2026-12-29: with Units not on mm, a file of one body was saved
+# 25.4, 10 or 1,000 times too big, and the build's checks threw good faces away. The readers put OpenCascade's working unit back
+# (_in_model_unit), and a writer told no unit writes the model's. No switch: in mm nothing changes.
+# Modified 2026-12-27 last (with DESIGN_VOLUME_ROOM=1, standing on):
+# verify_step and final_word allow a solid the volume that the mesh's flat triangles cut off its curves (volume_near), where that is more than 5%.
+# Modified 2026-12-27 (with DESIGN_NAME_UNCOUNTED=1, standing on): write_step sets OpenCascade's count in the
+# product's name to 0 before the writer lays out its lines (_count_to_zero), then takes it off: it stayed in names of 25 letters or more.
+# Modified 2026-12-27 (reached only with DESIGN_LOOSE_SAVED=1): verify_step is told how many named loose
+# open surfaces the file was saved with (loose_surfaces). Their rims are no gaps and they are left out of the volume, so the saved file is not
+# sent to repair for them, and final_word says what the file holds. The file is still not sound, as any file with an open surface.
+# Modified 2026-12-22: verify_step
+# takes loose_limit and then measures loose_length, the share of the file's edge length (as read back) whose stated tolerance is wider
+# than that limit. A reported number only: nothing judged, nothing written changes.
+# Modified 2026-12-18 (with DESIGN_TRUE_UNCERTAINTY=1, off by default): write_step and write_step_named state the file's
+# uncertainty as max(the writer's average, the largest pcurve gap written) (readback.state_true; the values in STATED).
+# Modified 2026-12-16 (with DESIGN_EXTRUDE_REACH=1, off by default): _edges_as_read names up
+# to NAME_LOOSE loose edges, each with its faces' numbers in the file, for the result and the faults file.
+# Modified 2026-12-10 (with DESIGN_EDGE_REPORT=1, off by default): verify_step also reads how far each edge stands from its own faces in the file as read back (_edges_as_read); a report only.
+# Modified 2026-12-09: is_valid() goes through meshguard.valid (watched with DESIGN_CHECK_GUARD=1).
 """STEP writing, validation and preview export."""
 # Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
+# Modified 2026-12-06: OpenCascade's process-wide counts are taken out of what is written, so the same part's file is the same bytes whichever process wrote it: write_step takes the count off the product's name ('B 6' after other files, 'B 3' in a fresh process; _patch_header uncount), write_step_named numbers the assembly's usage occurrences 1, 2,... (renumber).
 # Modified 2026-11-15 (design intent): the read-back check names each broken face (and which of its outlines, edges and corners fail; slivers called so, patch 97), where it is and why (_describe_bad_face; "bad_face_list" in the result).
 # Modified 2026-11-04: messages and file metadata users see name the current program (Mesh Mix-S2C).
 # Modified 2026-11-03 for the stl2curves merged engine: spindle tori and surfaces of revolution are saved
@@ -8,10 +28,12 @@
 # reads back as sound solids (open_shells, sound), final_word turns that into the report's
 # valid and an error the user sees, and open_up saves what doesn't close as OPEN_SHELL: a
 # file of 2 tiny solids and 3 open shells, written as 5 CLOSED_SHELL, came back valid.
+import contextlib
 import os
 # Modified 2026-11-02: the mesher goes through meshguard; broad handlers call faults.caught.
 from . import faults
 from . import meshguard
+import re
 import struct
 
 import numpy as np
@@ -88,7 +110,8 @@ def shape_stats(shape):
 
 def is_valid(shape):
     try:
-        return bool(BRepCheck_Analyzer(shape).IsValid())
+        from . import meshguard
+        return meshguard.valid(shape)       # (watched with DESIGN_CHECK_GUARD=1: a crash in OCC's check fails only this shape)
     except Exception as fault:
         faults.caught(fault)
         return False
@@ -121,6 +144,7 @@ METRES_PER_UNIT = {"mm": 0.001, "cm": 0.01, "m": 1.0, "in": 0.0254, "ft": 0.3048
 
 
 _model_unit = "mm"
+_WORKING_UNIT = "xstep.cascade.unit"
 
 
 def set_model_unit(unit):
@@ -131,9 +155,18 @@ def set_model_unit(unit):
     _model_unit = unit if unit in METRES_PER_UNIT else "mm"
 
 
-def _read_in_model_unit():
-    # set right before reading: creating the first reader resets it
-    Interface_Static.SetCVal_s("xstep.cascade.unit", UNIT_NAMES[_model_unit])
+@contextlib.contextmanager
+def _in_model_unit():
+    """OpenCascade's working unit set to the model's while a file is read, then put back. It is the whole process's: left on
+    inches, every file written after a read came out 25.4 times too big, the front end's own too, and any other
+    reader took its files in inches. Writing needs none: the writers put the numbers down as they are, under the unit's name.
+    Enter it once the reader is made: making the first one resets the unit."""
+    was = Interface_Static.CVal_s(_WORKING_UNIT)
+    Interface_Static.SetCVal_s(_WORKING_UNIT, UNIT_NAMES[_model_unit])
+    try:
+        yield
+    finally:
+        Interface_Static.SetCVal_s(_WORKING_UNIT, was)
 
 
 def _revolved_when_written(shape):
@@ -188,9 +221,10 @@ def _readable_everywhere(shape):
         os.remove(tmp)
 
 
-def write_step_named(items, path, product_name="Part", unit="mm"):
+def write_step_named(items, path, product_name="Part", unit=None):
     """Write [(shape, name)] as named parts (an assembly when there are
-    several), so CAD browsers show meaningful part names."""
+    several), so CAD browsers show meaningful part names. unit: as for write_step."""
+    unit = unit or _model_unit
     items = [(_readable_everywhere(s), n) for s, n in items]
     from OCP.STEPCAFControl import STEPCAFControl_Writer
     from OCP.TCollection import TCollection_ExtendedString
@@ -236,7 +270,8 @@ def write_step_named(items, path, product_name="Part", unit="mm"):
     st_ = w.Write(tmp)
     if st_ != IFSelect_RetDone:
         raise RuntimeError(f"STEP write failed ({st_})")
-    _patch_header(tmp, product_name)
+    _patch_header(tmp, product_name, renumber=True)
+    _state_true(tmp, [sh for sh, _ in items])
     os.replace(tmp, path)
 
 
@@ -259,10 +294,10 @@ def read_step_named(path):
     r.SetNameMode(True)
     r.SetColorMode(False)
     r.SetLayerMode(False)
-    _read_in_model_unit()
     XCAFDoc_DocumentTool.SetLengthUnit_s(doc, METRES_PER_UNIT[_model_unit])
-    if r.ReadFile(path) != IFSelect_RetDone or not r.Transfer(doc):
-        raise RuntimeError("STEP read failed")
+    with _in_model_unit():
+        if r.ReadFile(path) != IFSelect_RetDone or not r.Transfer(doc):
+            raise RuntimeError("STEP read failed")
     tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
 
     def name_of(lab):
@@ -296,7 +331,11 @@ def _clean_name(s):
     return "".join(ch for ch in s if ch.isprintable())[:120]
 
 
-def write_step(shape, path, product_name="Part", unit="mm", schema="AP214"):
+def write_step(shape, path, product_name="Part", unit=None, schema="AP214"):
+    """Write the shape, its numbers as they are, labelled with unit: the model's own where none is given, as read_step takes
+    them. (The build's checks write and read back without naming one: labelled mm and read in inches, a part came back 25.4
+    times too small, its faces were lined up with the wrong ones, and good planes and cylinders were called broken.)"""
+    unit = unit or _model_unit
     shape = _readable_everywhere(shape)
     Interface_Static.SetCVal_s("write.step.schema", "AP214IS" if schema == "AP214" else schema)
     Interface_Static.SetCVal_s("write.step.unit", UNIT_NAMES.get(unit, "MM"))
@@ -313,16 +352,97 @@ def write_step(shape, path, product_name="Part", unit="mm", schema="AP214"):
     st = w.Transfer(shape, STEPControl_AsIs)
     if st != IFSelect_RetDone:
         raise RuntimeError(f"STEP transfer failed ({st})")
+    zero = NAME_UNCOUNTED and _count_to_zero(w.Model())
     tmp = path + ".part"
     st = w.Write(tmp)
     if st != IFSelect_RetDone:
         raise RuntimeError(f"STEP write failed ({st})")
-    _patch_header(tmp, product_name)
+    _patch_header(tmp, product_name, uncount=not NAME_UNCOUNTED, zero=zero)
+    _state_true(tmp, [shape])
     os.replace(tmp, path)
 
 
-def _patch_header(path, product_name):
-    """Replace OpenCASCADE's generic header strings with our own."""
+STATED = {}     # (DESIGN_TRUE_UNCERTAINTY) the last file's stated uncertainty: {"before": the writer's, "after": as saved}
+
+
+def _state_true(path, shapes):
+    """(DESIGN_TRUE_UNCERTAINTY) the file states the largest pcurve gap written when that is above the writer's
+    average (readback.state_true: a reader at its default redraws every pcurve standing off by more than the stated
+    value, and the redraw can be wrong)."""
+    from . import readback
+    STATED.clear()
+    if not readback.ON:
+        return
+    got = readback.state_true(path, shapes)
+    if got:
+        STATED.update(before=got[0], after=got[1])
+
+
+# The product's name as STEPControl_Writer writes it: write.step.product.name, a space and a count of the products this
+# process has written ('Part 1', 'Part 2',...), in both of PRODUCT's name fields alike.
+_COUNTED_PRODUCT = re.compile(rb"PRODUCT\('((?:[^']|'')*) (\d+)','((?:[^']|'')*) (\d+)'")
+
+
+NAME_UNCOUNTED = os.environ.get("DESIGN_NAME_UNCOUNTED", "0") == "1"    # (standing on) see _count_to_zero
+
+
+# The same with the count set to 0 beforehand, wherever the writer broke the line: before a name, before the comma after
+# it, or inside one of over 70 letters.
+_ZERO_PRODUCT = re.compile(rb"(PRODUCT\(\s*'(?:[^']|'')*?)\n? \n?0('\s*,\s*'(?:[^']|'')*?)\n? \n?0(?='\s*,)")
+
+
+def _count_to_zero(model):
+    """(DESIGN_NAME_UNCOUNTED) Set the count in the name of the one product about to be written to 0; True if it had one.
+    Taken off the written text as it came (_COUNTED_PRODUCT), the count stayed in every name the writer had put on a line of
+    its own, from 25 letters up ('.. 15' in Fusion's browser), and from 20 letters up the lines were broken by how many
+    digits it had, so the file still hung on what its process had written before. With 0 in the model the lines are the same
+    in any process, and _patch_header knows what to take off. (A name set without any count would do too, but it moves
+    line breaks in files that are right today: 67 of the 210 known shapes.)"""
+    from OCP.StepBasic import StepBasic_Product
+    from OCP.TCollection import TCollection_HAsciiString
+    for i in range(1, model.NbEntities() + 1):
+        e = model.Entity(i)
+        if not isinstance(e, StepBasic_Product):
+            continue
+        id_, name = e.Id(), e.Name()
+        if name is None or id_ is None or not id_.IsSameString(name) or not re.search(r" \d+$", name.ToCString()):
+            return False
+        zero = name.SubString(1, name.SearchFromEnd(" "))
+        zero.AssignCat(TCollection_HAsciiString("0"))
+        e.SetId(zero)
+        e.SetName(zero)
+        return True
+    return False
+
+
+def _uncounted(m):
+    if m.group(1) != m.group(3) or m.group(2) != m.group(4):
+        return m.group(0)
+    return b"PRODUCT('" + m.group(1) + b"','" + m.group(1) + b"'"
+
+
+# An assembly's usage occurrence as the XCAF writer writes it: its id is another process-wide count ('146' converted in
+# turn, '23' in a process of its own), and an id of more digits can push the entity past the writer's line width, so it
+# is wrapped before its closing ");".
+_COUNTED_NAUO = re.compile(rb"NEXT_ASSEMBLY_USAGE_OCCURRENCE\('(\d+)'(,[^;]*?)\);")
+
+
+def _renumbered(data):
+    k = [0]
+
+    def one(m):
+        k[0] += 1
+        rest = re.sub(rb"\r?\n\s*", b"", m.group(2))
+        return b"NEXT_ASSEMBLY_USAGE_OCCURRENCE('" + str(k[0]).encode() + b"'" + rest + b");"
+    return _COUNTED_NAUO.sub(one, data)
+
+
+def _patch_header(path, product_name, uncount=False, renumber=False, zero=False):
+    """Replace OpenCASCADE's generic header strings with our own. OCC also numbers what it writes by counts kept for the
+    whole process, so a file depended on how many STEP files its process wrote before it (a conversion's own read-back
+    checks, a split project's earlier parts), its geometry the same: uncount (write_step) takes the count off the one
+    product written ('B 6' converted in turn, 'B 3' in a process of its own); renumber (write_step_named) numbers the
+    assembly's usage occurrences 1, 2,... in file order, each on one line."""
     with open(path, "rb") as fh:
         data = fh.read()
     head_end = data.find(b"ENDSEC;")
@@ -331,7 +451,14 @@ def _patch_header(path, product_name):
     head = data[:head_end].decode("latin-1")
     head = head.replace("'Open CASCADE Model'", "'Converted from mesh by Mesh Mix-S2C'")
     head = head.replace("'Open CASCADE Shape Model'", "'" + _step_str(product_name) + "'")
-    data = head.encode("latin-1") + data[head_end:]
+    body = data[head_end:]
+    if uncount:
+        body = _COUNTED_PRODUCT.sub(_uncounted, body, count=1)
+    if zero:
+        body = _ZERO_PRODUCT.sub(rb"\1\2", body, count=1)      # (DESIGN_NAME_UNCOUNTED)
+    if renumber:
+        body = _renumbered(body)
+    data = head.encode("latin-1") + body
     with open(path, "wb") as fh:
         fh.write(data)
 
@@ -343,12 +470,12 @@ def _step_str(s):
 
 def read_step(path):
     r = STEPControl_Reader()
-    _read_in_model_unit()
-    st = r.ReadFile(path)
-    if st != IFSelect_RetDone:
-        raise RuntimeError("STEP read failed")
-    r.TransferRoots()
-    return r.OneShape()
+    with _in_model_unit():
+        st = r.ReadFile(path)
+        if st != IFSelect_RetDone:
+            raise RuntimeError("STEP read failed")
+        r.TransferRoots()
+        return r.OneShape()
 
 
 # ----------------------------------------------------------------------------
@@ -361,6 +488,33 @@ def _issue(code, level, message):
 
 
 SOUND_VOLUME = 0.05  # share of the mesh's volume a solid may differ by, on both figures, before it is called unsound
+# (DESIGN_VOLUME_ROOM=1) A curve stands outside the flat triangles of a mesh of it, so a true ball of 112 triangles is 110% of its mesh and
+# was refused. The room is the volume the triangles cut off (casesag.cut_off), a quarter more, and never less than the fixed share. On 800
+# meshes of 100 made shapes the true solid was over 5% off on 12, and fits on all.
+SAVED_VOLUME = 0.05     # share: how far a saved solid's volume may be from its mesh's, whatever the mesh
+VOLUME_ROOM = os.environ.get("DESIGN_VOLUME_ROOM") == "1"
+ROOM_MORE = 1.25        # times the volume read as cut off: on uneven meshes it reads up to a fifth low
+
+
+def volume_near(ratio, share, room=None):
+    """Whether a solid's volume over its mesh's is near enough to 1: within share, or within room (more, less: shares of the mesh's volume
+    that its curves may stand outside and inside the triangles), each on its own side."""
+    more, less = room or (0.0, 0.0)
+    return -max(share, ROOM_MORE * less) <= ratio - 1.0 <= max(share, ROOM_MORE * more)
+
+
+def mesh_room(shells, mesh_volume):
+    """(more, less) for volume_near, from the closed shells a solid was made of; None where nothing can be read. It only gives room, so a
+    reading that fails leaves the check as it was."""
+    from mms2c.casesag import cut_off
+    if not VOLUME_ROOM or not mesh_volume:
+        return None
+    try:
+        got = [cut_off(s.V, s.F) for s in shells if s.closed]
+        return tuple(float(sum(g[k] for g in got)) / abs(mesh_volume) for k in (0, 1)) if got else None
+    except Exception as fault:
+        faults.caught(fault)
+        return None
 
 
 def _shells(shape):
@@ -404,7 +558,7 @@ def final_word(check, path, open_parts=0):
         except Exception as fault:
             faults.caught(fault)
             r = None
-        if open_parts or (r is not None and abs(r - 1.0) <= SOUND_VOLUME):
+        if open_parts or (r is not None and volume_near(r, SOUND_VOLUME, check.get("mesh_room"))):
             issues = [i for i in issues if i["code"] != "volume"]
         else:
             sound = False
@@ -415,6 +569,14 @@ def final_word(check, path, open_parts=0):
         gaps = f" ({edges} open edge{'s' if edges != 1 else ''})" if edges else ""
         if not solids:
             word = "This is not a solid: the file holds only surfaces that don't close up" + gaps + ", with no volume."
+        elif opened and check.get("loose_surfaces") == opened and solids >= check.get("expected_solids", 0):
+            # (DESIGN_LOOSE_SAVED: every shell that is open is a loose surface the mesh itself holds, saved by name)
+            word = None
+            issues.append(_issue("not_sound", "error", (
+                f"The file holds {opened} open surface{'s' if opened != 1 else ''} beside its solid{'s' if solids != 1 else ''}, "
+                "as the mesh does, so it is not counted as a sound solid. " + ("Its solid closes" if solids == 1 else "Its solids close")
+                + " up; delete the open surface" + ("s" if opened != 1 else "") + " in your CAD program if you don't need "
+                + ("it." if opened == 1 else "them."))))
         elif opened:
             word = (f"This is not a sound solid: {opened} of its {check.get('shells', opened)} shells "
                     + ("doesn't" if opened == 1 else "don't") + " close up" + gaps
@@ -424,7 +586,8 @@ def final_word(check, path, open_parts=0):
             word = f"This is not a sound result: only {solids} of {check['expected_solids']} parts read back as solids."
         else:
             word = "This is not a sound solid: its volume is far from the mesh's, on both ways of measuring it."
-        issues.append(_issue("not_sound", "error", word + " Check it in your CAD program before using it."))
+        if word is not None:
+            issues.append(_issue("not_sound", "error", word + " Check it in your CAD program before using it."))
         out["valid"] = False
         out["ok"] = False
     out["issues"] = issues
@@ -475,6 +638,89 @@ def open_up(shape):
 NAME_FACES = 5      # broken faces named one by one in the message (all of them go into "bad_face_list")
 SLIVER_AREA = 1e-4  # mm2: a face this small is a sliver (0.01 x 0.01 mm), whatever else is wrong with it
 STRAY_POINTS = 101  # points along an edge at which its curve on a face is checked against the edge
+
+
+EDGE_REPORT = os.environ.get("DESIGN_EDGE_REPORT", "0") == "1"   # (2026-12-10; off until adopted) see _edges_as_read
+EDGE_NAMES = os.environ.get("DESIGN_EXTRUDE_REACH", "0") == "1"   #  every loose edge named, with its faces' numbers
+NAME_LOOSE = 200        # edges named at most when EDGE_NAMES (loosest first): every loose edge of any part seen, bounded
+
+
+def _edges_as_read(shape):
+    """(DESIGN_EDGE_REPORT) How far each edge of the file as read back stands from its own faces: a STEP file keeps no
+    tolerances, so the reader sets each edge's to cover the gap between its curve and its faces, and that number is the
+    gap. Nothing else compared an edge with its faces: test part 25's fillet stopped short of its region with its border
+    running on, the reader covered it with 0.146 (7 times the body's tolerance), and the build's fit check, BRepCheck,
+    the read-back and the judge all passed it. Returns {"tolerances": every edge's, largest first, "named": the
+    NAME_FACES loosest with their faces' kinds and where they are}."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+
+    kinds = {"GeomAbs_Plane": "flat face", "GeomAbs_Cylinder": "cylinder", "GeomAbs_Cone": "cone",
+             "GeomAbs_Sphere": "sphere", "GeomAbs_Torus": "torus"}
+    edges = {}
+    fe = TopExp_Explorer(shape, TopAbs_FACE)
+    while fe.More():
+        face = TopoDS.Face(fe.Current())
+        ee = TopExp_Explorer(face, TopAbs_EDGE)
+        while ee.More():
+            e = TopoDS.Edge(ee.Current())
+            edges.setdefault(hash(e), (e, []))[1].append(face)
+            ee.Next()
+        fe.Next()
+    rows = sorted(((float(BRep_Tool.Tolerance_s(e)), k) for k, (e, _) in edges.items()), reverse=True)
+    named = []
+    face_no = {}
+    if EDGE_NAMES:
+        fe = TopExp_Explorer(shape, TopAbs_FACE)
+        while fe.More():
+            face_no.setdefault(hash(fe.Current()), len(face_no))
+            fe.Next()
+    for t, k in rows[:NAME_LOOSE if EDGE_NAMES else NAME_FACES]:
+        e, faces = edges[k]
+        c = BRepAdaptor_Curve(e)
+        p = c.Value((c.FirstParameter() + c.LastParameter()) / 2)
+        row = {"tolerance": t, "at": [round(p.X(), 6), round(p.Y(), 6), round(p.Z(), 6)],
+               "faces": sorted(kinds.get(str(BRepAdaptor_Surface(f).GetType()).split(".")[-1], "freeform face")
+                               for f in faces)}
+        if EDGE_NAMES:
+            # (the faces' numbers in the file's own order, as any reader lists them: which faces, not only what kind)
+            row["face_numbers"] = sorted(face_no.get(hash(f), -1) for f in faces)
+        named.append(row)
+    return {"tolerances": [t for t, _ in rows], "named": named}
+
+
+def loose_length(shape, limit):
+    """The share of the edge length of a file as read back whose stated tolerance is wider than limit (a reader sets each edge's
+    tolerance to cover the gap between its curve and its faces; a STEP file keeps none). Each edge is counted once, keyed by its
+    forward orientation (a seam or a shared edge appears in two faces' loops); degenerate edges (a sphere's pole) have no length
+    and are left out; a length is the arc length along the edge's curve. (The measure called
+    "past J... of length", where limit is J = 8 times the file's floor). Returns {"limit", "edges",
+    "past", "length", "past_length", "share"} or None when the shape has no edge of length."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GCPnts import GCPnts_AbscissaPoint
+    from OCP.TopAbs import TopAbs_FORWARD
+
+    seen = {}
+    fe = TopExp_Explorer(shape, TopAbs_FACE)
+    while fe.More():
+        ee = TopExp_Explorer(fe.Current(), TopAbs_EDGE)
+        while ee.More():
+            e = TopoDS.Edge(ee.Current())
+            seen.setdefault(hash(e.Oriented(TopAbs_FORWARD)), e)
+            ee.Next()
+        fe.Next()
+    tol, length = [], []
+    for e in seen.values():
+        if BRep_Tool.Degenerated_s(e):
+            continue
+        tol.append(BRep_Tool.Tolerance_s(e))
+        length.append(GCPnts_AbscissaPoint.Length_s(BRepAdaptor_Curve(e)))
+    tol, length = np.asarray(tol, float), np.asarray(length, float)
+    total = float(length.sum())
+    if not total:
+        return None
+    past = tol > limit
+    return {"limit": float(limit), "edges": int(len(tol)), "past": int(past.sum()), "length": total,
+            "past_length": float(length[past].sum()), "share": float(length[past].sum() / total)}
 
 
 def _describe_bad_face(face):
@@ -559,12 +805,39 @@ def _say_bad_face(d):
     return f"a {d['kind']} of {d['area']:.3g} mm2 at ({x}, {y}, {z}), where {d['cause']}"
 
 
-def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0):
+def _without_loose(shape, loose_surfaces):
+    """(DESIGN_LOOSE_SAVED) The shape as read back without its named loose open surfaces, or None when they
+    can't be told: they are the open shells outside every solid, and there must be exactly as many as were saved."""
+    from OCP.TopoDS import TopoDS_Compound
+    free, exp = [], TopExp_Explorer(shape, TopAbs_SHELL, TopAbs_SOLID)
+    while exp.More():
+        free.append(exp.Current())
+        exp.Next()
+    if sum(not BRep_Tool.IsClosed_s(sh) for sh in free) != loose_surfaces:
+        return None
+    B, rest = BRep_Builder(), TopoDS_Compound()
+    B.MakeCompound(rest)
+    exp = TopExp_Explorer(shape, TopAbs_SOLID)
+    while exp.More():
+        B.Add(rest, exp.Current())
+        exp.Next()
+    for sh in free:
+        if BRep_Tool.IsClosed_s(sh):
+            B.Add(rest, sh)
+    return rest
+
+
+def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0, loose_limit=None, loose_surfaces=0, shells=()):
     """Read a STEP file back the way a CAD program would and check it.
 
     Returns {"checked": True, "ok": bool, "issues": [...], "solids", ...}.
     Every issue has a code, a level ("error" or "warning") and a message
-    written for the user."""
+    written for the user. With loose_limit (a length in file units), "loose_length" is
+    loose_length(the file as read back, loose_limit): reported, never an issue.
+    loose_surfaces: how many named loose open surfaces the file was saved with beside its solids (merged._loose_bodies).
+    They are meant to be open: where they can be told in the file (_without_loose), their rims are no gaps and the volume
+    is the solids' alone, and "loose_surfaces" says how many were found. "sound" still counts them as open shells.
+    shells: the mesh's, for the room its curves need (mesh_room; read only where the volume is past the fixed share)."""
     from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
 
     out = {"checked": True, "ok": True, "issues": []}
@@ -584,6 +857,9 @@ def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0):
     # nothing of them. This doesn't touch "issues": they decide the repairs. See final_word)
     out["open_shells"] = sum(not BRep_Tool.IsClosed_s(sh) for sh in _shells(shape))
     out["sound"] = bool(st["solids"]) and not out["open_shells"] and st["solids"] >= expected_solids
+    solids_only = _without_loose(shape, loose_surfaces) if loose_surfaces else None
+    if solids_only is not None:
+        out["loose_surfaces"] = loose_surfaces
     if st["faces"] == 0:
         issues.append(_issue("empty", "error", "The saved STEP file has no surfaces in it."))
         out["ok"] = False
@@ -612,6 +888,16 @@ def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0):
         exp.Next()
     out["bad_faces"] = bad
     out["bad_face_list"] = named
+    if EDGE_REPORT:
+        try:
+            out["edges_as_read"] = _edges_as_read(shape)
+        except Exception as fault:
+            faults.caught(fault)
+    if loose_limit:
+        try:
+            out["loose_length"] = loose_length(shape, loose_limit)
+        except Exception as fault:
+            faults.caught(fault)
     out["valid"] = not bad and is_valid(shape)
     if bad:
         which = "; ".join(_say_bad_face(d) for d in named[:NAME_FACES])
@@ -626,7 +912,7 @@ def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0):
                              "Most CAD programs repair this when importing."))
     if expected_solids:
         try:
-            fb = ShapeAnalysis_FreeBounds(shape)
+            fb = ShapeAnalysis_FreeBounds(shape if solids_only is None else solids_only)
             n_open = count(fb.GetClosedWires(), TopAbs_EDGE) + count(fb.GetOpenWires(), TopAbs_EDGE)
         except Exception as fault:
             faults.caught(fault)
@@ -637,14 +923,17 @@ def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0):
                                  f"There {'are' if n_open > 1 else 'is'} {n_open} open edge{'s' if n_open > 1 else ''} "
                                  "where neighbouring surfaces don't meet (small gaps in the surface)."))
     if st["solids"] and mesh_volume:
-        v = volume(shape)
+        v = volume(shape if solids_only is None else solids_only)
         out["volume"] = v
         if v < 0:
             issues.append(_issue("inside_out", "warning",
                                  "The solid is inside out (its surfaces face inward). Most CAD programs flip it automatically."))
         else:
             r = v / abs(mesh_volume)
-            if abs(r - 1.0) > 0.05:
+            room = mesh_room(shells, mesh_volume) if VOLUME_ROOM and abs(r - 1.0) > SAVED_VOLUME else None
+            if room is not None:
+                out["mesh_room"] = room
+            if not volume_near(r, SAVED_VOLUME, room):
                 issues.append(_issue("volume", "warning",
                                      f"The solid's volume is {r * 100:.0f}% of the mesh's volume, "
                                      "so part of the shape may be missing or distorted. Compare the Mesh and STEP views."))

@@ -1,3 +1,5 @@
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long products of Cylinder.axis_from_normals and Cone._fit_from_normals summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
 """Weighted least squares fitting of analytic surface primitives.
 
 Every primitive exposes:
@@ -22,10 +24,34 @@ axis too, and that neighbourhood takes in the faces beside a narrow band.
 # axis are the same surface when their profiles agree (Segmenter._axis_hypotheses).
 import numpy as np
 # Modified 2026-11-02: broad handlers call faults.caught.
+# Modified 2026-12-05 (with DESIGN_HORN_TORUS=1, off by default): ring_radius, the one spindle test every place
+# that refuses spindle tori shares (merged.mmm_surface, pipes._exact_fit, cad._sweep_simple, cad's pooled joins): a torus
+# whose ring and tube radii agree within what the file can state is a horn torus (R = r) and kept.
+import os
 from . import faults
+from mms2c.longsum import product
 from scipy.optimize import least_squares
 
 EPS = 1e-12
+HORN_TORUS = os.environ.get("DESIGN_HORN_TORUS") == "1"   #  ring and tube radii within the file's floor of each other make a horn torus (R = r), kept; off: R > r as before
+
+
+def ring_radius(R, r, floor):
+    """The ring radius R a torus with tube radius r keeps, or None when it is a spindle (its centre circle inside its
+    tube). Every place that refuses spindles asks this, so they can't disagree.
+
+    Why: a spindle can't be saved (OCC's writer makes it a SURFACE_OF_REVOLUTION Fusion misreads, stepio converts it),
+    so each place refused R <= r. A horn torus, R = r exactly, is a stated design (a fillet of half a boss's radius,
+    test part 36's 0.5 on 1.0) and saves as a plain TOROIDAL_SURFACE that reads back valid (2026-12-05). Fitted, its
+    R lands on either side of r by noise (test part 36: 2e-6 to 6e-6 below, so one of its two tori was kept and the other
+    refused; with r snapped to 0.5 both were refused). floor is what the file can state (precision.MeshPrecision.floor:
+    its decimal grid's half step or its number format's spacing at the part's size). R moved onto r moves no point of the
+    surface by more than |R - r|, so within the floor the file can't tell the two apart and the design value, R = r, is
+    taken. A spindle further below than that stays refused. With the switch off: R > r, as every place asked before (their
+    factors were all 1.0)."""
+    if HORN_TORUS and abs(R - r) <= floor:
+        return float(r)
+    return float(R) if R > r else None
 
 
 def unit(v):
@@ -248,7 +274,7 @@ class Cylinder:
     @staticmethod
     def axis_from_normals(N, W=None):
         w = _norm_w(W, len(N))
-        M = (N * w[:, None]).T @ N
+        M = product((N * w[:, None]).T, N)
         ev, v = np.linalg.eigh(M)
         return v[:, 0], ev / max(ev.sum(), EPS)
 
@@ -403,7 +429,7 @@ class Cone:
             return None
         w = _norm_w(W, len(N))
         mu = (N * w[:, None]).sum(0) / w.sum()
-        C = ((N - mu) * w[:, None]).T @ (N - mu)
+        C = product(((N - mu) * w[:, None]).T, N - mu)
         ev, v = np.linalg.eigh(C)
         if ev[1] < 1e-9 * max(ev[2], EPS):
             return None
@@ -414,7 +440,7 @@ class Cone:
         d = -e if m > 0 else e
         alpha = np.arcsin(min(abs(m), 0.999999))
         # apex: tangent planes pass through it
-        M = (N * w[:, None]).T @ N
+        M = product((N * w[:, None]).T, N)
         b = (N * (w * (N * P).sum(1))[:, None]).sum(0)
         try:
             apex = np.linalg.solve(M, b)

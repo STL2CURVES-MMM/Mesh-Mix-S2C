@@ -1,3 +1,10 @@
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long product of _bases summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-23 (DESIGN_FIT_EDGE, off by default): the fit's own tests read the limit
+# fitedge.limit gives (in freeform.fit: the acceptance test, the outline samples' weights, the hug test), today's FIT_DEV without the switch.
+# 2026-12-23 16:44: DESIGN_FIT_EDGE=2 also puts MIN_SPAN, MARGIN_MM and BULGE_MM on the region's edge (fitedge.lengths).
+# Modified 2026-12-12 (with DESIGN_FF_RIM=1): points along the outline's long edges hold the surface
+# .
 # Modified 2026-11-23 (efficiency, Freeform Face agent; with EFF_PROJECT_ONCE=1): approximate measures each try with one projector.
 """
 Freeform surfaces: big smooth areas that no cylinder, cone, sphere or torus explains (a
@@ -24,6 +31,8 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import spsolve
 
 from .accuracy import scale
+from . import fitedge
+from .longsum import product
 ACCURACY = scale("freeform")
 
 FIT_DEV = 0.002 * ACCURACY  # mm: the surface passes this close to every mesh corner of its area
@@ -35,6 +44,7 @@ SMOOTHING = 1e-7        # penalty weight: only settles the surface where corners
 SAMPLE_WEIGHT = 0.01    # weight of points on the facets between their corners (corners: 1)
 LATTICE_MAX = 16        # intervals along a triangle's edge in the even lattice of those points; longer ones go in rows
 RIM_WEIGHT = 10.0       # weight of the corners on the area's outline
+FF_RIM = __import__("os").environ.get("DESIGN_FF_RIM") == "1"   # points along the outline's long edges too
 MARGIN = 0.05           # share of the area's extent (plus MARGIN_MM) the surface reaches past it
 MARGIN_MM = 0.5
 BULGE_MM = 0.005 * ACCURACY  # between the corners the surface may bow off a facet by L*theta/4 + this
@@ -233,6 +243,38 @@ def _inner_samples(corners, step):
     return np.vstack(out)
 
 
+def _vertex_normals(mesh, tids, local, P):
+    """The corners' normals, from the area's own triangles, by their areas."""
+    tn, tarea = mesh.tn[tids], mesh.tarea[tids]
+    vn = np.zeros_like(P)
+    for j in range(3):
+        np.add.at(vn, local[:, j], tn * tarea[:, None])
+    return vn / np.maximum(np.linalg.norm(vn, axis=1), 1e-12)[:, None]
+
+
+def _rim_samples(P, vn, rim, step, fit_dev=FIT_DEV):
+    """Points along the outline's edges longer than half a knot spacing, and their weights. The face
+    is cut along these edges, so the surface has to reach them, not only their corners, or the edge's
+    tolerance has to cover the gap (test part 27's 120 mm edges stood 0.72 mm off their
+    surface). A straight run of outline is as true as its corners unless the surface curves along
+    it: then it is off by its sag, L * turn / 8, the turn being how far the normal turns along the
+    edge, and it counts for less the further that is past FIT_DEV (inverse variance)."""
+    a, b = P[rim[:, 0]], P[rim[:, 1]]
+    L = np.linalg.norm(b - a, axis=1)
+    long_ = L > step / 2
+    if not long_.any():
+        return np.zeros((0, 3)), np.zeros(0)
+    a, b, L = a[long_], b[long_], L[long_]
+    turn = np.abs(np.einsum("ij,ij->i", vn[rim[long_, 1]] - vn[rim[long_, 0]], (b - a) / L[:, None]))
+    weight = np.clip((fit_dev / np.maximum(L * turn / 8, 1e-12)) ** 2, SAMPLE_WEIGHT, 1.0)
+    pts, ws = [], []
+    for i in range(len(L)):
+        w = np.linspace(0, 1, max(2, math.ceil(2 * L[i] / step)) + 1)[1:-1]
+        pts.append(a[i] + w[:, None] * (b[i] - a[i]))
+        ws.append(np.full(len(w), weight[i]))
+    return np.vstack(pts), np.concatenate(ws)
+
+
 def _bases(P, N, area, cent):
     """Candidate bases for a height field over the area: (base, o, d, e1, R)."""
     out = []
@@ -246,7 +288,7 @@ def _bases(P, N, area, cent):
         e1 = e1 - (e1 @ d) * d
         out.append(("plane", o, d, e1 / np.linalg.norm(e1), 0.0))
     # a cylinder: the axis the normals all stand square to
-    w, V = np.linalg.eigh((N * area[:, None]).T @ N)
+    w, V = np.linalg.eigh(product((N * area[:, None]).T, N))
     axis = V[:, 0]
     if np.abs(N @ axis).max() <= math.sin(math.radians(CYLINDER_DEG)):
         # the axis line: closest to every facet's normal line (centroid along normal)
@@ -275,6 +317,8 @@ def fit(mesh, facets):
     facets = np.asarray(facets)
     tids = np.concatenate([mesh.ftris[f] for f in facets])
     T = mesh.tris[tids]
+    lim = fitedge.limit(mesh, T, FIT_DEV)    # (DESIGN_FIT_EDGE: in proportion to these facets' edge; else FIT_DEV)
+    k = fitedge.lengths(mesh, T)             # (DESIGN_FIT_EDGE=2: the lengths below on the same yardstick; else 1)
     V, local = np.unique(T, return_inverse=True)
     local = local.reshape(-1, 3)
     # the corners on the area's outline: the edges shared with the faces beside it run
@@ -284,6 +328,7 @@ def fit(mesh, facets):
     rim = np.zeros(len(V), bool)
     rim[uniq[counts == 1].ravel()] = True
     P = mesh.pts[V]
+    vn = _vertex_normals(mesh, tids, local, P) if FF_RIM else None
     N, area, cent = mesh.fn[facets], mesh.farea[facets], mesh.fcent[facets]
     for base, o, d, e1, R in _bases(P, N, area, cent):
         model = Freeform(base, o, d, e1, R, None, None, None)
@@ -302,7 +347,7 @@ def fit(mesh, facets):
                     or (facing < -math.cos(math.radians(GRAPH_DEG))).all()):
                 continue
         span_u, span_v = np.ptp(u), np.ptp(v)
-        mu_, mv_ = MARGIN * span_u + MARGIN_MM, MARGIN * span_v + MARGIN_MM
+        mu_, mv_ = MARGIN * span_u + MARGIN_MM * k, MARGIN * span_v + MARGIN_MM * k
         lo_u, hi_u, lo_v, hi_v = u.min() - mu_, u.max() + mu_, v.min() - mv_, v.max() + mv_
         step = max(hi_u - lo_u, hi_v - lo_v) / 4
         corners = mesh.pts[T]
@@ -310,7 +355,7 @@ def fit(mesh, facets):
         # closer than MIN_SPAN: a long narrow strip gets one span across, and no area
         # more spans than corners; one that only fits more finely than that has a
         # crease or a tight round inside)
-        spacing = max(MIN_SPAN, math.sqrt((hi_u - lo_u) * (hi_v - lo_v) / len(V)))
+        spacing = max(MIN_SPAN * k, math.sqrt((hi_u - lo_u) * (hi_v - lo_v) / len(V)))
         cap_u = min(MAX_INTERVALS, max(1, math.ceil((hi_u - lo_u) / spacing)))
         cap_v = min(MAX_INTERVALS, max(1, math.ceil((hi_v - lo_v) / spacing)))
         while True:
@@ -321,12 +366,18 @@ def fit(mesh, facets):
             # points on the facets between them
             su, sv, sh = model.uvh(_inner_samples(corners, step))
             w = np.r_[np.where(rim, RIM_WEIGHT, 1.0), np.full(len(su), SAMPLE_WEIGHT)]
+            if FF_RIM:      # (and more surely, the outline between its corners)
+                rp, rw = _rim_samples(P, vn, uniq[counts == 1], step, lim)
+                if len(rp):
+                    ru, rv, rh = model.uvh(rp)
+                    su, sv, sh = np.r_[su, ru], np.r_[sv, rv], np.r_[sh, rh]
+                    w = np.r_[w, rw]
             C, A = _solve(np.r_[u, su], np.r_[v, sv], np.r_[h, sh], tu, tv, w)
             gap = np.abs(A[:len(u)] @ C.ravel() - h)
             dev = float(gap.max())
             model.tu, model.tv, model.C = tu, tv, C
             model.rim_dev = float(gap[rim].max()) if rim.any() else dev
-            if dev <= FIT_DEV and _hugs(model, mesh, tids, T, local, P):
+            if dev <= lim and _hugs(model, mesh, tids, T, local, P, lim, BULGE_MM * k):
                 model.dev = dev
                 return model, dev
             if nu >= cap_u and nv >= cap_v:
@@ -355,7 +406,7 @@ def feature(mesh, model, facets, parts, dev):
                    tolerance=0.5 * gain + 1e-3, worst=max(float(np.abs(s).max()), dev), parts=tuple(parts))
 
 
-def _hugs(model, mesh, tids, T, local, P):
+def _hugs(model, mesh, tids, T, local, P, fit_dev=FIT_DEV, bulge=BULGE_MM):
     """Does the surface stay as close to each triangle as a smooth surface through its
     corners can (blends._hugs_mesh's rule: L*theta/4, theta how far the surface turns
     across it, read from the corners' normals)? A surface that waves between sparse
@@ -368,10 +419,10 @@ def _hugs(model, mesh, tids, T, local, P):
     theta = np.arccos(np.clip(np.einsum("tkj,tj->tk", vn[local], tn), -1, 1)).max(axis=1)
     corners = mesh.pts[T]
     size = np.linalg.norm(corners - corners[:, [1, 2, 0]], axis=2).max(axis=1)
-    allowed = size * theta / 4 + BULGE_MM
+    allowed = size * theta / 4 + bulge
     samples = np.concatenate([(corners + corners[:, [1, 2, 0]]) / 2, corners.mean(axis=1)[:, None]], axis=1)
     gap = np.abs(model.signed(samples.reshape(-1, 3))).reshape(len(T), -1).max(axis=1)
-    return bool((gap <= allowed + FIT_DEV).all())
+    return bool((gap <= allowed + fit_dev).all())
 
 
 def _plane_surface(model):

@@ -1,3 +1,5 @@
+# Modified 2026-12-27 (reached only with DESIGN_LOOSE_SAVED=1): convert_body_smooth does not close a shell marked
+# loose with MeshFix before fitting it: the mesh itself holds that surface open (merged._loose_bodies). It is fitted with freeform cells, open.
 """Smooth preset: organic shapes as watertight bicubic surface patches.
 
 Pipeline
@@ -816,7 +818,9 @@ def convert_body_smooth(B, body, tol, opts, report=NULL):
     tot = max(sum(areas), 1e-30)
     built, flags = [], []
     for shell, a in zip(body, areas):
-        if not shell.closed:
+        if not shell.closed and not getattr(shell, "loose", False):
+            # (not a loose open surface of the mesh itself, DESIGN_LOOSE_SAVED: closed here, ABC 00008630's became a solid of
+            # 894,980 beside a body of 71,812. Left open, smooth_shell refuses it and it is fitted with freeform cells below)
             try:
                 fixed = repair_shell_meshfix(shell, report)
                 if fixed.closed:

@@ -1,3 +1,9 @@
+# Modified 2026-12-28 (EFF_GROW_POOL, standing on, speed only): the trials of _grow_exact are begun in the worker processes ahead of their turn (_Trials).
+# Modified 2026-12-28 (DESIGN_PROVED_PATCH, standing on): a whole smooth area whose own corners state its surface is
+# no scrap of a freeform area (features.proved; _scrap).
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long product of _freeform_pieces summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-17: the two worker entries that load the shared mesh take its tools (features._adopt_tools).
 # Modified 2026-11-21 (design-intent prototype, NOT FOR MERGING; with DESIGN_SOURCE_CHECK=1): on a mesh that states its surfaces, a blend whose corners lie on a neighbouring simple patch's surface at the measured precision becomes a patch of it (_onto_neighbours).
 """
 Smooth blends: curved areas that no cylinder, cone, sphere or torus explains.
@@ -10,8 +16,10 @@ passing through its mesh corners.
 """
 import copy
 from mmm import faults
+from mmm import keptcheck
 from mmm.fidelity import designed_flats
 import math
+import os
 from collections import deque
 
 import numpy as np
@@ -20,8 +28,10 @@ from . import extrude
 from . import freeform
 from . import pipes
 from .accuracy import scale
+from .longsum import product
+from .progress import alone
 ACCURACY = scale("blends")
-from .features import Feature, Revolved, Sphere, _least_pair_dot, _right_vectors
+from .features import Feature, Revolved, Sphere, _least_pair_dot, _right_vectors, proved
 
 SMOOTH_DEG = 50       # facets bending less than this meet smoothly
 SPREAD_DEG = 40       # one blend face turns at most this far from its first facet and its mean direction
@@ -31,6 +41,7 @@ MAX_FACETS = 60       # a bigger smooth area is covered by several blends (each 
 GROW_EXACT_FACETS = 40   # a cylinder fitted to a blend's corners takes in neighbouring patches up to this size
 PARALLEL_ROLLED = 8     # pairs of walls a fillet may roll between: this many go to the workers
 PARALLEL_EXACT = 8      # blends checked for a cylinder through their corners: this many go to the workers
+GROW_POOL = os.environ.get("EFF_GROW_POOL", "0") == "1"   # speed only (2026-12-28, standing on): the trials by which such a cylinder grows are begun in the workers, see _Trials
 BETWEEN_WALL_FACETS = 10 # a cylinder or cone of this many facets is a wall a fillet can roll along ...
 BETWEEN_PIECE_FACETS = 400   # ... between it and another, over pieces of up to this many facets touching both ...
 BETWEEN_TOL = 0.01       # mm: ... a facet with every corner this near the rolling ball is the fillet's ...
@@ -94,7 +105,7 @@ def _scrap(mesh, f, any_count=False):
         return False
     N = mesh.fn[f.facets]
     turn = math.degrees(math.acos(float(np.clip(_least_pair_dot(N, math.cos(math.radians(45))), -1, 1))))
-    return turn < 45 and float(mesh.farea[f.facets].sum()) < r * r
+    return turn < 45 and float(mesh.farea[f.facets].sum()) < r * r and not proved(mesh, f)
 
 
 def _ball_chains(mesh, features):
@@ -133,14 +144,21 @@ def _ball_chains(mesh, features):
 def add_blends(mesh, features):
     """Features with small mismatched pieces and unrecognised curved facets regrouped into
     smooth blends. Each blend remembers the pieces it replaced (`parts`), so they can be
-    put back if its face can't be built."""
+    put back if its face can't be built.
+
+    A step that fails costs what it was for and no more (progress.alone): one freeform area, one blend, one chain of
+    fillet pieces, or a step over all of them, which then leaves the list as it was. Each stand-in is what the step
+    gives today where it finds nothing. No step writes into a feature it was given; the list it gets is its own."""
+    def step(what, change, fs):
+        return alone(what, lambda: change(list(fs)), lambda: fs)
+
     # (first the pieces of fillets along curved edges joined into pipes: they are pieces
     # of tori, cylinders and spheres the passes below would take for scraps)
-    features = pipes.add_pipes(mesh, features)
+    features = step("joining fillet pieces into pipes", lambda fs: pipes.add_pipes(mesh, fs), features)
     from .features import PIPE_SIMPLE as _PS
     if _PS and mesh.__dict__.get("source_p"):
-        features = pipes.simple_pipes(mesh, features)
-    features = _transitions(mesh, features)
+        features = step("making pipes plain tori and cylinders", lambda fs: pipes.simple_pipes(mesh, fs), features)
+    features = step("finding the transitions between fillets", lambda fs: _transitions(mesh, fs), features)
     nf = len(mesh.farea)
     owner = np.full(nf, -1)
     for k, f in enumerate(features):
@@ -174,38 +192,62 @@ def add_blends(mesh, features):
                                      else mesh.farea[a] <= small and mesh.nbrs[a])}
     # (profiles pushed along a design direction first: a freeform patch would take
     # their strips too, but as a surface that isn't one)
-    ext, ext_parts, ext_taken = extrude.add_extrusions(mesh, features, soft, owner, unit)
+    ext, ext_parts, ext_taken = alone("finding profiles pushed along a direction",
+                                      lambda: extrude.add_extrusions(mesh, features, soft, owner, unit),
+                                      lambda: ([], set(), set()))
     out += ext
     dropped.update(ext_parts)
     soft -= ext_taken
     free -= ext_taken
-    pieces =[p for area in _without_planes(mesh, soft, free, owner, unit) for p in _freeform_pieces(mesh, area, unit)]
-    pieces = _absorb_strips(mesh, features, owner, pieces, ext_parts)
-    pieces = _grown(mesh, pieces, soft, unit)
+    # (_without_planes takes its planes out of soft and free only once it has them all, so a failure before that leaves
+    # both as they were, and one after it is of the areas, which then are none)
+    areas = alone("finding the smooth areas",
+                  lambda: alone("taking the designed planes out of the smooth areas",
+                                lambda: _without_planes(mesh, soft, free, owner, unit),
+                                lambda: _areas(mesh, soft, unit)), list)
+    pieces = [p for area in areas
+              for p in alone("fitting one freeform area", lambda: _freeform_pieces(mesh, area, unit), list)]
+    pieces = step("taking narrow patches into the freeform areas beside them",
+                  lambda ps: _absorb_strips(mesh, features, owner, ps, ext_parts), pieces)
+    pieces = step("taking loose facets into the freeform areas beside them", lambda ps: _grown(mesh, ps, soft, unit), pieces)
     for facets, model, dev in pieces:
         parts = sorted({int(owner[a]) for a in facets if owner[a] >= 0})
-        out.append(freeform.feature(mesh, model, facets, tuple(features[k] for k in parts), dev))
+        made = alone("making one freeform patch",
+                     lambda: freeform.feature(mesh, model, facets, tuple(features[k] for k in parts), dev), lambda: None)
+        if made is None:
+            continue            # (its facets stay free, for the blends)
+        out.append(made)
         dropped.update(parts)
         free.difference_update(facets.tolist())
-    for facets, parts in _regions(mesh, free, unit, lambda a: owner[a]):
-        out.append(_blend(mesh, facets, tuple(features[k] for k in parts)))
+    for facets, parts in alone("finding the areas for smooth blends",
+                               lambda: _regions(mesh, free, unit, lambda a: owner[a]), list):
+        made = alone("making one smooth blend",
+                     lambda: _blend(mesh, facets, tuple(features[k] for k in parts)), lambda: None)
+        if made is None:
+            continue            # (its old pieces stay)
+        out.append(made)
         dropped.update(parts)
     # (a blend's area may be one cylinder after all, cut into a few big slanting
     # triangles that no guess from their normals found: see features.corner_surface)
-    found = iter(_exact_all(mesh, [f for f in out if f.kind == "blend"]))
-    out = [(next(found) or f) if f.kind == "blend" else f for f in out]
+    def exact(fs):
+        found = iter(_exact_all(mesh, [f for f in fs if f.kind == "blend"]))
+        return [(next(found) or f) if f.kind == "blend" else f for f in fs]
+
+    out = step("looking for one cylinder in each blend", exact, out)
     from .features import SOURCE_CHECK as _SC
     if _SC and mesh.__dict__.get("source_p"):
         # (DESIGN_SOURCE_CHECK: simple before freeform. A blend whose corners lie on a neighbouring patch's surface as
         # closely as the mesh states its surfaces is that surface: 00006051's three gaps in a fillet ring, refused as
         # cylinders, lie on the ring's torus at 0.013 of the precision)
-        out = _onto_neighbours(mesh, out, [f for k, f in enumerate(features) if k not in dropped])
-    out = _grow_exact(mesh, out)
+        out = step("looking for a neighbour's surface under each blend",
+                   lambda fs: _onto_neighbours(mesh, fs, [f for k, f in enumerate(features) if k not in dropped]), out)
+    out = step("growing the cylinders found in blends", lambda fs: _grow_exact(mesh, fs), out)
     kept = [f for k, f in enumerate(features) if k not in dropped] + out
-    done = _islands(mesh, _between_walls(mesh, kept))
+    done = step("looking for fillets rolled between two walls", lambda fs: _between_walls(mesh, fs), kept)
+    done = step("taking in the loose facets inside one patch", lambda fs: _islands(mesh, fs), done)
     if _PS and mesh.__dict__.get("source_p"):
         # (and the pipes rolled between two walls, made just above: 00006051's fillet ring is two of them)
-        done = pipes.simple_pipes(mesh, done)
+        done = step("making pipes plain tori and cylinders", lambda fs: pipes.simple_pipes(mesh, fs), done)
     return done
 
 
@@ -530,6 +572,7 @@ def _exact_job(job):
     from . import features as F
     mesh_key, facets, tol = job
     mesh = workers.load(mesh_key)
+    F._adopt_tools(mesh)
     saved, F._mesh_tol = F._mesh_tol, tol
     try:
         return F.corner_surface(mesh, facets)
@@ -546,30 +589,103 @@ def _grow_exact(mesh, out):
     slope cut into several patches, each a few big facets)."""
     verts = [set(np.concatenate([mesh.fverts[a] for a in f.facets]).tolist()) for f in out]
     alive = [True] * len(out)
-    for i, f in enumerate(out):
-        if not f.__dict__.get("corner_fit"):
-            continue
+    trials = _Trials(mesh)
+
+    def beside(i, at=0):
+        """The patches from place ``at`` on that cylinder i could take in, as things stand now."""
+        return [j for j in range(at, len(out)) if j != i and alive[j] and len(out[j].facets) <= GROW_EXACT_FACETS
+                and (out[j].kind == "blend" or out[j].model.kind == "freeform") and verts[i] & verts[j]]
+
+    cylinders = [i for i, f in enumerate(out) if f.__dict__.get("corner_fit")]
+    for n, i in enumerate(cylinders):
+        trials.begin(np.r_[out[k].facets, out[j].facets] for k in cylinders[n:] for j in beside(k))
         grown = True
         while grown:
             grown = False
-            for j, g in enumerate(out):
-                if (j == i or not alive[j] or len(g.facets) > GROW_EXACT_FACETS
-                        or not (g.kind == "blend" or g.model.kind == "freeform") or not verts[i] & verts[j]):
-                    continue
-                from .features import corner_surface
-                try:
-                    trial = corner_surface(mesh, np.r_[out[i].facets, g.facets])
-                except Exception as fault:
-                    faults.caught(fault)
-                    trial = None
-                if trial is not None:
-                    trial.corner_fit = True
-                    trial.parts = tuple(out[i].parts) + tuple(g.parts)
-                    out[i] = trial
-                    verts[i] |= verts[j]
-                    alive[j] = False
-                    grown = True
+            at = 0
+            while at < len(out):
+                near = beside(i, at)        # (nothing changes them until a trial succeeds)
+                at = len(out)
+                for j in near:
+                    trial = trials.give(np.r_[out[i].facets, out[j].facets])
+                    if trial is not None:
+                        trial.corner_fit = True
+                        trial.parts = tuple(out[i].parts) + tuple(out[j].parts)
+                        out[i] = trial
+                        verts[i] |= verts[j]
+                        alive[j] = False
+                        grown = True
+                        at = j + 1
+                        break
     return [f for f, keep in zip(out, alive) if keep]
+
+
+class _Trials:
+    """_grow_exact's trials: features.corner_surface on a list of facets, or None.
+
+    With EFF_GROW_POOL those to come, this cylinder's and the next ones', are begun in the worker processes meanwhile. A
+    trial reads its own facets of the mesh alone, and which come is known until one succeeds; one begun in vain costs a
+    worker's time and nothing else. One that failed is kept: after each success every patch is tried again, those behind the
+    last success with the very facets they were tried with. 2026-12-28, ABC 00001187: 54 trials for 73 cylinders took 11 of
+    the 16 s its blends take, one after another (twelve least-squares fits each), beside workers with nothing to do."""
+
+    def __init__(self, mesh):
+        self.mesh, self.kept, self.pool, self.ahead = mesh, {}, None, 0
+        if GROW_POOL:
+            from . import workers
+            pool = workers.get(wait=False)
+            if pool is not None and workers.same_numbers(pool):
+                self.pool = pool
+                self.ahead = 2 * max(1, len(getattr(pool, "_processes", None) or ()))
+
+    def _here(self, facets):
+        from .features import corner_surface
+        try:
+            return corner_surface(self.mesh, facets)
+        except Exception as fault:
+            faults.caught(fault)
+            return None
+
+    def _begin(self, facets):
+        """The trial on these facets begun in a worker, if it isn't begun or done yet."""
+        from . import workers
+        from . import features as F
+        if self.pool is None or facets.tobytes() in self.kept:
+            return
+        try:
+            if "shared_as" not in self.mesh.__dict__:
+                self.mesh.shared_as = workers.share(self.mesh)
+            self.kept[facets.tobytes()] = self.pool.submit(_exact_job, (self.mesh.shared_as, facets, F._mesh_tol))
+        except Exception as fault:      # (the workers broke down: the rest is done here)
+            faults.caught(fault)
+            workers.broken()
+            self.pool = None
+
+    def begin(self, lists):
+        """The first of these trials to come begun in the workers, as many as keep them busy."""
+        for n, facets in enumerate(lists if self.pool is not None else ()):
+            if n >= self.ahead:
+                break
+            self._begin(facets)
+
+    def give(self, facets):
+        """The trial on these facets."""
+        key = facets.tobytes()
+        if not GROW_POOL or key not in self.kept:
+            got = self._here(facets)
+        else:
+            job = self.kept.pop(key)
+            if job is None:
+                got = None
+            elif job.cancel() or not faults.clean(job):
+                got = self._here(facets)
+            else:
+                got = job.result()
+            if keptcheck.ON:
+                keptcheck.same("cylinders grown over blends", got, self._here(facets), f"{len(facets)} facets")
+        if GROW_POOL and got is None:
+            self.kept[key] = None
+        return got
 
 
 def _onto_spine(P, walls, targets, steps=20):
@@ -694,6 +810,7 @@ def _rolled_job(job):
     from . import features as F
     mesh_key, feats, pair, pieces, tol = job
     mesh = workers.load(mesh_key)
+    F._adopt_tools(mesh)
     saved, F._mesh_tol = F._mesh_tol, tol
     try:
         return _rolled(mesh, feats, pair, pieces)
@@ -836,17 +953,25 @@ def _freeform_pieces(mesh, facets, unit, depth=0):
     N, w = mesh.fn[facets], mesh.farea[facets]
     mean = N.T @ w / w.sum()
     X = N - mean
-    axis = np.linalg.eigh((X * w[:, None]).T @ X)[1][:, -1]
+    axis = np.linalg.eigh(product((X * w[:, None]).T, X))[1][:, -1]
     side = dict(zip(facets.tolist(), (X @ axis > 0).tolist()))
     halves = {True: set(), False: set()}
+    inside = unit
     for a in facets.tolist():
         if a not in halves[True] and a not in halves[False]:
             u = unit(a)         # (a piece goes whole to the side most of it is on)
+            if any(x not in side for x in u):
+                # (two features can list one facet: pipes.add_pipes lets two chains take the same loose facets. The
+                # facet then names a piece that reaches out of this area, and looking its facets up ended the whole
+                # conversion with a KeyError. Here such a piece counts with the facets it has in the area; where no
+                # piece reaches out, nothing changes)
+                inside = lambda b: [x for x in unit(b) if x in side]
+                u = inside(a)
             halves[sum(side[x] for x in u) * 2 > len(u)].update(u)
     out = []
     for members in halves.values():
-        for piece in _areas(mesh, members, unit):
-            out += _freeform_pieces(mesh, piece, unit, depth + 1)
+        for piece in _areas(mesh, members, inside):
+            out += _freeform_pieces(mesh, piece, inside, depth + 1)
     return out
 
 

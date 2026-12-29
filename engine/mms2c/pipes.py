@@ -1,3 +1,7 @@
+# Modified 2026-12-28 (EFF_JOIN_POOL, standing on, speed only): add_pipes learns from the worker processes which chains join nothing (_nothing_joins).
+# Modified 2026-12-23 (DESIGN_FIT_EDGE, off by default): the fit's own tests read the limit
+# fitedge.limit gives (in pipes.fit: the acceptance test and the hug test), today's FIT_DEV without the switch.
+# 2026-12-23 16:44: DESIGN_FIT_EDGE=2 also puts MIN_SPAN, MARGIN_MM and the hug test's BULGE_MM on the region's edge.
 # Modified 2026-11-21 (design-intent prototype, NOT FOR MERGING; with DESIGN_PIPE_SIMPLE=1): on a mesh that states its surfaces, a pipe whose corners a torus or cylinder holds at the measured precision becomes that surface (simple_pipes).
 """
 Fillets along curved edges, as pipes.
@@ -19,15 +23,19 @@ cross-sections laid out in a rotation-minimising frame (Wang, Juettler, Zheng an
 """
 import functools
 import math
+import os
 
 import numpy as np
 from mmm import faults
+from mmm import keptcheck
 import scipy.sparse as sp
 from scipy.interpolate import BSpline
 from scipy.sparse.csgraph import connected_components, minimum_spanning_tree, shortest_path
 from scipy.spatial import cKDTree
 
 from . import freeform
+from . import fitedge
+from . import progress
 from .accuracy import scale
 from .features import Feature, Revolved, Sphere, _right_vectors
 
@@ -48,6 +56,8 @@ SMOOTHING = 1e-6                # penalty weight on the spine's bending: only se
 EVEN_SPEED = 0.01               # ...and (relative to that) on its speed changing
 MIN_FACETS = 100                # a pipe joining no two pieces must take in at least this many facets
 ORDER_LINKS = 6                 # ball centres are ordered along the spine through their nearest this many
+JOIN_POOL = os.environ.get("EFF_JOIN_POOL", "0") == "1"   # speed only (2026-12-28, standing on): the chains that join nothing are found out in the workers, see _nothing_joins
+JOIN_POOL_SEEDS = 8             # chains: with fewer than this to try, they are tried in this process (one takes 0.1 to 0.3 s)
 SEED_HELPERS = 3                # a piece too small to fit a tube alone tries this many neighbours with it
 NEAR = 0.3                      # radii: a piece this far off a chain's tube so far isn't tried with it
 GROW_COS = math.cos(math.radians(10))   # a facet a pipe takes in faces within 10 deg of it
@@ -324,6 +334,8 @@ def fit(mesh, facets, r, guess):
     facets = np.asarray(facets)
     tids = np.concatenate([mesh.ftris[f] for f in facets])
     T = mesh.tris[tids]
+    lim = fitedge.limit(mesh, T, FIT_DEV)    # (DESIGN_FIT_EDGE: in proportion to these facets' edge; else FIT_DEV)
+    k = fitedge.lengths(mesh, T)             # (DESIGN_FIT_EDGE=2: the lengths below on the same yardstick; else 1)
     V, local = np.unique(T, return_inverse=True)
     local = local.reshape(-1, 3)
     P = mesh.pts[V]
@@ -336,10 +348,10 @@ def fit(mesh, facets, r, guess):
     rim = np.zeros(len(V), bool)
     rim[uniq[counts == 1].ravel()] = True
     length = float(np.ptp(s))
-    margin = MARGIN * length + MARGIN_MM
+    margin = MARGIN * length + MARGIN_MM * k
     lo, hi = float(s.min()) - margin, float(s.max()) + margin
     # (no more knots than one for every four corners, nor closer than MIN_SPAN)
-    cap = max(1, min(math.ceil((hi - lo) / MIN_SPAN), len(V) // 4))
+    cap = max(1, min(math.ceil((hi - lo) / (MIN_SPAN * k)), len(V) // 4))
     span = (hi - lo) / 4
     while True:
         n = int(min(cap, max(1, math.ceil((hi - lo) / span))))
@@ -357,8 +369,8 @@ def fit(mesh, facets, r, guess):
         dev = float(np.abs(gap).max())
         model = Pipe(t, C, r)
         room = s_fit.min() - t[3] >= margin / 4 and t[-4] - s_fit.max() >= margin / 4
-        if dev <= FIT_DEV and room and _settle_frame(model, P, s_fit) \
-                and freeform._hugs(model, mesh, tids, T, local, P):
+        if dev <= lim and room and _settle_frame(model, P, s_fit) \
+                and freeform._hugs(model, mesh, tids, T, local, P, lim, freeform.BULGE_MM * k):
             model.reach = (float(s_fit.min()), float(s_fit.max()))
             model.dev = dev
             model.rim_dev = float(np.abs(gap[rim]).max()) if rim.any() else dev
@@ -531,7 +543,6 @@ def simple_pipes(mesh, features):
         out.append(g)
         n += 1
     if n:
-        from . import progress
         progress.step(f"{n} pipe(s) replaced by the torus or cylinder their corners lie on, as exactly as the mesh "
                       f"states its surfaces")
     mesh.__dict__["pipes_simple"] = mesh.__dict__.get("pipes_simple", 0) + n
@@ -576,27 +587,113 @@ def add_pipes(mesh, features):
             Q = P - radius[k] * features[k].model.normal(P)
             extent[k] = float(np.linalg.norm(np.ptp(Q, axis=0)))
     out, used = [], set(stays)
+    nothing_joins, done = _nothing_joins(mesh, features, owner, radius, used, surface,
+                                         [k for k in sorted(extent, key=lambda k: -extent[k]) if extent[k] >= radius[k]])
     for seed in sorted(extent, key=lambda k: -extent[k]):
         if seed in used or extent[seed] < radius[seed]:
             continue
-        got = _chain(mesh, features, owner, seed, radius, used)
-        if got is None:
+        if nothing_joins(seed, used):
             continue
-        facets, model, dev, parts = got
-        pieces = [k for k in parts if k in radius]
-        if len({surface[k] for k in pieces}) < 2 and len(facets) < max(MIN_FACETS, 1.5 * len(features[seed].facets)):
-            continue        # (one surface's pieces and little else: nothing to join)
-        # (nor if one of its pieces' own surfaces fits it all: a cylinder or torus with
-        # stray pieces of itself, which is no fillet along a curve)
-        P = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in facets]))]
-        if any(np.abs(features[k].model.signed(P)).max() <= FIT_DEV
-               for k in sorted(pieces, key=lambda k: -len(features[k].facets))[:3]):
-            continue
+        # (a chain that fails keeps its pieces as they were, and the other chains are still joined)
+        parts, joined = progress.alone("joining one fillet's pieces into a pipe",
+                                       lambda: _joined(mesh, features, owner, seed, radius, used, surface),
+                                       lambda: ((), ()))
         used.update(parts)
-        piped = feature(mesh, model, facets, tuple(features[k] for k in parts), dev)
-        out += _exact_tube(mesh, piped) or [piped]
+        out += joined
     mesh.__dict__.pop("_vn", None)      # (the mesh goes to every worker: no extra baggage)
+    done()
     return [f for k, f in enumerate(features) if k not in used or k in stays] + out
+
+
+class _Asked(set):
+    """The pieces taken by earlier chains, which notes the pieces it was asked about."""
+
+    def __init__(self, items):
+        super().__init__(items)
+        self.asked = set()
+
+    def __contains__(self, k):
+        self.asked.add(k)
+        return super().__contains__(k)
+
+
+def _join_job(mesh_key, key, seed):
+    """In a worker process: whether the chain from this seed piece joins nothing, and the pieces whose being taken or free it
+    asked about on the way (_joined, on the features as add_pipes was given them)."""
+    from . import workers
+    from . import features as F
+
+    mesh = workers.load(mesh_key)
+    F._adopt_tools(mesh)
+    features, owner, radius, used, surface = workers.load(key)
+    asked = _Asked(used)
+    parts, _ = _joined(mesh, features, owner, seed, radius, asked, surface)
+    return not parts, asked.asked
+
+
+def _nothing_joins(mesh, features, owner, radius, used, surface, seeds):
+    """(EFF_JOIN_POOL) A question to ask at each chain's turn: is it known that the chain from this seed joins nothing? And
+    what to call after the last one.
+
+    Each chain is tried ahead in a worker process, with the pieces taken as they are at the start. It reads nothing else that
+    an earlier chain changes, so where it joined nothing there and none of the pieces it asked about has been taken since, it
+    joins nothing at its turn either. Any other chain, one that does join above all, is worked out in this process at its
+    turn as before, so what is joined is made here from these very features. 2026-12-28, ABC 00006562: 133 chains, 0.1 to
+    0.3 s each, none of which joined anything, took 13 s one after another."""
+    from . import workers
+
+    start = frozenset(used)
+    pool = workers.get(wait=False) if JOIN_POOL and len(seeds) >= JOIN_POOL_SEEDS else None
+    if pool is None or not workers.same_numbers(pool):
+        return lambda seed, used: False, lambda: None
+    jobs, key = {}, None
+    try:
+        if "shared_as" not in mesh.__dict__:
+            mesh.shared_as = workers.share(mesh)
+        key = workers.share((features, owner, radius, set(start), surface))
+        for seed in seeds:
+            jobs[seed] = pool.submit(_join_job, mesh.shared_as, key, seed)
+    except Exception as fault:      # (the workers broke down: the chains they haven't got are tried here)
+        faults.caught(fault)
+        workers.broken()
+
+    def known(seed, used):
+        job = jobs.pop(seed, None)
+        if job is None or job.cancel() or not faults.clean(job):
+            return False
+        nothing, asked = job.result()
+        nothing = nothing and not (asked & (used - start))
+        if nothing and keptcheck.ON:
+            keptcheck.same("chains of fillet pieces that join nothing", ((), ()),
+                           _joined(mesh, features, owner, seed, radius, used, surface), f"the chain from piece {seed}")
+        return nothing
+
+    def done():
+        for job in jobs.values():       # (chains whose first piece an earlier one took)
+            job.cancel()
+        if key is not None:
+            workers.unshare(key)
+    return known, done
+
+
+def _joined(mesh, features, owner, seed, radius, used, surface):
+    """(the pieces of the seed's chain, what they become: a pipe, or the cylinders and tori it is made of); both empty
+    where nothing is joined. Changes nothing it is given."""
+    got = _chain(mesh, features, owner, seed, radius, used)
+    if got is None:
+        return (), ()
+    facets, model, dev, parts = got
+    pieces = [k for k in parts if k in radius]
+    if len({surface[k] for k in pieces}) < 2 and len(facets) < max(MIN_FACETS, 1.5 * len(features[seed].facets)):
+        return (), ()       # (one surface's pieces and little else: nothing to join)
+    # (nor if one of its pieces' own surfaces fits it all: a cylinder or torus with
+    # stray pieces of itself, which is no fillet along a curve)
+    P = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in facets]))]
+    if any(np.abs(features[k].model.signed(P)).max() <= FIT_DEV
+           for k in sorted(pieces, key=lambda k: -len(features[k].facets))[:3]):
+        return (), ()
+    piped = feature(mesh, model, facets, tuple(features[k] for k in parts), dev)
+    return parts, _exact_tube(mesh, piped) or [piped]
 
 
 def _exact_tube(mesh, piped):
@@ -724,7 +821,15 @@ def _exact_fit(mesh, facets, r, Q, convex):
     # arc tighter than itself: a spindle torus, its centre circle smaller than its tube,
     # fitted a box corner's spline patch within 0.01 mm at the mesh corners and built 0.17
     # off the part between them)
-    if r < R < 100 * r:
+    from mmm.fitting import HORN_TORUS, ring_radius
+    if HORN_TORUS:
+        from .merged import _flat_precision
+        floor = _flat_precision(mesh).floor()
+    else:
+        floor = 0.0
+    # (the spindle test is fitting.ring_radius, shared with the hand-over and MMM's: a horn torus, R = r within what the
+    # file states, is tried and kept with DESIGN_HORN_TORUS=1)
+    if ring_radius(R, r, floor) is not None and R < 100 * r:
         centre = c + p / 2 * Vt[0] + q / 2 * Vt[1]
 
         def torus(x):
@@ -737,7 +842,13 @@ def _exact_fit(mesh, facets, r, Q, convex):
         except (ValueError, np.linalg.LinAlgError):
             continue
         model = make(x)
-        if np.abs(model.signed(P)).max() > FIT_DEV or (model.circle and model.circle[0] <= model.circle[2]):
+        if model.circle:
+            ring = ring_radius(model.circle[0], model.circle[2], floor)
+            if ring is None:
+                continue
+            if ring != model.circle[0]:
+                model = Revolved(model.a, model.d, circle=(ring, model.circle[1], model.circle[2]))
+        if np.abs(model.signed(P)).max() > FIT_DEV:
             continue
         got = _described(mesh, model, np.asarray(facets), convex)
         if got is not None:

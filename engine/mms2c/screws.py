@@ -1,3 +1,11 @@
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): a lead tried ahead (EFF_THREAD_POOL) is
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long product of motion summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-15 (with DESIGN_SCAN_FLATS=1, standing on: mms2c/__init__.py STANDING): _scan applies the never-a-scan rule
+# (fidelity.kind_of).
+# Modified 2026-12-03 (DESIGN_LEAD_FROM_MESH, off by default): the scan's shortest lead is read from the mesh's own
+# triangles round the axis instead of a fixed 0.15 (mm), and its other floors in file units go (_shortest_lead; bandaids programme).
 # Modified 2026-11-24 (profile surfaces; with EFF_ROTATED_ONCE=1, the same output): _landed_points takes rotation's reach from _land where it was just measured.
 # Modified 2026-11-24 (profile surfaces; with EFF_THREAD_POOL=1, the same output): _test_axis's lead trials are a module function (_try_lead), run on the worker pool with their rows joined in order.
 """Screw threads found from the surface's own screw motion, whatever made the mesh.
@@ -33,6 +41,8 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
+from .longsum import product
+from mmm import keptcheck
 
 # Reading
 READ_POINTS = 120000    # surface points a part is read through
@@ -118,7 +128,10 @@ SCAN_POINTS = 40000     # surface points the scan reads
 MAX_SCANS = 4           # hypotheses of a part the scan may run on, largest first
 SCAN_SHARE = 0.25       # of the largest hypothesis: one smaller than this gets no scan once a thread has been found on the part
 SCAN_LEADS = 700        # leads tried, evenly in ratio, from the shortest to the longest a thread on this ring can have
-SHORTEST_LEAD = 0.15    # mm: the shortest lead scanned for: below any printed or machined thread
+SHORTEST_LEAD = 0.15    # mm: the shortest lead scanned for: below any printed or machined thread (with DESIGN_LEAD_FROM_MESH
+                        # off; on, _shortest_lead reads it from the mesh: 0.15 in file units missed every inch thread, a
+                        # 1/4-20's lead being 0.05)
+LEAD_FROM_MESH = os.environ.get("DESIGN_LEAD_FROM_MESH") == "1"   # (2026-12-03, off by default) see _shortest_lead
 SCAN_TOP = 3            # dips tried
 DIP_SPAN = 0.15         # share of the lead: a dip in the scan is judged against the leads this far either side
 SCAN_MIN = 200          # leaning points a scan needs
@@ -190,7 +203,7 @@ def motion(X, N, w):
     """A surface's motion: axis direction c, a point on it, parameter p (lead = 2 pi |p|, its sign the hand), and the eigenvalues."""
     o = (X * w[:, None]).sum(0) / w.sum()
     M = np.c_[np.cross(X - o, N), N]
-    A = (M * w[:, None]).T @ M / w.sum()
+    A = product((M * w[:, None]).T, M) / w.sum()
     A11, A12, A22 = A[:3, :3], A[:3, 3:], A[3:, 3:]
     A22i = np.linalg.pinv(A22, rcond=1e-9)
     lam, Q = np.linalg.eigh(A11 - A12 @ A22i @ A12.T)
@@ -552,7 +565,8 @@ def _scan(S):
         from mmm.pipeline import auto_tolerance
         noise = float(fidelity.mesh_noise(S.V, S.F))
         tol = auto_tolerance(float(np.linalg.norm(np.ptp(S.V, axis=0))), "cad")
-        S._scan = fidelity.mesh_kind(SimpleNamespace(noise=noise, thin=fidelity.thin_share(S.V, S.F, noise), deflection=0.0), tol) == "scan"
+        M = SimpleNamespace(noise=noise, thin=fidelity.thin_share(S.V, S.F, noise), deflection=0.0)
+        S._scan = fidelity.kind_of(M, tol, np.asarray(S.V, float), np.asarray(S.F)) == "scan"
     return S._scan
 
 
@@ -1127,7 +1141,12 @@ def _trials(S, X, N, c, a, jobs, rm, span, Dr0, flank0, taken, first_flanks):
                 out = []
                 for (L, h, k), f in zip(jobs, futs):
                     try:
-                        out.extend(f.result() if faults.clean(f) else _try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks))
+                        ahead = f.result() if faults.clean(f) else None
+                        if ahead is None or keptcheck.ON:
+                            here = _try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks)
+                            if ahead is not None:
+                                keptcheck.same("thread leads ahead", ahead, here, f"lead {L:.4g}")
+                        out.extend(here if ahead is None else ahead)
                     except Exception as fault:
                         faults.caught(fault)
                         out.extend(_try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks))
@@ -1154,6 +1173,27 @@ def _trial_count(jobs):
 _THREAD_POOL = __import__("os").environ.get("EFF_THREAD_POOL", "1") == "1"   # (profile surfaces) an axis's lead trials on the worker pool, their rows joined in order (the same numbers)
 
 
+def _shortest_lead(S, c, a, rho, z):
+    """DESIGN_LEAD_FROM_MESH: the shortest lead this axis's surface can show, read from the mesh. A thread's lead is its period
+    along the axis, and the mesh samples that period with its triangles: drawing one period takes at least two triangles' axial
+    extents (two samples a period, Nyquist's bound; a V thread's coarsest mesh puts one triangle on each flank of a turn). So
+    the median axial extent of the triangles in the ring being scanned is a lower bound with a factor of two to spare below the
+    coarsest lead the mesh can show, in the file's own units at any scale. The ring: corners between the scanned points' least
+    and greatest radius about the axis, and within their span along it. With no triangle wholly in it, the surface sampler's
+    own spacing (S.spacing, from the part's area) stands in."""
+    V, F = np.asarray(S.V, float), np.asarray(S.F)
+    rel = V - a
+    h = rel @ c
+    r = np.linalg.norm(rel - np.outer(h, c), axis=1)
+    inside = (r >= float(rho.min())) & (r <= float(rho.max())) & (h >= float(z.min())) & (h <= float(z.max()))
+    tri = inside[F].all(axis=1)
+    if not tri.any():
+        return float(S.spacing)
+    ext = np.ptp(h[F[tri]], axis=1)
+    ext = ext[ext > 0]
+    return float(np.median(ext)) if len(ext) else float(S.spacing)
+
+
 def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     """Readings first, the scan on demand. Returns the rows, none of them a thread already found."""
     rho, z, th = scanned
@@ -1168,8 +1208,9 @@ def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     Dr0 = rotated(S, X, a, c)
     flank0 = np.abs(N @ c) >= LEAN
 
-    rows.extend(_trials(S, X, N, c, a, [(L, h, 0.0) for L, h in readings if fresh(L, h) and L >= 0.1], rm, span, Dr0, flank0,
-                        taken, first_flanks))
+    shortest = _shortest_lead(S, c, a, rho, z) if LEAD_FROM_MESH else SHORTEST_LEAD
+    rows.extend(_trials(S, X, N, c, a, [(L, h, 0.0) for L, h in readings if fresh(L, h) and L >= (shortest if LEAD_FROM_MESH else 0.1)],
+                        rm, span, Dr0, flank0, taken, first_flanks))
     # (a reading that passes on long moves and lands tight is sure. One that passes loosely, or only on short moves, may be near the true lead, not on it: the scan looks too. An axis
     # whose surfaces read leads that all failed outright has nothing near a thread to look round, and on parts with none, scanning such axes cost 10 s of every 27; an axis with no
     # reading at all, the whole part's or a stack of cones', is scanned as before, and every known thread only the scan finds came from one. A reading that failed only on how
@@ -1179,12 +1220,17 @@ def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     near = not readings or any(verdict(r) or _went_round(r) or _untold(r, rho_mid) for r in rows)
     if may_scan and near and not any(sure(r) for r in rows) and len(z) >= SCAN_MIN:
         # (straight, and with the plain slope of radius on z taken out, since a shank or a head can give a straight thread a false slope)
-        cell = max(0.02, 0.004 * rm)
+        if LEAD_FROM_MESH:
+            # (each floor in file units goes: the radius's share, the radius's multiple and the winding's span are the part's own)
+            cell = 0.004 * rm
+            longest = min(6 * rm, max(span / MIN_WINDING, 2 * shortest))
+        else:
+            cell = max(0.02, 0.004 * rm)
+            longest = min(max(6 * rm, 3.0), max(span / MIN_WINDING, 0.3))
         fit = float(np.polyfit(z, rho, 1)[0])
-        longest = min(max(6 * rm, 3.0), max(span / MIN_WINDING, 0.3))
         jobs = []
         for k0 in ((0.0, fit) if abs(fit) >= 0.004 else (0.0,)):
-            for L, h in _dips(rho - k0 * z, z, th, SHORTEST_LEAD, longest, cell):
+            for L, h in _dips(rho - k0 * z, z, th, shortest, longest, cell):
                 if fresh(L, h):
                     jobs.append((L, h, _best_taper(rho, z, th, L, h, cell, k0) if k0 else 0.0))
         rows.extend(_trials(S, X, N, c, a, jobs, rm, span, Dr0, flank0, taken, first_flanks))
@@ -1219,7 +1265,7 @@ def _same_thread(r, q):
     if r["hand"] != q["hand"] or abs(r["c"] @ q["c"]) < math.cos(math.radians(3)):
         return False
     off = r["a"] - q["a"]
-    if np.linalg.norm(off - (off @ r["c"]) * r["c"]) > 0.2 * max(r["rho"][0], q["rho"][0], 0.5):
+    if np.linalg.norm(off - (off @ r["c"]) * r["c"]) > 0.2 * (max(r["rho"][0], q["rho"][0]) if LEAD_FROM_MESH else max(r["rho"][0], q["rho"][0], 0.5)):
         return False
     if min(r["rho"][1], q["rho"][1]) <= max(r["rho"][0], q["rho"][0]):
         return False

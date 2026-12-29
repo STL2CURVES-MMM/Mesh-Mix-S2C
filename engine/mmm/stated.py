@@ -1,3 +1,13 @@
+# Modified 2026-12-28 (EFF_PATCH_POOL, standing on, speed only): a freeform patch's seeds are tried by a function of their own (_seeds_of_patch),
+# which the worker processes can run, a patch each (_patches_shared).
+# Modified 2026-12-28 (with DESIGN_ROUNDED_TESTS, off): on a file shown to be rounded the limit is two of its floors
+# (_tests), a solve picks its corners at that limit, a cylinder whose corners lean is its cone (_leaning), and nine in ten corners must lie within it (_nine_in_ten).
+# Modified 2026-12-28 (with DESIGN_REFUTED_TO_FLATS=1, standing on): what final_pass refutes and is one or two exact flats, parted by creases no curve of
+# this mesh makes and with nothing bending gently round them, goes back to those flats, not under a freeform patch (_as_flats).
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): a verdict kept (EFF_REJUDGE) is
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-15: applies() asks the body's tray (Segmenter.stated_past) in place of the
+# import-time COARSE constant, which is gone; with the route off the switch decides as before.
 # Modified 2026-11-26 (design intent, Freeform Face agent; with DESIGN_TWO_RING_RULE=1 or 2): a revolved surface whose corners lie on two rings round its axis is not determined by them; it joins a determined coaxial neighbour that holds them (1), or, with none, a sphere or torus claim becomes the cone or cylinder through its rings (2) (_two_ring_pass, final_pass).
 # Modified 2026-11-26 (design intent, Freeform Face agent; with DESIGN_STATED_REGROW=1): open_locked offers the triangles it frees to the neighbouring tier 1 surfaces first, each taking only those whose corners lie on it within its own exact limit (_regrow).
 # Modified 2026-11-26 (design intent, Freeform Face agent; with DESIGN_GIVE_REFUTED=1): the give-back's "stays open as freeform" test counts as freeform the neighbours R1 itself refutes, so a false feature taken by a surface the same test refuted is not given back (_give_back, _join_or_free).
@@ -27,12 +37,14 @@ Only on clean meshes (not a scan, its chordal deflection within the tolerance: f
 while the tier claim runs (DESIGN_TIERS), since the limit is that claim's.
 """
 # Part of Mesh-Mix-S2C (stl2curves-mmm), AGPL-3.0. New file 2026-11-21 (Freeform Face agent; behind DESIGN_STATED_ONLY). 11-22: DESIGN_GIVE_BACK_JOIN (_join_or_free). 11-23: DESIGN_RING_DETERMINED (_two_rows; final_pass); DESIGN_R1_TRIM (_trim; judge).
+import copy
 import json
 import os
 
 import numpy as np
 
 from . import faults
+from . import keptcheck
 
 ON = os.environ.get("DESIGN_STATED_ONLY", "0") == "1"
 TRACE = os.environ.get("DESIGN_STATED_TRACE")    # a .jsonl file: one row per surface judged (a measurement switch)
@@ -41,6 +53,8 @@ STATED_LIM = 0.65    # TIER1 limits: the median corner's distance after the refi
                      # true faces' 99% 0.374, max 1.57 (00005835 plane; 00005390's 11.5 is a spline the designer drew
                      # near a cylinder); wrong or invented faces' 5% 1.15 (22 exact pieces of profile faces left out);
                      # the geometric middle of the gap 0.655
+HOLD_SHARE = float(os.environ.get("DESIGN_HOLD_SHARE", "0.9"))      # share of a surface's corners within the limit for it to count as stated on a rounded file (0: not asked)
+REFUTED_TO_FLATS = os.environ.get("DESIGN_REFUTED_TO_FLATS", "0") == "1"     # (12-28, standing on) see _as_flats
 SPARE = 4            # corners over the freedoms for a surface to be judged by R1 (patch 118's measure)
 FREEDOMS = dict(plane=3, sphere=4, cylinder=5, cone=6, torus=7)
 JOIN_LIM = 3.0       # TIER1 limits: an under-determined piece joins a neighbour holding every corner within this
@@ -59,7 +73,9 @@ FACING = 0.9         # cosine: a seed's triangles face the way of the surface fo
 # it is instead of going to the freeform area (freeform is not exact). The bundle's four worst parts (00007772,
 # 00006051, 00003326, 00003005) all lost by an unstated simple feature going to freeform with nothing exact taking it.
 EFF_SEED_STOP = os.environ.get("EFF_SEED_STOP") == "1"   # (efficiency review G-h) a seed's kinds tried until one is chosen
-COARSE = os.environ.get("DESIGN_STATED_COARSE") == "1"   # design-intent switch: the stated rules on coarse meshes too (applies)
+EFF_PATCH_POOL = os.environ.get("EFF_PATCH_POOL", "0") == "1"   # speed only (2026-12-28, standing on): the patches' seeds tried in the worker processes, see _patches_shared
+PATCH_POOL_SEEDS = 8    # seeds: with fewer than this to try at most, in all patches together, they are tried in this process (one takes 0.1 to 0.3 s)
+PATCH_POOL_TRIS = 300000    # triangles: on a larger mesh they are tried in this process: a job lays out some 94 bytes a triangle of the whole mesh (28 MB here; sixteen at once on a million triangles would ask for 1.5 GB)
 EFF_REJUDGE = os.environ.get("EFF_REJUDGE") == "1"   # (efficiency review N11) a region judged again only if it changed
 GIVE_BACK = os.environ.get("DESIGN_STATED_GIVE_BACK", "0")
 GIVE_SHARE = float(os.environ.get("DESIGN_GIVE_SHARE", "0.75"))   # share of an opened feature's triangles that
@@ -128,13 +144,29 @@ TRIM_MOVE = 1.25     # x the corners' spread about the refit: the farthest a tri
 
 def applies(seg):
     """Whether the stated rules hold for this mesh: tiers on, an exact limit measured (the corners state their
-    surfaces), not a scan. Until DESIGN_STATED_COARSE, also only on a mesh whose chord deflection is within tol. That
+    surfaces), not a scan. Without the stated_on_coarse instrument (routed: the body's tray, the switch
+    DESIGN_STATED_COARSE having the last word), also only on a mesh whose chord deflection is within tol. That
     cutoff left them off on 95 of the 234 gate parts that reach a Segmenter (11-25 census, freeform/c1/coarse), and no
     band of deflection / tol tells true surfaces from invented ones there. On 94 of them, as is against the rules forced
     on, invented went 997 > 708, matched 999 > 1,004 and freeform 786 > 1,079 at equal faces (3 small losses). A coarse
     mesh's corners still lie on the design: only its chords sag further."""
     return (getattr(seg, "tiers", False) and getattr(seg, "exact_lim", None) and not seg.scan
-            and (COARSE or seg.deflection <= seg.tol))
+            and (_past(seg) or seg.deflection <= seg.tol))
+
+
+def _past(seg):
+    """Whether the stated rules hold though the chords sag past the tolerance: the Segmenter asked its body's tray when
+    it was made (stated_past: the "chords" reading's cart, DESIGN_STATED_COARSE having the last word); anything else
+    that stands for a Segmenter asks the tray of the body being converted now."""
+    v = getattr(seg, "stated_past", None)
+    if v is None:
+        from mms2c import route
+        v = route.has("stated_on_coarse")
+    return v
+
+
+def _simple_kind(reg):
+    return reg.prim.kind in FREEDOMS and not hasattr(reg.prim, "geom") and not hasattr(reg.prim, "motion")
 
 
 def _simple(reg):
@@ -142,19 +174,24 @@ def _simple(reg):
     return p.kind in FREEDOMS and not hasattr(p, "geom") and getattr(p, "exact", None) is None
 
 
+def _tests(seg):
+    """The limit a surface is stated by and may take triangles at: Segmenter._tests (exact_lim but on a file shown to be rounded)."""
+    return getattr(seg, "test_lim", None) or seg.exact_lim
+
+
 def _corners(seg, faces):
     return np.unique(seg.F[faces])
 
 
 def _median_off(seg, prim, faces):
-    return float(np.median(np.abs(prim.distance(seg.V[_corners(seg, faces)])))) / seg.exact_lim
+    return float(np.median(np.abs(prim.distance(seg.V[_corners(seg, faces)])))) / _tests(seg)
 
 
 def refit(seg, prim, faces):
     """the surface solved again on its own corners, as the tier claim solves (its weights and normals)."""
     P, N, ok, W = seg.region_points(faces, True)
     P, N, W = P[ok], N[ok], W[ok]
-    p, thr, lim = prim, 2.0 * seg.tol, seg.exact_lim
+    p, thr, lim = prim, 2.0 * seg.tol, _tests(seg)      # (as the tier claim solves: on a rounded file a lower limit picks its corners by chance)
     while thr > lim:
         thr = max(0.25 * thr, lim)
         inl = np.abs(p.distance(P)) <= thr
@@ -179,7 +216,14 @@ def judge(seg, reg):
     """(stated, surface to keep, median before, median after) for an over-determined simple region."""
     faces = np.asarray(reg.faces, dtype=np.int64)
     m0 = _median_off(seg, reg.prim, faces)
-    if m0 <= STATED_LIM:
+    if _strip_ball(seg, reg):
+        s = _straight_instead(seg, reg.prim, faces)
+        return s is not None, reg.prim if s is None else s, m0, m0 if s is None else _median_off(seg, s, faces)
+    if _rounded(seg) and reg.prim.kind == "cylinder":
+        q = _leaning(seg, reg.prim, faces)
+        if q is not None:
+            return True, q, m0, _median_off(seg, q, faces)
+    if m0 <= STATED_LIM and _nine_in_ten(seg, reg.prim, faces):
         return True, reg.prim, m0, m0
     q = refit(seg, reg.prim, faces)
     m1 = _median_off(seg, q, faces) if q is not reg.prim else m0
@@ -189,7 +233,70 @@ def judge(seg, reg):
             mt = _median_off(seg, t, faces)
             if mt < m1:
                 q, m1 = t, mt
-    return m1 <= STATED_LIM, (q if m1 < m0 else reg.prim), m0, m1
+    keep = q if m1 < m0 else reg.prim
+    return m1 <= STATED_LIM and _nine_in_ten(seg, keep, faces), keep, m0, m1
+
+
+def _rounded(seg):
+    """Whether this body's file was shown to be rounded, with DESIGN_ROUNDED_TESTS on. Not whether its number was raised: where today's is over two floors already, the
+    rules about rows and shares hold all the same."""
+    from . import cad
+    return bool(getattr(seg, "rounded", False)) and cad._ROUNDED_TESTS
+
+
+def _strip_ball(seg, reg):
+    """(a rounded file) A ball or torus on a strip one triangle wide: no corner lies inside the region, so all of them stand on two rows, and two rows are no evidence for it
+    (rule 4). _rings counts rows round one axis; two circles next to each other round a tube aren't parallel, and a ball passes through both: on sixty known shapes
+    in five written forms all 45 balls on such strips were false, 20 to 30 floors off between the rows, and no true ball or torus was ever such a strip."""
+    if not _rounded(seg) or reg.prim.kind not in ("sphere", "torus") or not len(reg.faces):
+        return False
+    whole = np.bincount(seg.F.reshape(-1), minlength=len(seg.V))
+    here = np.bincount(seg.F[np.asarray(reg.faces, dtype=np.int64)].reshape(-1), minlength=len(seg.V))
+    return not ((here > 0) & (here == whole)).any()
+
+
+def _straight_instead(seg, p, faces):
+    """The cone or cylinder through the two rows of a ball's or torus's corners, where they are rows round its axis; else None."""
+    from .cad import _straight_through_rows
+    try:
+        ax = _axis_of(p, seg.V[_corners(seg, faces)])
+        return None if ax is None else _straight_through_rows(p, ax[1], seg.V[seg.F[faces]], *seg._row_lengths())
+    except Exception as e:  # rings that aren't circles round the axis: none
+        faults.caught(e)
+        return None
+
+
+def _nine_in_ten(seg, prim, faces):
+    """On a rounded file: whether nine in ten of the corners lie within the limit (HOLD_SHARE), as the tier claim asks of our own surfaces. The median says nothing
+    about the other half: a cylinder through 24 triangles of a gentle bump had it within a floor and its worst corner 11 floors off. Elsewhere always yes."""
+    if not HOLD_SHARE or not _rounded(seg):
+        return True
+    return float((np.abs(prim.distance(seg.V[_corners(seg, faces)])) <= _tests(seg)).mean()) >= HOLD_SHARE
+
+
+def _leaning(seg, p, faces):
+    """(a rounded file) The cone a cylinder's corners lie on, where the cylinder doesn't hold them and the cone holds every one; else None. Our front end
+    hands over a cylinder where the lean is only a few of the file's steps (in 32 bits it finds the cone). Such a neck, widening by three floors over 6 mm, was opened
+    and came back as three cylinders, eight freeform pieces, or a cylinder through one of its two rows, 126 floors off the other."""
+    from .fitting import Cone
+    P, lim = seg.V[_corners(seg, faces)], _tests(seg)
+    if len(P) < FREEDOMS["cone"] + SPARE or float(np.abs(p.distance(P)).max()) <= lim:
+        return None
+    d = np.asarray(p.d, float) / float(np.linalg.norm(p.d))
+    v = P - p.a
+    h = v @ d
+    if float(np.ptp(h)) <= lim:
+        return None
+    k, r0 = np.polyfit(h, np.linalg.norm(v - np.outer(h, d), axis=1), 1)
+    if abs(k) * float(np.ptp(h)) <= lim:
+        return None      # (no lean the file could state)
+    q = _polish(Cone(p.a - (r0 / k) * d, d if k > 0 else -d, float(np.arctan(abs(k)))), P)
+    if q is None or float(np.abs(q.distance(P)).max()) > lim:
+        return None
+    for key, val in p.__dict__.items():
+        if key not in q.__dict__ and key not in ("a", "r"):
+            setattr(q, key, val)
+    return q
 
 
 def _trim(seg, p, faces):
@@ -197,7 +304,7 @@ def _trim(seg, p, faces):
     (_polish), over the corners within a threshold halving from TRIM_START x their median off down to the limit, so the
     few crossing corners a small cap shares with its neighbours stop pulling it. None if too few stay or a polish fails."""
     P = seg.V[_corners(seg, faces)]
-    lim = seg.exact_lim
+    lim = _tests(seg)
     p0 = p
     spread = float(np.abs(np.asarray(p0.distance(P))).max())
     if spread > seg.tol:
@@ -249,7 +356,8 @@ def _two_rows(seg, reg):
     d = np.asarray(p.d, dtype=float)
     d = d / float(np.linalg.norm(d))
     h = np.sort((seg.V[_corners(seg, np.asarray(reg.faces, dtype=np.int64))] - (p.a if p.kind == "cylinder" else p.apex)) @ d)
-    return len(h) > 0 and int((np.diff(h) > RING_MM).sum()) <= 1
+    ring = seg._row_lengths()[0] if hasattr(seg, "_row_lengths") else RING_MM
+    return len(h) > 0 and int((np.diff(h) > ring).sum()) <= 1
 
 
 def _trace(rows):
@@ -424,7 +532,7 @@ def _join_or_free(seg, reg, f, share, ex, refuted=None):
     """DESIGN_GIVE_BACK_JOIN: ("join", region, median, worst) when a neighbouring exact simple surface holds the
     feature (R2's join test); ("free", freeform share of its outline) when nothing exact took any of it and freeform
     borders at least JOIN_FREEFORM of its outline; else None (given back)."""
-    regs, lab, lim = seg.regions, seg.label, seg.exact_lim
+    regs, lab, lim = seg.regions, seg.label, _tests(seg)
     f = np.asarray(f, dtype=np.int64)
     inside = np.zeros(len(seg.F), bool)
     inside[f] = True
@@ -488,7 +596,7 @@ def _axis_of(p, P):
     return np.asarray(o, float), d
 
 
-def _rings(o, d, P, tube=None):
+def _rings(o, d, P, tube=None, ring=None):
     """the number of circles round the axis (o, d) the corners P lie on: cad.RING_MM apart in height, and at one height
     apart in radius by RING_MM, or on a torus (``tube``, its tube radius) by RING_TUBE_SHARE of the tube: where a tube
     is flat along its axis (its top and bottom, h = +-r) corners well off its circle there still lie on it within
@@ -496,14 +604,15 @@ def _rings(o, d, P, tube=None):
     rim, 8 "rings" by RING_MM, 2 by the tube's share), while rows at mirrored tube angles at one height stand about r
     apart."""
     from .cad import RING_MM
-    gap = max(RING_MM, RING_TUBE_SHARE * float(tube)) if tube else RING_MM
+    ring = RING_MM if ring is None else ring      # (wider on a rounded file: Segmenter._row_lengths)
+    gap = max(ring, RING_TUBE_SHARE * float(tube)) if tube else ring
     h = (P - o) @ d
     rho = np.linalg.norm((P - o) - np.outer(h, d), axis=1)
     k = np.argsort(h)
     h, rho = h[k], rho[k]
     n, start = 0, 0
     for i in range(1, len(h) + 1):
-        if i == len(h) or h[i] - h[i - 1] > RING_MM:
+        if i == len(h) or h[i] - h[i - 1] > ring:
             r = np.sort(rho[start:i])
             n += 1 + int((np.diff(r) > gap).sum())
             start = i
@@ -537,7 +646,9 @@ def _two_ring_pass(seg):
     determined coaxial neighbour that holds them (see the switch's note); with level 2, a sphere or torus band with no
     such neighbour becomes the cone or cylinder through its rings. Returns (joined, straightened)."""
     from .cad import _straight_through_rows
-    regs, lab, lim = seg.regions, seg.label, seg.exact_lim
+    regs, lab, lim = seg.regions, seg.label, _tests(seg)
+    rows_at = seg._row_lengths() if hasattr(seg, "_row_lengths") else (None, None)
+    rounded = _rounded(seg)
     info = {}
     for i, reg in enumerate(regs):
         p = reg.prim
@@ -547,7 +658,7 @@ def _two_ring_pass(seg):
         P = seg.V[np.unique(seg.F[f])]
         try:
             ax = _axis_of(p, P)
-            nr = _rings(ax[0], ax[1], P, p.r if p.kind == "torus" else None) if ax is not None else 0
+            nr = _rings(ax[0], ax[1], P, p.r if p.kind == "torus" else None, rows_at[0]) if ax is not None else 0
         except Exception as e:  # a surface whose axis can't be read is left as it is
             faults.caught(e)
             continue
@@ -603,9 +714,11 @@ def _two_ring_pass(seg):
             joined += 1
             continue
         p = regs[i].prim
-        if TWO_RING_RULE == "2" and p.kind in ("sphere", "torus"):
+        if (TWO_RING_RULE == "2" or rounded) and p.kind in ("sphere", "torus"):
+            # (two rows of corners are no evidence for a ball or a torus: a cone goes through any two circles round one axis as well. On a rounded
+            # file always, 5 digits, came out as a ball 0.48 mm off between its rows)
             try:
-                s = _straight_through_rows(p, ax[1], T)
+                s = _straight_through_rows(p, ax[1], T, *rows_at)
             except Exception as e:  # rings that aren't circles round the axis: left as it is
                 faults.caught(e)
                 s = None
@@ -616,6 +729,11 @@ def _two_ring_pass(seg):
                 regs[i].prim = s
                 regs[i].sense = seg.sense_of(s, f)
                 straight += 1
+    for reg in regs if rounded else ():
+        if getattr(reg.prim, "exact", None) is not None and _simple_kind(reg) and _strip_ball(seg, reg):
+            # (the tier claim's mark goes, so that it is judged like any other: a neighbour that holds its corners takes it first, final_pass)
+            reg.prim = copy.copy(reg.prim)
+            del reg.prim.exact
     if joined:
         keep = [r for r in regs if len(r.faces)]
         new_lab = np.full(len(seg.F), -1, dtype=np.int64)
@@ -623,6 +741,41 @@ def _two_ring_pass(seg):
             new_lab[np.asarray(r.faces, dtype=np.int64)] = k
         seg.regions, seg.label = keep, new_lab
     return joined, straight
+
+
+def _as_flats(seg, faces):
+    """(DESIGN_REFUTED_TO_FLATS) The exact flats these triangles are, as the loose pieces they were, or None. faces:
+    one connected set of what R1 and R2 send to the freeform area.
+    The Segmenter's tolerance is a share of the part's size and its normals may lean 25 degrees, so on a part 978 long a loose
+    cone or plane took in two flats of a small peg that meet at 24 degrees. R1 refuted it, rightly, and both flats went
+    under a freeform patch, 104 of them on that part, though the mesh states them exactly (seg.sf_lab). They stay flats where
+    - there are two of them or more: one alone may be the last strip at the tip of a coarse oval, sharp on both sides;
+    - they face fewer than three ways, as the freeform step itself asks (cad.FACET_TURNS): a coarse curve's facets face more;
+    - every crease between them turns more than an ordinary chord of this mesh (Segmenter._apart_by_creases); and
+    - nothing round them bends by less than that step's 35 degrees: a curve goes on past any two of its strips.
+    _make_freeform runs next, and still joins them to other loose flats if they belong to a coarse curve."""
+    from .cad import FACET_SAME_DEG, FACET_SMOOTH_DEG, FACET_TURNS, Region
+    from .fitting import Plane
+    faces = np.asarray(faces, dtype=np.int64)
+    inside = np.zeros(len(seg.F), bool)
+    inside[faces] = True
+    f = np.repeat(faces, 3)
+    g = seg.nb[faces].reshape(-1)
+    m = (g >= 0) & ~inside[np.maximum(g, 0)]
+    if ((seg.fn[f[m]] * seg.fn[g[m]]).sum(1) >= np.cos(np.radians(FACET_SMOOTH_DEG))).any():
+        return None
+    own = seg.sf_lab[faces]
+    if len(np.unique(own)) < 2:
+        return None
+    out, ways = [], []
+    for k in np.unique(own):
+        h = faces[own == k]
+        P, _, _, W = seg.region_points(h, True)
+        p = Plane.fit(P, seg.fn[h] * seg.fa[h, None], W=W)
+        out.append(Region(p, h, seg.sense_of(p, h), True))
+        if not any(abs(float(p.n @ n)) >= np.cos(np.radians(FACET_SAME_DEG)) for n in ways):
+            ways.append(p.n)
+    return out if len(ways) < FACET_TURNS and seg._apart_by_creases(faces, seg.sf_lab) else None
 
 
 def final_pass(seg):
@@ -659,6 +812,8 @@ def final_pass(seg):
                     key = (id(reg), id(reg.prim), np.asarray(reg.faces, dtype=np.int64).tobytes())
                     if key not in memo:
                         memo[key] = (reg, reg.prim, judge(seg, reg))
+                    elif keptcheck.ON:
+                        keptcheck.same("stated surfaces judged", memo[key][2], judge(seg, reg), f"{reg.kind}, {len(reg.faces)} triangles")
                     res[i] = memo[key][2]
                 else:
                     res[i] = judge(seg, reg)
@@ -671,7 +826,7 @@ def final_pass(seg):
             over, res = judge_all()
         seg._stated_opened = []
     # (DESIGN_RING_DETERMINED: two-row bands ask R2's join first, and R1 judges them after only if nothing takes them)
-    rows2 = {i for i, od in over.items() if od and RING_DETERMINED and _two_rows(seg, regs[i])}
+    rows2 = {i for i, od in over.items() if od and (RING_DETERMINED and _two_rows(seg, regs[i]) or _strip_ball(seg, regs[i]))}
 
     def r1(i):
         ok, q, m0, m1 = res[i]
@@ -715,19 +870,19 @@ def final_pass(seg):
             if crease_o[lab[g_o] == j].any():
                 continue      # never across a crease
             d = float(np.abs(rj.prim.distance(P)).max())
-            if d > JOIN_LIM * seg.exact_lim or d >= bestd:
+            if d > JOIN_LIM * _tests(seg) or d >= bestd:
                 continue
             # corners on the shared border lie on both surfaces by construction (a shaft's flat, one strip of
             # triangles wide, has every corner on the cylinder): the piece's triangle centres must also lie on j as
             # closely as j's own triangles' centres do (their chord sag), plus the limit
             fj = np.asarray(rj.faces, dtype=np.int64)
             own = float(np.abs(rj.prim.distance(seg.V[seg.F[fj]].mean(1))).max()) if len(fj) else 0.0
-            if float(np.abs(rj.prim.distance(C)).max()) > CENTRE_GROW * own + JOIN_LIM * seg.exact_lim:
+            if float(np.abs(rj.prim.distance(C)).max()) > CENTRE_GROW * own + JOIN_LIM * _tests(seg):
                 continue
             best, bestd = j, d
         if best is not None:
             joins[i] = best
-            rows.append(_row(seg, regs[i], "two rows" if i in rows2 else "piece", "joined", None, bestd / seg.exact_lim))
+            rows.append(_row(seg, regs[i], "two rows" if i in rows2 else "piece", "joined", None, bestd / _tests(seg)))
             continue
         if i in rows2:
             corrected += r1(i)      # (nothing takes the band: R1's verdict, as without the rule)
@@ -770,6 +925,7 @@ def final_pass(seg):
         take[np.asarray(regs[i].faces, dtype=np.int64)] = True
     cells_of = {i for i, r in enumerate(regs) if isinstance(r.prim, FreeformSurface) and not getattr(r.prim, "locked", False)}
     tri_new = []
+    flats = 0
     if take.any():
         # grow over adjacent unlocked cells across smooth edges, then fit
         lab_now = lab.copy()
@@ -790,6 +946,11 @@ def final_pass(seg):
         _, comp = connected_components(G, directed=False)
         for c in np.unique(comp[take]):
             faces = np.nonzero((comp == c) & take)[0]
+            back = _as_flats(seg, faces) if REFUTED_TO_FLATS and getattr(seg, "sf_lab", None) is not None else None
+            if back:
+                tri_new.extend(back)
+                flats += len(back)
+                continue
             try:
                 tri_new.extend(fit_freeform_cells(seg, faces))
             except Exception as e:  # a set that won't fit stays as it was: its regions are kept
@@ -802,6 +963,8 @@ def final_pass(seg):
     for k, r in enumerate(out):
         new_lab[np.asarray(r.faces, dtype=np.int64)] = k
     seg.regions, seg.label = out, new_lab
+    if flats:
+        seg.report.log(f"STATED {flats} exact flat(s) that a loose surface had covered stay flats of their own")
     return len(to_ff), len(joins), corrected
 
 
@@ -888,6 +1051,151 @@ def _profile_told(q, P, axis=None):
     return n >= PROFILE_NEED.get(q.kind, 3)
 
 
+def _seeds_of_patch(rf_, cap, used, F, V, fn, fa, nb, ext, tol, lim):
+    """The seeds of one freeform patch (rf_: its triangles, all of them taken) for patch_seeds: ([(the seed's triangles, the
+    surface on its corners) for each that passed], seeds tried). It reads the patch's own triangles and corners and nothing
+    else of the mesh, and marks in ``used`` (a flag a triangle) those its seeds took; a worker process runs it on those
+    rows alone (_patch_job)."""
+    from .fitting import Cone, Cylinder, Plane, Sphere, Torus
+    cos_s = np.cos(np.radians(SMOOTH_DEG))
+    out, fails, n = [], 0, 0
+    own = np.zeros(len(F), bool)
+    own[rf_] = True
+    # (seeds spread over the patch's triangles by size, not the largest first: on 00005599 the designer's torus
+    # has smaller triangles than the freeform faces beside it in the same patches, and the largest-first seeds
+    # all fell on those)
+    order = rf_[np.argsort(-fa[rf_], kind="stable")]
+    order = order[np.unique(np.linspace(0, len(order) - 1, min(len(order), 3 * cap)).round().astype(np.int64))]
+    for s in order:
+        if n >= cap or fails >= FAIL_RUN:
+            break
+        if used[s]:
+            continue
+        ring, patch, rings = [int(s)], {int(s)}, 0
+        while rings < SEED_RINGS and ring and (rings < 2 or len(np.unique(F[list(patch)])) < SEED_CORNERS):
+            nxt = []
+            for t in ring:
+                for u in nb[t]:
+                    if u >= 0 and own[u] and u not in patch and fn[u] @ fn[t] >= cos_s:
+                        patch.add(int(u)); nxt.append(int(u))
+            ring = nxt
+            rings += 1
+        tris = np.fromiter(patch, np.int64)
+        used[tris] = True
+        n += 1
+        vi = np.unique(F[tris])
+        P = V[vi]
+        N = np.zeros_like(P)
+        if EFF_SEED_STOP:
+            # (the same sums in the same order as the loop below: triangle by triangle, its corners in turn)
+            np.add.at(N, np.searchsorted(vi, F[tris]).ravel(), np.repeat(fn[tris] * fa[tris, None], 3, axis=0))
+        else:
+            pos = {v: i for i, v in enumerate(vi)}
+            for t in tris:
+                for v in F[t]:
+                    N[pos[v]] += fn[t] * fa[t]
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-30)[:, None]
+        C = V[F[tris]].mean(1)
+        held_by = []      # every kind that holds the seed's corners at the exact limit, facing its way
+        pick = None
+        for cls in (Plane, Cylinder, Cone, Sphere, Torus):
+            if len(vi) < FREEDOMS[cls.kind] + SPARE:
+                continue
+            try:
+                p = cls.fit(P, N, ext=ext)
+            except Exception as e:  # a solve that fails is a seed that holds nothing
+                faults.caught(e)
+                continue
+            if p is None or p.degenerate(ext):
+                continue
+            if float(np.abs(p.distance(P)).max()) > 2.0 * tol:
+                continue      # (nowhere near: not worth polishing)
+            q = _polish(p, P)
+            if q is None or q.degenerate(ext):
+                continue
+            if (float(np.abs(q.distance(P)).max()) <= lim
+                    and float(np.min(np.abs((q.normal(C) * fn[tris]).sum(1)))) >= FACING):
+                held_by.append(q)
+                # (EFF_SEED_STOP: the first kind held whose profile the corners state is the one chosen below, and
+                # a plane's, cylinder's or cone's verdict needs no later kind; a sphere's needs the torus's axis,
+                # so from the sphere on all are fitted as before. Second efficiency review G-h: the same output)
+                if EFF_SEED_STOP and q.kind in ("plane", "cylinder", "cone") and _profile_told(q, P):
+                    pick = q
+                    break
+        # (the simplest kind whose profile the corners state; a sphere's profile is counted round the axis of a
+        # turned surface that holds the same corners, as a band of a torus has its corners on two circles, which a
+        # sphere passes through exactly too: on 00005674 two such seeds became spheres in the designer's torus)
+        axes = [(h.d) for h in held_by if h.kind in ("cylinder", "cone", "torus")]
+        ok = False
+        if pick is not None:
+            ok, q = True, pick
+        for q in ([] if pick is not None else held_by):
+            told = all(_profile_told(q, P, d) for d in axes) if q.kind == "sphere" else _profile_told(q, P)
+            if told:
+                ok = True
+                break
+        if ok:
+            fails = 0
+            out.append((tris, q))
+        else:
+            fails += 1
+    return out, n
+
+
+def _patch_job(n, m, rf_, vi, cap, F, V, fn, fa, nb, ext, tol, lim):
+    """In a worker process: _seeds_of_patch on one patch of a mesh of n triangles and m corners, sent as its own rows alone
+    (rf_: its triangles, vi: their corners). The rows are laid out at their own numbers in empty arrays of the mesh's size,
+    since the order in which a seed's triangles are gathered, and with it the last digit of a sum, follows from the numbers."""
+    def laid(size, at, rows):
+        a = np.zeros((size,) + rows.shape[1:], rows.dtype)
+        a[at] = rows
+        return a
+    return _seeds_of_patch(rf_, cap, np.zeros(n, bool), laid(n, rf_, F), laid(m, vi, V), laid(n, rf_, fn), laid(n, rf_, fa),
+                           laid(n, rf_, nb), ext, tol, lim)
+
+
+def _patches_shared(todo, here, seg, lim):
+    """(EFF_PATCH_POOL) What _seeds_of_patch gives for each patch of ``todo`` [(its triangles, its most seeds)], in todo's
+    order, worked out in the worker processes; None where they are not to be had or not worth it, and the caller goes one
+    by one as before.
+
+    A patch's seeds read their own patch alone, and no triangle is in two patches, so the patches can be worked out in any
+    order and at once, each by the same function on the same numbers. This process takes its share: at a patch's turn, if no
+    worker has begun it, it is worked out here (``here``), and so is one whose worker failed. 2026-12-28, ABC 00006562: 326
+    seeds in 81 patches took 42 s of the 56 before its segmentation, and all that time the workers had nothing to do."""
+    from mms2c import workers
+    if len(todo) < 2 or sum(cap for _, cap in todo) < PATCH_POOL_SEEDS or len(seg.F) > PATCH_POOL_TRIS:
+        return None
+    every = np.concatenate([rf_ for rf_, _ in todo])
+    if len(np.unique(every)) != len(every):
+        return None             # (a triangle in two patches: then the first patch's seeds bind the second's)
+    pool = workers.get(wait=False)
+    if pool is None or not workers.same_numbers(pool):
+        return None
+    F, V, fn, fa, nb = seg.F, seg.V, seg.fn, seg.fa, seg.nb
+    # (those with the most seeds first, so that none of them is left running alone at the end)
+    order = sorted(range(len(todo)), key=lambda k: -todo[k][1])
+    jobs, got = {}, {}
+    try:
+        for k in order:
+            rf_, cap = todo[k]
+            vi = np.unique(F[rf_])
+            jobs[k] = pool.submit(_patch_job, len(F), len(V), rf_, vi, cap, F[rf_], V[vi], fn[rf_], fa[rf_], nb[rf_],
+                                  seg.ext, seg.tol, lim)
+    except Exception as fault:  # (the workers broke down: what they haven't got is worked out here)
+        faults.caught(fault)
+        workers.broken()
+    for k in order:
+        job = jobs.get(k)
+        if job is None or job.cancel() or not faults.clean(job):
+            got[k] = here(*todo[k])
+            continue
+        got[k] = job.result()
+        if keptcheck.ON:
+            keptcheck.same("seeds of freeform patches", got[k], here(*todo[k]), f"a patch of {len(todo[k][0])} triangles")
+    return [got[k] for k in range(len(todo))]
+
+
 def patch_seeds(seg, held):
     """Seeds inside our locked freeform patches for the exact claim (DESIGN_PATCH_SEEDS=1), asked the cheap question
     first. The claim lets these patches be grown through but never seeds in them, as every seed of a patch on a true
@@ -902,9 +1210,7 @@ def patch_seeds(seg, held):
     patch's corners lie on nothing simple past a few triangles, so nearly every seed there dies at that test. Seeds
     per patch: one per SEED_TRIS triangles' area, at most SEED_CAP, none after FAIL_RUN failures in a row. Returns
     ([(the seed's triangles, the surface on its corners) for each that passed], seeds tried)."""
-    from .fitting import Cone, Cylinder, Plane, Sphere, Torus
-    lim, F, V, fn, fa, nb, lab = seg.exact_lim, seg.F, seg.V, seg.fn, seg.fa, seg.nb, seg.label
-    cos_s = np.cos(np.radians(SMOOTH_DEG))
+    lim, F, fa, lab = _tests(seg), seg.F, seg.fa, seg.label
     mean_a = float(fa.mean())
     out, tried_n = [], 0
     used = np.zeros(len(F), bool)
@@ -914,95 +1220,24 @@ def patch_seeds(seg, held):
     # patch surfaces are our features' own objects, the same in the first segmentation and its rerun.)
     ev = seg.__dict__.setdefault("patch_evidence", {})
     src = seg.__dict__["patch_seed_src"] = []
+    whose, todo = [], []
     for reg, rf_ in held:
         rf_ = rf_[lab[rf_] >= 0]
-        if not len(rf_):
-            continue
-        cap = int(min(SEED_CAP, max(1, round(float(fa[rf_].sum()) / mean_a / SEED_TRIS))))
-        fails = n = 0
-        e_ = ev.setdefault(id(reg.prim), [0, 0, 0])
-        own = np.zeros(len(F), bool)
-        own[rf_] = True
-        # (seeds spread over the patch's triangles by size, not the largest first: on 00005599 the designer's torus
-        # has smaller triangles than the freeform faces beside it in the same patches, and the largest-first seeds
-        # all fell on those)
-        order = rf_[np.argsort(-fa[rf_], kind="stable")]
-        order = order[np.unique(np.linspace(0, len(order) - 1, min(len(order), 3 * cap)).round().astype(np.int64))]
-        for s in order:
-            if n >= cap or fails >= FAIL_RUN:
-                break
-            if used[s] or lab[s] < 0:
-                continue
-            ring, patch, rings = [int(s)], {int(s)}, 0
-            while rings < SEED_RINGS and ring and (rings < 2 or len(np.unique(F[list(patch)])) < SEED_CORNERS):
-                nxt = []
-                for t in ring:
-                    for u in nb[t]:
-                        if u >= 0 and own[u] and lab[u] >= 0 and u not in patch and fn[u] @ fn[t] >= cos_s:
-                            patch.add(int(u)); nxt.append(int(u))
-                ring = nxt
-                rings += 1
-            tris = np.fromiter(patch, np.int64)
-            used[tris] = True
-            n += 1
-            tried_n += 1
-            e_[0] += 1
-            vi = np.unique(F[tris])
-            P = V[vi]
-            N = np.zeros_like(P)
-            if EFF_SEED_STOP:
-                # (the same sums in the same order as the loop below: triangle by triangle, its corners in turn)
-                np.add.at(N, np.searchsorted(vi, F[tris]).ravel(), np.repeat(fn[tris] * fa[tris, None], 3, axis=0))
-            else:
-                pos = {v: i for i, v in enumerate(vi)}
-                for t in tris:
-                    for v in F[t]:
-                        N[pos[v]] += fn[t] * fa[t]
-            N /= np.maximum(np.linalg.norm(N, axis=1), 1e-30)[:, None]
-            C = V[F[tris]].mean(1)
-            held_by = []      # every kind that holds the seed's corners at the exact limit, facing its way
-            pick = None
-            for cls in (Plane, Cylinder, Cone, Sphere, Torus):
-                if len(vi) < FREEDOMS[cls.kind] + SPARE:
-                    continue
-                try:
-                    p = cls.fit(P, N, ext=seg.ext)
-                except Exception as e:  # a solve that fails is a seed that holds nothing
-                    faults.caught(e)
-                    continue
-                if p is None or p.degenerate(seg.ext):
-                    continue
-                if float(np.abs(p.distance(P)).max()) > 2.0 * seg.tol:
-                    continue      # (nowhere near: not worth polishing)
-                q = _polish(p, P)
-                if q is None or q.degenerate(seg.ext):
-                    continue
-                if (float(np.abs(q.distance(P)).max()) <= lim
-                        and float(np.min(np.abs((q.normal(C) * fn[tris]).sum(1)))) >= FACING):
-                    held_by.append(q)
-                    # (EFF_SEED_STOP: the first kind held whose profile the corners state is the one chosen below, and
-                    # a plane's, cylinder's or cone's verdict needs no later kind; a sphere's needs the torus's axis,
-                    # so from the sphere on all are fitted as before. Second efficiency review G-h: the same output)
-                    if EFF_SEED_STOP and q.kind in ("plane", "cylinder", "cone") and _profile_told(q, P):
-                        pick = q
-                        break
-            # (the simplest kind whose profile the corners state; a sphere's profile is counted round the axis of a
-            # turned surface that holds the same corners, as a band of a torus has its corners on two circles, which a
-            # sphere passes through exactly too: on 00005674 two such seeds became spheres in the designer's torus)
-            axes = [(h.d) for h in held_by if h.kind in ("cylinder", "cone", "torus")]
-            ok = False
-            if pick is not None:
-                ok, q = True, pick
-            for q in ([] if pick is not None else held_by):
-                told = all(_profile_told(q, P, d) for d in axes) if q.kind == "sphere" else _profile_told(q, P)
-                if told:
-                    ok = True
-                    break
-            if ok:
-                fails = 0
-                out.append((tris, q))
-                src.append(id(reg.prim))
-                e_[1] += 1
-            else:
-                fails += 1
+        if len(rf_):
+            whose.append(id(reg.prim))
+            todo.append((rf_, int(min(SEED_CAP, max(1, round(float(fa[rf_].sum()) / mean_a / SEED_TRIS))))))
+
+    def here(rf_, cap, used=None):
+        return _seeds_of_patch(rf_, cap, np.zeros(len(F), bool) if used is None else used, F, seg.V, seg.fn, fa, seg.nb,
+                               seg.ext, seg.tol, lim)
+
+    found = _patches_shared(todo, here, seg, lim) if EFF_PATCH_POOL else None
+    for k, (rf_, cap) in enumerate(todo):
+        passed, n = here(rf_, cap, used) if found is None else found[k]
+        e_ = ev.setdefault(whose[k], [0, 0, 0])
+        e_[0] += n
+        e_[1] += len(passed)
+        out.extend(passed)
+        src.extend([whose[k]] * len(passed))
+        tried_n += n
     return out, tried_n

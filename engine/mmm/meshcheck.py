@@ -25,7 +25,15 @@ only called ready for conversion when that second check is clean.
 The report is a list of Issue dicts (see _issue) for the apps. Nothing here
 changes the file on disk; "Save fixed mesh" writes a copy.
 """
+import os
+
 import numpy as np
+# Modified 2026-12-26 (with DESIGN_FIX_WHERE_CROSSED=1, standing on): of what MeshFix
+# changed, fix_self_intersections keeps only the patches that hold a crossing triangle, or (2026-12-27) walls lying on each other.
+# Modified 2026-12-27 (with DESIGN_PATCH_SURE=1, standing on): the material a patch moves is drawn
+# until it is clear of its limit, each patch with a sequence of its own (_material_changed).
+# Modified 2026-12-26 (with DESIGN_PART_EXACT=1, standing on): prepare_part takes joined (corners the 3MF
+# reader has already joined: meshio.triangles_to_indexed).
 # Modified 2026-11-02: broad handlers call faults.caught.
 from . import faults
 from scipy import sparse
@@ -52,6 +60,12 @@ SELF_FIX_MAX_CROSSINGS = 2000
 SELF_FIX_MAX_CROSSINGS_REL = 0.01
 # the most repaired patches that are compared with the original one by one
 SELF_FIX_MAX_PATCHES = 400
+# (2026-12-26, standing on) a patch of the self-intersection repair is kept only where triangles crossed or walls lay on each other
+FIX_WHERE_CROSSED = os.environ.get("DESIGN_FIX_WHERE_CROSSED") == "1"
+# (2026-12-27, standing on) how much material a patch moves is drawn until the answer is clear of the limit it is held to
+PATCH_SURE = os.environ.get("DESIGN_PATCH_SURE") == "1"
+SURE_ERRORS = 4.0          # standard errors the limit must be away from the share drawn (chance: 1 in 16,000)
+SURE_WORK = 100_000_000    # points x triangles one patch may cost (10 to 20 s): a patch at its very limit is never clear
 # patches of a repair touching more triangles than this aren't measured
 # (it would take minutes); they're put back instead
 MAX_CHECK_TRIS = 40_000
@@ -896,11 +910,14 @@ def _changes(a, b):
     return gone, new, vid, rot, tid
 
 
-def _material_changed(a, b, Tr, Ta, rng, n=2000):
+def _material_changed(a, b, Tr, Ta, rng, n=2000, limit=None):
     """Volume where solid b has material and a doesn't, or the other way
     round, in the box around one patch of changes (Tr: a's triangles that
     are gone, Ta: b's new ones). Shell a may pass through itself: a point
-    is inside it when its winding number is 1 or more."""
+    is inside it when its winding number is 1 or more.
+    limit: (DESIGN_PATCH_SURE) draw on, twice as many points each time, until the volume is clear of this one. 2,000 points
+    tell a volume only to a few points' worth of the box, and a patch may sit nearer its limit than that: one that moves 0.60
+    against 0.377 passed 10 draws of 40."""
     pts = np.vstack([Tr.reshape(-1, 3), Ta.reshape(-1, 3)])
     lo, hi = pts.min(0), pts.max(0)
     pad = 1e-6 * float(np.linalg.norm(a.V.max(0) - a.V.min(0)))
@@ -908,7 +925,7 @@ def _material_changed(a, b, Tr, Ta, rng, n=2000):
     box = float(np.prod(hi - lo))
     P = lo + rng.random((n, 3)) * (hi - lo)
     q = lo + (0.5 + 0.01 * rng.random(3)) * (hi - lo)
-    inside = []
+    solids = []
     for s in (a, b):
         T = s.V[s.F]
         near = (T.max(1) >= lo).all(1) & (T.min(1) <= hi).all(1)
@@ -917,8 +934,29 @@ def _material_changed(a, b, Tr, Ta, rng, n=2000):
         w0 = float(np.rint(winding_number(s.V, s.F, q[None])[0]))
         # inside-out parts and cavities wrap their inside the other way round
         sgn = 1.0 if signed_volume(s.V, s.F) >= 0 else -1.0
-        inside.append(sgn * (w0 + _signed_hits(q, P, T[near])) >= 0.5)
-    return float((inside[0] != inside[1]).mean()) * box
+        solids.append((sgn, w0, T[near]))
+
+    def differ(P):
+        inside = [sgn * (w0 + _signed_hits(q, P, T)) >= 0.5 for sgn, w0, T in solids]
+        return inside[0] != inside[1]
+
+    got = differ(P)
+    if limit is None:
+        return float(got.mean()) * box
+    hits, drawn, most = int(got.sum()), n, SURE_WORK // max(1, sum(len(T) for _, _, T in solids))
+    while not _clear(hits, drawn, limit / max(box, 1e-300)) and 2 * drawn <= most:
+        hits += int(differ(lo + rng.random((drawn, 3)) * (hi - lo)).sum())
+        drawn *= 2
+    return hits / drawn * box
+
+
+def _clear(hits, drawn, share):
+    """Whether hits of so many points say on which side of share the true share lies: Wilson's interval at SURE_ERRORS, which
+    holds with few hits or none too."""
+    z2 = SURE_ERRORS ** 2
+    mid = (hits + z2 / 2) / (drawn + z2)
+    half = SURE_ERRORS / (drawn + z2) * (hits * (drawn - hits) / drawn + z2 / 4) ** 0.5
+    return share < mid - half or share > mid + half
 
 
 def too_many_crossings(k, n_faces):
@@ -926,13 +964,19 @@ def too_many_crossings(k, n_faces):
     return k > SELF_FIX_MAX_CROSSINGS or (k > 50 and k > SELF_FIX_MAX_CROSSINGS_REL * n_faces)
 
 
-def fix_self_intersections(shell, report=NULL):
+def fix_self_intersections(shell, report=NULL, faces=None):
     """MeshFix's full clean-up removes the crossing triangles and patches
     the gaps, but it can also eat into the part elsewhere. So every patch
     it changed is checked against the original solid (where the surface
     crosses itself, a point counts as inside when the surface wraps it at
     least once): a patch that adds or removes material is put back the way
-    it was. Returns the fixed shell, or None."""
+    it was. Returns the fixed shell, or None.
+    faces: the triangles that cross. With DESIGN_FIX_WHERE_CROSSED, a patch that holds none of them, nor a wall lying on
+    another (walls.doubled), mends nothing, and is put back however little it moves: on test part 12 whose two crossings
+    lie at one end, MeshFix also rebuilt a corner 40 mm away, by 0.07 mm, which passes the check below because it is thin on
+    average.
+    (Walls lying on each other don't count as crossing, and MeshFix mends them too. Put back, a hair of one was left to
+    walls.seal, which cuts new corners where the outlines cross: three corners off a part's grid, and the grid was no longer read.)"""
     if shell.n_faces > SELF_FIX_MAX_FACES:
         return None
     try:
@@ -968,10 +1012,18 @@ def fix_self_intersections(shell, report=NULL):
     _, ag = face_normals_areas(shell.V, shell.F[ig])
     _, an = face_normals_areas(fixed.V, fixed.F[inew])
     ok = {}
-    for c in np.unique(lab):
-        dv = _material_changed(shell, fixed, Tg[lab_g == c], Tn[lab_n == c], rng)
+    mending = np.unique(lab)
+    if FIX_WHERE_CROSSED and faces is not None:
+        from mms2c.walls import doubled
+        mending = np.unique(lab_g[np.isin(ig, np.union1d(np.asarray(faces, np.int64), doubled(shell.V, shell.F)))])
+    for c in mending:
         area = max(float(ag[lab_g == c].sum()), float(an[lab_n == c].sum()))
-        if dv <= min(FIX_DEVIATION_REL * size * area, total_tol):
+        lim = min(FIX_DEVIATION_REL * size * area, total_tol)
+        if PATCH_SURE:      # (a sequence of its own: which patches are asked changes no other's answer)
+            dv = _material_changed(shell, fixed, Tg[lab_g == c], Tn[lab_n == c], np.random.default_rng(0), limit=lim)
+        else:
+            dv = _material_changed(shell, fixed, Tg[lab_g == c], Tn[lab_n == c], rng)
+        if dv <= lim:
             ok[c] = dv
     changed = 0.0
     for c in sorted(ok, key=ok.get):
@@ -984,7 +1036,11 @@ def fix_self_intersections(shell, report=NULL):
         return fixed
     if not ok:
         return None
-    report.log(f"Mesh repair changed the shape in {_plural(len(bad), 'place')}; those were put back")
+    moved = len(np.intersect1d(bad, mending))
+    if moved:
+        report.log(f"Mesh repair changed the shape in {_plural(moved, 'place')}; those were put back")
+    if len(bad) > moved:
+        report.log(f"Mesh repair also touched {_plural(len(bad) - moved, 'place')} where nothing crosses; left as in the file")
     # keep the fix only where it was safe: the original triangles plus the
     # good patches. Corners of the new triangles that the unchanged
     # triangles also use get the original's vertex ids.
@@ -1046,10 +1102,11 @@ def _merge_once(bodies, groups, diag, report):
 # ----------------------------------------------------------------------------
 
 
-def prepare_part(tris, repair="auto", remove_debris=True, report=NULL, merge=False, label=""):
+def prepare_part(tris, repair="auto", remove_debris=True, report=NULL, merge=False, label="", joined=False):
     """Check and fix one part. Returns (bodies, info, issues).
     repair: "off" (only check, plus the basic clean-up every conversion
     needs), "auto" or "aggressive" (MeshFix for every open shell).
+    joined: the reader gave corners that are one the same value (meshio.triangles_to_indexed).
     Each step is reported as a stage (with ``label`` after its name), so the
     app can show what is being checked and fixed."""
     fixing = repair != "off"
@@ -1076,7 +1133,7 @@ def prepare_part(tris, repair="auto", remove_debris=True, report=NULL, merge=Fal
                              "Removed them."))
     if not finite.any():
         raise MeshError("This file's triangles have broken coordinates, so it can't be read. Try exporting it again.")
-    V, F = triangles_to_indexed(tris[finite])
+    V, F = triangles_to_indexed(tris[finite], joined=joined)
 
     # 2. squashed / duplicate / back-to-back triangles
     stats = {}
@@ -1274,7 +1331,7 @@ def prepare_part(tris, repair="auto", remove_debris=True, report=NULL, merge=Fal
     out = []
     step("Looking for surfaces that pass through themselves", 0.52, 0.70)
     for s in shells:
-        k, _ = self_intersections(s.V, s.F)
+        k, faces = self_intersections(s.V, s.F)
         s.crossings = k
         if not k:
             out.append(s)
@@ -1291,7 +1348,7 @@ def prepare_part(tris, repair="auto", remove_debris=True, report=NULL, merge=Fal
             many = True
         if fixing and not too_many_crossings(k, s.n_faces):
             step("Fixing surfaces that pass through themselves", 0.70, 0.84)
-        s2 = fix_self_intersections(s, report) if fixing and not too_many_crossings(k, s.n_faces) else None
+        s2 = fix_self_intersections(s, report, faces) if fixing and not too_many_crossings(k, s.n_faces) else None
         if s2 is not None:
             parts = split_shells(s2.V, s2.F)
             left = [self_intersections(p.V, p.F)[0] if p.closed else 0 for p in parts]

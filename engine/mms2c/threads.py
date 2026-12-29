@@ -1,3 +1,7 @@
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): a motion sharpened ahead (EFF_SHARPEN_AHEAD) is
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-14 (report-only; the same output): find tells its caller how many motions
+# screws.motions returned (told), so the body's case can record the thread pass's own answer.
 # Modified 2026-11-24 (profile surfaces; with EFF_SHARPEN_AHEAD=1, the same output): find sharpens every found motion on the worker pool at once (_sharpen_ahead), _read taking them in order.
 """Screw threads: helical surfaces rebuilt exactly.
 
@@ -26,6 +30,7 @@ import os
 import numpy as np
 
 from .accuracy import scale
+from mmm import keptcheck
 ACCURACY = scale("threads")
 
 MIN_FACETS = 30        # a thread has at least this many facets
@@ -435,18 +440,25 @@ class CurveFlank(Flank):
         return s, off, (z - zp) / h.pitch
 
 
-def find(mesh, candidates):
+def find(mesh, candidates, told=None):
     """[(Helical, facets)] for the threads among the candidate facets. The motion and the profile come from the whole
-    surface, whatever made the mesh (screws.py). Only the facets a thread takes are limited to the candidates."""
+    surface, whatever made the mesh (screws.py). Only the facets a thread takes are limited to the candidates. told: a dict
+    that gets "motions", the number of motions screws.motions returned (None when there were too few candidates to look)."""
     from . import screws
     pool = np.asarray(candidates)
+    if told is not None:
+        told["motions"] = None
     if len(pool) < MIN_FACETS:
         return []
     V, F = np.asarray(mesh.pts, float), np.asarray(mesh.tris)
     S, rows = screws.motions(V, F)
+    if told is not None:
+        told["motions"] = len(rows)
     found = []
     ahead = _sharpen_ahead(S, rows) if _SHARPEN_AHEAD and len(rows) >= 2 else None
     for i, r in enumerate(rows):
+        if keptcheck.ON and ahead is not None and ahead[i] is not None:
+            keptcheck.same("threads sharpened ahead", ahead[i], _sharpened(S, V, F, r), f"motion {i}")
         got = _read(mesh, pool, V, F, S, r, sharp=None if ahead is None else ahead[i])
         if got is None:
             continue

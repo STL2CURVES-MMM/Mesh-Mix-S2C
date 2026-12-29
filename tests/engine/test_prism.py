@@ -211,3 +211,38 @@ def test_a_flat_on_a_tube_is_not_taken_into_its_cylinder(tmp_path, mesh):
     M = Mesh(V, F)
     for a in r.arcs:
         assert not (np.abs(M.pts[M.tris[a.tris]][..., 0] - 8.5) < 1e-4).all(axis=1).any()
+
+
+def _closed_strip_cylinder(r, h, n=32):
+    """A capped cylinder tessellated as an Onshape strip: every corner on the two edge circles, caps as fans."""
+    t = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    ring = np.c_[r * np.cos(t), r * np.sin(t)]
+    pts = np.vstack([np.c_[ring, np.zeros(n)], np.c_[ring, np.full(n, h)], [[0, 0, 0], [0, 0, h]]])
+    tris = []
+    for i in range(n):
+        j = (i + 1) % n
+        tris += [[i, j, n + j], [i, n + j, n + i], [2 * n, j, i], [2 * n + 1, n + i, n + j]]
+    return pts, np.array(tris)
+
+
+@pytest.mark.parametrize("r", [152.4, 6.0 * 25.4])
+def test_a_closed_arc_keeps_its_seam_triangles_whatever_the_last_bit(r, monkeypatch):
+    """A closed outline stores its seam point twice; a seam corner ties between the two copies in the nearest-point
+    lookup, and the tie-break moved with the radius's last bit: 152.4 kept all 32 strip facets, 152.39999999999998
+    (6.0 * 25.4) only 30, and the cylinder was refused (2026-12-04)."""
+    from mms2c import features as F, workers as W
+    monkeypatch.setattr(prism, "ON", True)
+    monkeypatch.setattr(W, "get", lambda wait=True: None)
+    pts, tris = _closed_strip_cylinder(r, 254.0)
+    _, feats, _ = F.analyze(pts, tris)
+    cyl = [f for f in feats if getattr(f.model, "kind", None) == "cylinder"]
+    assert len(cyl) == 1 and len(cyl[0].facets) == 32
+
+
+def test_the_seam_counts_as_both_its_indices():
+    P = np.array([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0], [1.0, 0.0]])
+    assert prism._in_span(np.array([4]), 0, 3, P).all()          # (the closing copy, on a stretch that starts at 0)
+    assert prism._in_span(np.array([0]), 2, 4, P).all()          # (the first copy, on a stretch that ends at the close)
+    assert not prism._in_span(np.array([2]), 3, 4, P).any()
+    open_P = P[:-1]
+    assert not prism._in_span(np.array([0]), 2, 3, open_P).any()  # (an open run has no seam)

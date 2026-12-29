@@ -1,3 +1,9 @@
+# Modified 2026-12-27: doubled, which triangles lie on a wall facing the other way (asked by
+# mmm/meshcheck.fix_self_intersections with DESIGN_FIX_WHERE_CROSSED).
+# Modified 2026-12-12 (DESIGN_WALLS_FLOOR, off by default; bandaids stage 1, constants 114 to 118): every length
+# is read from the file's own floor (repair._floor) instead of millimetres: planes, edges and joins 2 floors (as repair's own
+# replacements), an overlap counts when its mean width over the smaller outline passes 2 floors, a triangle has a direction
+# when its height passes 2 floors, and the volume check allows the floor over the walls' area (_lengths, _band).
 """Flat walls of a mesh lying on each other, facing each other with no gap between them.
 
 A mesh can hold two flat walls in one plane, one facing each way, over the same area: the bridging plates in a
@@ -29,6 +35,8 @@ Nothing is kept unless it holds: every remaining triangle covered once, the area
 edge, and the volume unmoved. Otherwise that plane stays as it was. A mesh without such walls comes back untouched.
 """
 
+import os
+
 import numpy as np
 
 NORMAL_DIGITS = 3     # planes share a direction when their unit normals round the same at this many digits
@@ -39,6 +47,39 @@ OVERLAP_MM2 = 1e-3    # mm^2: walls overlapping by less are left alone
 AREA_SLACK = 1e-3     # share of the overlap (and at least OVERLAP_MM2) the rebuilt plane's area may be off by
 VOLUME_SLACK = 1e-6   # share of the mesh's volume sealing may move it by
 FLAT_NORMAL = 1e-9    # twice a triangle's area in mm^2 below which it has no direction of its own
+FROM_FLOOR = os.environ.get("DESIGN_WALLS_FLOOR") == "1"   # (2026-12-12, off by default) the lengths above from the file's floor
+_L = {"floor": None, "plane": PLANE_MM, "edge": ON_EDGE_MM, "join": JOIN_MM}   # (this seal's lengths: _lengths)
+
+
+def _lengths(pts, tris, floor):
+    """(DESIGN_WALLS_FLOOR) This mesh's lengths: the file's floor f (what it can state; repair._floor), corners within 2 f of a
+    plane or an edge on it, corners within 2 f joined (or 1e-5 of the part, as repair's crack). Off: the millimetres above."""
+    if not FROM_FLOOR:
+        return {"floor": None, "plane": PLANE_MM, "edge": ON_EDGE_MM, "join": JOIN_MM}
+    if floor is None:
+        from .repair import _floor
+        floor = _floor(pts, tris)
+    size = float(np.ptp(pts, axis=0).max()) if len(pts) else 0.0
+    return {"floor": floor, "plane": 2 * floor, "edge": 2 * floor, "join": max(2 * floor, 1e-5 * size)}
+
+
+def _outline_len(pts, T):
+    """Length of the outline of triangles T (index rows): their edges met once."""
+    if not len(T):
+        return 0.0
+    e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), axis=1)
+    k, c = np.unique(e, axis=0, return_counts=True)
+    k = k[c == 1]
+    return float(np.linalg.norm(pts[k[:, 0]] - pts[k[:, 1]], axis=1).sum())
+
+
+def _band(pts, tris, a, b):
+    """The overlap rounding alone can make between walls a and b (triangle indices): OVERLAP_MM2, or (DESIGN_WALLS_FLOOR) a band
+    2 floors wide along the smaller of their outlines. An overlap is an area, and the file's rounding makes one only along
+    edges: test part 2's 22 real double walls are 116 to 550 floors wide on average, the funnel's one false one 0.15."""
+    if _L["floor"] is None:
+        return OVERLAP_MM2
+    return 2 * _L["floor"] * min(_outline_len(pts, tris[a]), _outline_len(pts, tris[b]))
 
 
 def _frame(d):
@@ -52,7 +93,11 @@ def _planes(pts, tris):
     a, b, c = pts[tris[:, 0]], pts[tris[:, 1]], pts[tris[:, 2]]
     n = np.cross(b - a, c - a)
     area2 = np.linalg.norm(n, axis=1)
-    idx = np.nonzero(area2 > FLAT_NORMAL)[0]
+    if _L["floor"] is None:
+        idx = np.nonzero(area2 > FLAT_NORMAL)[0]
+    else:      # (a direction when its height over its longest edge passes 2 floors)
+        longest = np.max([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)], axis=0)
+        idx = np.nonzero(area2 > 2 * _L["floor"] * longest)[0]
     if not len(idx):
         return []
     n = n[idx] / area2[idx, None]
@@ -65,7 +110,7 @@ def _planes(pts, tris):
     order = np.lexsort((off, key[:, 2], key[:, 1], key[:, 0]))
     new_dir = np.any(np.diff(key[order], axis=0) != 0, axis=1)
     # (offsets in one direction split where they jump, so a file's rounding can't part one plane at a bin's edge)
-    new_off = np.diff(off[order]) > PLANE_MM
+    new_off = np.diff(off[order]) > _L["plane"]
     cut = np.r_[0, np.nonzero(new_dir | new_off)[0] + 1, len(order)]
     out = []
     for i, j in zip(cut[:-1], cut[1:]):
@@ -103,7 +148,7 @@ def _on_edge(P, a, b):
     rel = P - P[a]
     t = rel @ ab / L2
     dist = np.abs(rel[:, 0] * ab[1] - rel[:, 1] * ab[0]) / np.sqrt(L2)
-    on = np.nonzero((t > 1e-9) & (t < 1 - 1e-9) & (dist < ON_EDGE_MM))[0]
+    on = np.nonzero((t > 1e-9) & (t < 1 - 1e-9) & (dist < _L["edge"]))[0]
     return on[np.argsort(t[on])]
 
 
@@ -137,8 +182,8 @@ def _crossings(A, B, P):
         u = np.full(len(E), -1.0)
         t[ok] = (w[ok, 0] * s[1] - w[ok, 1] * s[0]) / den[ok]
         u[ok] = (w[ok, 0] * r[ok, 1] - w[ok, 1] * r[ok, 0]) / den[ok]
-        lb = ON_EDGE_MM / np.maximum(np.linalg.norm(r, axis=1), 1e-30)
-        lu = ON_EDGE_MM / max(float(np.linalg.norm(s)), 1e-30)
+        lb = _L["edge"] / np.maximum(np.linalg.norm(r, axis=1), 1e-30)
+        lu = _L["edge"] / max(float(np.linalg.norm(s)), 1e-30)
         for i in np.nonzero((t > lb) & (t < 1 - lb) & (u > lu) & (u < 1 - lu))[0]:
             out.append(((a, b), tuple(E[i]), p[i] + t[i] * r[i]))
     return out
@@ -258,7 +303,7 @@ def _rebuild(pts, tris, d, off, ids, up, down, kept_corners, base):
     extra = []
     for _, _, x in _crossings(_chain(F[~is_down], P), _chain(F[is_down], P), P):
         # (several edges can cross at one point: one corner for them all, or they'd be joined by edges of no length)
-        if extra and (((np.array(extra) - x) ** 2).sum(axis=1) < 1e-14).any():
+        if extra and (((np.array(extra) - x) ** 2).sum(axis=1) < (1e-14 if _L["floor"] is None else (2 * _L["floor"]) ** 2)).any():
             continue
         extra.append(x)
     if extra:
@@ -293,7 +338,7 @@ def _rebuild(pts, tris, d, off, ids, up, down, kept_corners, base):
         for i, c in enumerate(L):
             p, q = P[L[i - 1]], P[L[(i + 1) % n]]
             cr = (P[c] - p)[0] * (q - p)[1] - (P[c] - p)[1] * (q - p)[0]
-            if abs(cr) > 1e-9 or c >= n0 or world[c] in kept_corners:
+            if abs(cr) > (1e-9 if _L["floor"] is None else 2 * _L["floor"] * float(np.linalg.norm(q - p))) or c >= n0 or world[c] in kept_corners:
                 keep.append(c)
         if len(keep) >= 3 and _loop_area(keep, P) != 0:
             clean.append(keep)
@@ -333,7 +378,7 @@ def _zip(pts, tris):
         rel = Q - pts[a]
         t = rel @ ab / L2
         dist = np.linalg.norm(rel - np.outer(t, ab), axis=1)
-        on = np.nonzero((t > 1e-9) & (t < 1 - 1e-9) & (dist < ON_EDGE_MM))[0]
+        on = np.nonzero((t > 1e-9) & (t < 1 - 1e-9) & (dist < _L["edge"]))[0]
         if len(on):
             along[(int(a), int(b))] = [int(i) for i in ends[on[np.argsort(t[on])]]]
     if not along:
@@ -391,9 +436,10 @@ def _apply(pts, tris, jobs):
     N = np.vstack(new_tris) if new_tris else np.zeros((0, 3), dtype=np.int64)
     after = float(_areas(P2, N).sum())
     trial = _zip(P2, np.vstack([tris[~gone], N]))
-    slack = max(OVERLAP_MM2, AREA_SLACK * shared_all)
+    slack = max(OVERLAP_MM2 if _L["floor"] is None else sum(_band(pts, tris, j[3], j[4]) for j in jobs), AREA_SLACK * shared_all)
     v0, v1 = _volume(pts, tris), _volume(P2, trial)
-    if abs(after - expected) > slack or _open_count(trial) > _open_count(tris) or abs(v1 - v0) > VOLUME_SLACK * max(abs(v0), 1.0):
+    if abs(after - expected) > slack or _open_count(trial) > _open_count(tris) or abs(v1 - v0) > (VOLUME_SLACK * max(abs(v0), 1.0) if _L["floor"] is None
+                                                                            else max(VOLUME_SLACK * abs(v0), _L["floor"] * float(_areas(pts, tris).sum()))):
         return None
     return P2, trial, before - after
 
@@ -407,9 +453,9 @@ def _join_close(pts, tris, d, off):
     CRACK joins open edges' corners: they are one corner the file wrote twice."""
     from scipy.spatial import cKDTree
 
-    ids = np.nonzero(np.abs(pts[tris] @ d - off).max(axis=1) < 2 * PLANE_MM)[0]
+    ids = np.nonzero(np.abs(pts[tris] @ d - off).max(axis=1) < 2 * _L["plane"])[0]
     corners = np.unique(tris[ids])
-    pairs = cKDTree(pts[corners]).query_pairs(JOIN_MM, output_type="ndarray")
+    pairs = cKDTree(pts[corners]).query_pairs(_L["join"], output_type="ndarray")
     if not len(pairs):
         return None
     to = np.arange(len(pts))
@@ -484,11 +530,11 @@ def _by_surface(pts, tris, job):
     for sa in np.unique(surface[up]):
         a = up[surface[up] == sa]
         for sb in np.unique(surface[down]):
-            if sb != sa and (side[sa][1] > off + PLANE_MM or side[sb][0] < off - PLANE_MM):
+            if sb != sa and (side[sa][1] > off + _L["plane"] or side[sb][0] < off - _L["plane"]):
                 continue
             b = down[surface[down] == sb]
             shared = shared_by(a, b)
-            if shared > OVERLAP_MM2:
+            if shared > _band(pts, tris, a, b):
                 both = inplane[np.isin(surface[inplane], [sa, sb])]
                 out.append((d, off, both, a, b, shared))
     return out
@@ -513,9 +559,9 @@ def _candidates(pts, tris, within_bodies=True):
                 return 0.0
             return _overlap((A, B))
 
-        if shared_by(up, down) <= OVERLAP_MM2:
+        if shared_by(up, down) <= _band(pts, tris, up, down):
             continue
-        inplane = np.nonzero(np.abs(pts[tris] @ d - off).max(axis=1) < 2 * PLANE_MM)[0]
+        inplane = np.nonzero(np.abs(pts[tris] @ d - off).max(axis=1) < 2 * _L["plane"])[0]
         if not within_bodies:
             out.append((d, off, inplane, up, down, shared_by(up, down)))
             continue
@@ -526,18 +572,47 @@ def _candidates(pts, tris, within_bodies=True):
                 continue
             a, b = up[surface[up] == s], down[surface[down] == s]
             shared = shared_by(a, b)
-            if shared > OVERLAP_MM2:
+            if shared > _band(pts, tris, a, b):
                 out.append((d, off, inplane[surface[inplane] == s], a, b, shared))
     return out
 
 
-def seal(pts, tris, within_bodies=True):
+def doubled(pts, tris):
+    """The triangles lying on a wall of the same plane that faces the other way, in the planes seal() would rebuild. A
+    triangle counts when what it shares with that wall is wider, on average along its longest edge, than two steps of the
+    file's 32-bit numbers: a neighbour that only touches the wall shares rounding. (By width, not by OVERLAP_MM2: that is asked
+    of the whole plane, and a hair of a wall may be spread over several places in it.)"""
+    pts = np.asarray(pts, dtype=np.float64)
+    tris = np.asarray(tris, dtype=np.int64)
+    if not len(tris):
+        return np.zeros(0, np.int64)
+    _L.update(_lengths(pts, tris, None))
+    thin = 2.0 * float(np.spacing(np.float32(np.abs(pts[tris]).max())))
+    out = []
+    for d, _, _, up, down, _ in _candidates(pts, tris, within_bodies=False):
+        u, v = _frame(d)
+        P = np.stack([pts @ u, pts @ v], -1)
+        for one, other in ((up, down), (down, up)):
+            B = P[tris[other]]
+            lo, hi = B.min(1), B.max(1)
+            for t in one:
+                A = P[tris[t]]
+                near = (lo <= A.max(0)).all(1) & (hi >= A.min(0)).all(1)
+                if near.any():
+                    longest = float(np.linalg.norm(A - np.roll(A, 1, axis=0), axis=1).max())
+                    if _overlap((A[None], B[near])) > thin * longest:
+                        out.append(int(t))
+    return np.unique(np.array(out, dtype=np.int64))
+
+
+def seal(pts, tris, within_bodies=True, floor=None):
     """(pts, tris, area of wall removed in mm^2, planes sealed). Triangles not in a sealed plane keep their order, new ones
     come after them. pts only gains points, and nothing changes if no walls lie on each other."""
     pts = np.asarray(pts, dtype=np.float64)
     tris = np.asarray(tris, dtype=np.int64)
     if not len(tris):
         return pts, tris, 0.0, 0
+    _L.update(_lengths(pts, tris, floor))
     jobs = _candidates(pts, tris, within_bodies)
     if not jobs:
         return pts, tris, 0.0, 0
@@ -550,7 +625,7 @@ def seal(pts, tris, within_bodies=True):
 
     while True:
         for job in _candidates(pts, tris, within_bodies):
-            key = (tuple(np.round(job[0], NORMAL_DIGITS)), round(job[1] / PLANE_MM), len(job[3]), len(job[4]))
+            key = (tuple(np.round(job[0], NORMAL_DIGITS)), round(job[1] / _L["plane"]), len(job[3]), len(job[4]))
             if key in tried:
                 continue
             tried.add(key)
@@ -559,7 +634,7 @@ def seal(pts, tris, within_bodies=True):
                 joined = _join_close(pts, tris, job[0], job[1])
                 if joined is not None:
                     again = [j for j in _candidates(pts, joined, within_bodies)
-                             if tuple(np.round(j[0], NORMAL_DIGITS)) == key[0] and round(j[1] / PLANE_MM) == key[1]]
+                             if tuple(np.round(j[0], NORMAL_DIGITS)) == key[0] and round(j[1] / _L["plane"]) == key[1]]
                     done = _apply(pts, joined, again) if again else None
             if done is None and within_bodies:
                 # (one pair of the body's closed surfaces at a time: the loop comes back for the next)

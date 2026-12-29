@@ -1,3 +1,24 @@
+# Modified 2026-12-28: a limit's name says how many of the file's floors it is
+# (precision.E_FLOORS, J_FLOORS, limit_e_or_scatter, limit_j; the asm's file_limit, two floors, is edge_limit). No number changes.
+# Modified 2026-12-25 (no code changed): whole_degree_cone's caller, DESIGN_TURNED_EXACT, stands on through
+# stl2curves.STANDING.
+# Modified 2026-12-24 (called only by cad._turned_straight, part of DESIGN_TURNED_EXACT, off by default):
+# whole_degree_cone, a cone on the axis it has with the whole-degree half-angle its corners allow (_settle_cone may take a neighbour's axis).
+# Modified 2026-12-23 (the same output for a single shell): a shell's touching distance travels with the
+# shell (seg.touch, set by set_touch_floor; contact(), contact_rows() take it), not in the module, where it outlived its shell: a
+# later shell, mesh or test in the same process used the floor of whichever Segmenter was made last.
+# Modified 2026-12-12 (DESIGN_TOUCH_FILE, off by default; a fixed number replaced): two surfaces touch when within
+# 2 of the file's floors, not 1e-7 mm (set_touch_floor, _touching): float32 writing misses designed tangents by up to 0.4 floors.
+# Modified 2026-12-12 (DESIGN_NOISE_FILE, off by default; a fixed number replaced): the noise veto's floor is the
+# file's own (_file_floor), not 2e-5 mm.
+# Modified 2026-12-20: DESIGN_PLANE_LEVEL, standing through
+# stl2curves.STANDING; off in the code, "0" is the way back.
+# Modified 2026-12-19 (DESIGN_PLANE_LEVEL, off by default): a plane whose direction _directions snaps keeps
+# its level on its own corners: the level its corners fit under the snapped normal, weighted by the area each corner stands for
+# (as cad._rebuild_regions refits it), not their plain mean, which one stray corner among seven dragged 5.5 file limits off
+# torque's plane; and the snap is refused for a plane any of whose corners it would put farther off than before by more than the
+# file's limit, against the nearer of the plane as it stands and the plane its corners fit, so no creep over build rounds
+# (_plane_mid, _plane_keeps).
 """Surfaces that agree with each other, as a designer's do. Written for the merged engine, 2026-11-02.
 
 Each surface is fitted to its own triangles, so two walls drawn parallel differ by a few thousandths
@@ -36,6 +57,8 @@ _STEADY = os.environ.get("EFF_REG_STEADY", "0") in ("1", "2")     # group D tria
 _STEADY_STILL = os.environ.get("EFF_REG_STEADY") == "2"           # ... and a move too small to tell (_moves_too_little)
 STEADY_TOL = 1e-5       # tolerances: (EFF_REG_STEADY=2) a surface whose own corners are moved less than this keeps its place
 STEADY = collections.Counter()      # (EFF_REG_STEADY) prims kept and moved, for the build's log
+PLANE_LEVEL = os.environ.get("DESIGN_PLANE_LEVEL", "0") == "1"   # (adopted 12-20, standing through mms2c.STANDING; off in the code) a snapped plane keeps its level on its corners (_plane_mid, _plane_keeps)
+PLANE_LEVEL_TALLY = collections.Counter()   # (DESIGN_PLANE_LEVEL) snaps levelled and refused, for the build's log
 _STEADY_FIELDS = {"plane": ("origin", "n"), "cylinder": ("a", "d", "r"), "cone": ("apex", "d", "alpha"),
                   "sphere": ("c", "r"), "torus": ("c", "d", "R", "r")}
 
@@ -89,12 +112,28 @@ def _still_fits(seg, reg, prim, lim):
     import os
     if os.environ.get("DESIGN_NOISE_VETO") == "1":
         own = float(np.abs(reg.prim.distance(P)).max())
-        lim = min(lim, max(NOISE_K * own, NOISE_FLOOR))
+        lim = min(lim, max(NOISE_K * own, _file_floor(seg) if NOISE_FILE else NOISE_FLOOR))
     return float(np.abs(prim.distance(P)).max()) <= lim
 
 
 NOISE_K = 3.0           # times its corners' present worst distance a changed surface may stand off them
 NOISE_FLOOR = 2e-5      # mm: ... and this much at least (a float32 file's rounding at 100 mm)
+NOISE_FILE = os.environ.get("DESIGN_NOISE_FILE") == "1"   # (2026-12-12, off by default) the file's own floor in NOISE_FLOOR's place
+
+
+def _file_floor(seg):
+    """(DESIGN_NOISE_FILE) The least the file can state (mmm.precision's floor: its number format's spacing at the part's size,
+    its writer's rounding, or its decimal grid), from the precision the shell measured for tier 1, else measured here on the
+    shell's corners once. NOISE_FLOOR was that reading for a float32 file at 100 mm: 10 times too tight on a part ten times
+    the size, 25 times too loose in an inch file."""
+    p = getattr(seg, "precision", None)
+    if p is not None:
+        return p.floor()
+    f = getattr(seg, "_noise_floor", None)
+    if f is None:
+        from . import precision as _prec
+        f = seg._noise_floor = _prec.of_mesh(seg.V, seg.F, [], name="MMM's shell").floor()
+    return f
 
 
 def _with_axis(prim, d, pivot):
@@ -207,7 +246,8 @@ def _directions(seg, regs, lim):
     for g in groups:
         c = snapped(g["sum"])
         members = g["members"]
-        mids = [_on_faces(seg, reg).mean(0) for reg in members]
+        mids = [_plane_mid(seg, reg) if PLANE_LEVEL and reg.kind == "plane" else _on_faces(seg, reg).mean(0)
+                for reg in members]
         if consensus and len(members) > 1:
             # (the direction the members' corners agree on: the candidate the most area still fits; see
             # probes/patch_dirconsensus89.py for the trace on part 001)
@@ -227,7 +267,55 @@ def _directions(seg, regs, lim):
                     best = (score, cand)
             c = best[1]
         for reg, mid in zip(members, mids):
-            _set(seg, reg, turned(reg, c, mid), lim)
+            p = turned(reg, c, mid)
+            if PLANE_LEVEL and reg.kind == "plane" and p is not reg.prim:
+                if not _plane_keeps(seg, reg, p):
+                    PLANE_LEVEL_TALLY["snaps refused (a corner farther off than before by more than the file's limit)"] += 1
+                    continue
+                PLANE_LEVEL_TALLY["snaps levelled on their corners"] += 1
+            _set(seg, reg, p, lim)
+
+
+def _plane_mid(seg, reg):
+    """(DESIGN_PLANE_LEVEL) The point a plane turned to a snapped normal passes through: its corners' centre weighted by the mesh
+    area each stands for (cad.region_points, the weights cad._rebuild_regions refits planes with), so the level that fits the corners
+    under any normal through it. The plain mean let one corner of a sliver, 38 file limits off torque's plane, carry the plane 5.5
+    file limits off the other six."""
+    rp = getattr(seg, "region_points", None)
+    if rp is None:
+        return _on_faces(seg, reg).mean(0)
+    P, _, _, W = rp(np.asarray(reg.faces, dtype=np.int64), True)
+    return (P * W[:, None]).sum(0) / W.sum()
+
+
+def _limit_e_or_scatter(seg):
+    """4 floors or the flats' scatter (cad.Segmenter._limit_e_or_scatter, the shared precision), or None where the shell can't give it."""
+    f = getattr(seg, "_limit_e_or_scatter", None)
+    return float(f()) if f is not None else None
+
+
+def _plane_keeps(seg, reg, p):
+    """(DESIGN_PLANE_LEVEL) A plane may take a snapped direction only if none of its own corners stands farther off it than before
+    by more than the file's limit: a designer's plane keeps to the triangles on it (no number of our own: the file's limit is what
+    its corners can state). "Before" is the nearer, corner by corner, of the plane as it stands and the plane its corners fit
+    (area-weighted, as cad._rebuild_regions refits it): regularise runs again in each build round and re-snaps from where the last
+    round left the plane, and test part 1's plane 87 (four coplanar corners) crept 0.67 -> 0.87 -> 0.97 -> 1.12 file limits off them in
+    three rounds, no round past one limit."""
+    lim = _limit_e_or_scatter(seg)
+    if lim is None:
+        return True
+    from .fitting import Plane
+    rp = getattr(seg, "region_points", None)
+    if rp is not None:
+        P, _, _, W = rp(np.asarray(reg.faces, dtype=np.int64), True)
+    else:
+        P = _on_faces(seg, reg)
+        W = np.ones(len(P))
+    d0 = np.abs(reg.prim.distance(P))
+    if len(P) >= 3:
+        d0 = np.minimum(d0, np.abs(Plane.fit(P, None, W=W).distance(P)))
+    d1 = np.abs(p.distance(P))
+    return bool((d1 <= d0 + lim).all())
 
 
 def _places(seg, regs, tol, lim):
@@ -485,6 +573,21 @@ def _settle_cone(seg, labels, regions, r, tol):
     return True
 
 
+def whole_degree_cone(prim, P, lim):
+    """The cone with the whole-degree half-angle nearest a cone's own, on the same axis, its apex put where its corners P say;
+    None where a corner would stand off it by more than lim (_settle_cone's rule, without a neighbour's axis to choose)."""
+    whole = float(np.radians(round(float(np.degrees(prim.alpha)))))
+    if not 0.0 < whole < np.pi / 2:
+        return None
+    rel = P - prim.apex
+    h = rel @ prim.d
+    rho = np.linalg.norm(rel - np.outer(h, prim.d), axis=1)
+    p = copy.copy(prim)
+    p.alpha = whole
+    p.apex = prim.apex + float(np.mean(h - rho / np.tan(whole))) * prim.d
+    return p if float(np.abs(p.distance(P)).max()) <= lim else None
+
+
 def regularise(seg, labels, regions):
     """Settles the regions' simple surfaces with each other (see above). Regions' prims are replaced,
     never altered in place, so a surface shared with another pass stays as it was."""
@@ -516,13 +619,14 @@ def regularise(seg, labels, regions):
                 _settle_cone(seg, labels, regions, r, tol)
 
 
-def contact_rows(prims, x):
+def contact_rows(prims, x, touching=None):
     """For surfaces touching smoothly, which leave a point free to slide across their line of contact:
-    rows (unit vector, amount) that hold it on that line. [] when none touch exactly."""
+    rows (unit vector, amount) that hold it on that line. [] when none touch exactly. touching: the shell's touching
+    distance (seg.touch), as contact() takes it."""
     out = []
     for i, a in enumerate(prims):
         for b in prims[i + 1:]:
-            line = contact(a, b)
+            line = contact(a, b, touching)
             if line is None:
                 continue
             if line[0] == "line":
@@ -549,6 +653,34 @@ def contact_rows(prims, x):
 
 
 TOUCHING = 1e-7         # mm: surfaces this close to touching along a line are touching there
+TOUCH_FILE = os.environ.get("DESIGN_TOUCH_FILE") == "1"   # (2026-12-12, off by default) 2 floors of the file in TOUCHING's place
+TOUCH_UNSET = [0]       # (DESIGN_TOUCH_FILE) contact() calls given no shell's distance (they use TOUCHING): should stay 0 in a conversion
+
+
+def touch_floor(seg):
+    """(DESIGN_TOUCH_FILE) Two surfaces touch when within 2 of the file's floors (_file_floor) of it: each was fitted to corners
+    written at most a floor off, so a designed tangent can miss by up to 2. On test part 26 and test part 2's obj_1 every pair
+    within 1e-4 was a cylinder drawn tangent to a plane (3.3 and 0.495 exactly) that the float32 writing missed by 0.006 to 0.4
+    floors; 1e-7 caught only those that missed by less than 1e-7, and it would catch none at 25.4 times the size. None without
+    the switch."""
+    return 2.0 * _file_floor(seg) if TOUCH_FILE else None
+
+
+def set_touch_floor(seg):
+    """(DESIGN_TOUCH_FILE) The shell's touching distance, kept on the shell (seg.touch) for whatever reads it for this shell:
+    its own pooling (Segmenter._pool_pieces) and its assembler (build_cad_shell gives it to the CADAssembler). Until 12-23 it was
+    a module value, and every later reader in the process took the floor of the Segmenter made last."""
+    seg.touch = touch_floor(seg)
+
+
+def _touching(touching=None):
+    """The distance contact() uses: the shell's, when given; else TOUCHING (and, with the switch on, a count in TOUCH_UNSET:
+    a caller that should have passed its shell's distance)."""
+    if touching is not None:
+        return touching
+    if TOUCH_FILE:
+        TOUCH_UNSET[0] += 1
+    return TOUCHING
 
 
 def line_normal(a, b):
@@ -561,21 +693,22 @@ def line_normal(a, b):
     return c / np.linalg.norm(c)
 
 
-def contact(a, b):
+def contact(a, b, touching=None):
     """Where two surfaces touch smoothly: ("line", point, direction), ("circle", centre, axis, radius),
-    or None."""
+    or None. touching: the shell's touching distance (seg.touch; None: TOUCHING)."""
+    touching = _touching(touching)
     if a.kind != "plane" and b.kind == "plane":
         a, b = b, a
     if a.kind == "plane" and b.kind == "cylinder":
         if abs(float(a.n @ b.d)) > 1e-9:
             return None
         s = float((b.a - a.origin) @ a.n)
-        if abs(abs(s) - b.r) > TOUCHING:
+        if abs(abs(s) - b.r) > touching:
             return None
         return "line", b.a - s * a.n, b.d
     if a.kind == "plane" and b.kind == "cone":
         c = float(a.n @ b.d)
-        if abs(abs(c) - np.sin(b.alpha)) > 1e-9 or abs(float((b.apex - a.origin) @ a.n)) > TOUCHING:
+        if abs(abs(c) - np.sin(b.alpha)) > 1e-9 or abs(float((b.apex - a.origin) @ a.n)) > touching:
             return None
         g = np.cross(a.n, np.cross(b.d, a.n))
         L = float(np.linalg.norm(g))
@@ -586,7 +719,7 @@ def contact(a, b):
         if abs(abs(float(a.n @ b.d)) - 1.0) > 1e-12:
             return None
         s = float((b.c - a.origin) @ a.n)
-        if abs(abs(s) - b.r) > TOUCHING:
+        if abs(abs(s) - b.r) > touching:
             return None
         return "circle", b.c - s * a.n, b.d, b.R
     if a.kind == "cylinder" and b.kind == "cylinder":
@@ -598,9 +731,9 @@ def contact(a, b):
         if dist < 1e-9:
             return None
         u = c / dist
-        if abs(dist - (a.r + b.r)) <= TOUCHING:
+        if abs(dist - (a.r + b.r)) <= touching:
             return "line", a.a + a.r * u, a.d
-        if abs(dist - abs(a.r - b.r)) <= TOUCHING:
+        if abs(dist - abs(a.r - b.r)) <= touching:
             sg = 1.0 if a.r > b.r else -1.0
             return "line", a.a + sg * a.r * u, a.d
         return None
@@ -610,9 +743,9 @@ def contact(a, b):
             return None
         off = to.c - cy.a
         off = off - float(off @ cy.d) * cy.d
-        if float(np.linalg.norm(off)) > TOUCHING:
+        if float(np.linalg.norm(off)) > touching:
             return None
-        if abs(to.R + to.r - cy.r) <= TOUCHING or abs(to.R - to.r - cy.r) <= TOUCHING:
+        if abs(to.R + to.r - cy.r) <= touching or abs(to.R - to.r - cy.r) <= touching:
             return "circle", to.c, to.d, cy.r
         return None
     return None
