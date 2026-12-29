@@ -81,6 +81,9 @@ def assemble(ver):
     shutil.copytree(ENGINE_DIST, os.path.join(APP_DIR, "engine"), symlinks=True)
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "VERSION"):
         shutil.copy2(os.path.join(ROOT, name), APP_DIR)
+    # the FreeCAD add-on, which Settings > Advanced installs into FreeCAD (freecad_addon.py)
+    shutil.copytree(os.path.join(ROOT, "freecad_addon", "MeshMixS2C"), os.path.join(APP_DIR, "freecad_addon", "MeshMixS2C"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
 
 
 def smoke_test(ver):

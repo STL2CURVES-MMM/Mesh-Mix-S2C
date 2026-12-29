@@ -160,6 +160,10 @@ class SelfTest(QObject):
         env = os.environ
         w.resize(*self.size)
         yield 1.0
+        # (the FreeCAD add-on's install, update and remove, into a stand-in for FreeCAD's folder; the built app's own bundled
+        # copy, so a build that left it out fails here)
+        from . import freecad_addon
+        self.note("freecad-addon", freecad_addon.self_test(freecad_addon.bundled_folder()))
         s.preset = "auto"
         s.quality = 0.7
         s.autoQuality = True

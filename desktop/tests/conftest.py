@@ -17,6 +17,8 @@ os.environ["MMM_NO_SINGLE_INSTANCE"] = "1"
 os.environ.pop("MMM_SELFTEST", None)
 os.environ.pop("MMM_UPDATE_URL", None)
 os.environ.pop("APPIMAGE", None)
+# (never the FreeCAD of whoever runs the tests: a folder that is not there)
+os.environ["MMM_FREECAD_MOD"] = os.path.join(HERE, "no-freecad-here", "Mod")
 
 
 @pytest.fixture(scope="session")

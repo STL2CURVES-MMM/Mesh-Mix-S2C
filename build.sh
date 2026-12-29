@@ -51,6 +51,10 @@ cp app/Resources/install-update.sh "$APP/Contents/Resources/install-update.sh"
 cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 [[ -f LICENSE ]] && cp LICENSE "$APP/Contents/Resources/"
 ditto "$ROOT/engine/build/dist/mmm-engine" "$APP/Contents/Resources/engine"
+# the FreeCAD add-on, to copy into FreeCAD by hand (README.md, "FreeCAD add-on")
+mkdir -p "$APP/Contents/Resources/freecad_addon"
+rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude '.DS_Store' \
+  "$ROOT/freecad_addon/MeshMixS2C" "$APP/Contents/Resources/freecad_addon/"
 
 echo "==> Signing (ad-hoc)"
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || codesign --force --deep --sign - "$APP"

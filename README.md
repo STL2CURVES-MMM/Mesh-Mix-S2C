@@ -159,6 +159,20 @@ Higher quality gives smooth surfaces more detail, but takes longer.
 
 **Best quality keeps fine detail.** In the *Best quality* part of the slider (85% and up), organic shapes get more surfaces the denser the mesh is, so sculpted texture like cracks, scales and tool marks survives. At the far right the surfaces stay within a few hundredths of a millimeter of a typical sculpt. Dense meshes then make much bigger STEP files and take a lot longer: a 2-million-triangle bust took about 20 minutes and made a 130 MB file, instead of about 8 minutes and 25 MB. When that's about to happen, a warning under the slider gives the expected file size. It needs a few GB of memory. A **Smooth surface limit** (Advanced) turns it off.
 
+### FreeCAD add-on
+
+Adds a *Mesh to Curved Solid* command to FreeCAD's Part and Mesh workbenches (FreeCAD 1.0 or later). It converts the selected meshes, or mesh files, with this app's engine and puts each solid where its mesh is. The app must stay installed; nothing is installed into FreeCAD's Python.
+
+**Windows and Linux:** **Settings → Advanced → FreeCAD add-on → Install**, then restart FreeCAD. *Update* and *Remove* are in the same place. (A Flatpak or Snap FreeCAD can't use it.)
+
+**On a Mac, or by hand:**
+
+1. Find the add-on's folder, `MeshMixS2C`. On a Mac, right-click *Mesh Mix-S2C* in Applications → **Show Package Contents** → `Contents/Resources/freecad_addon`. Elsewhere, take `freecad_addon/MeshMixS2C` from this repository.
+2. In FreeCAD, open **View → Panels → Python console**, type `App.getUserAppDataDir()` and press Enter. It names FreeCAD's own folder.
+3. In that folder, open `Mod`, or make it if it isn't there.
+4. Copy `MeshMixS2C` into `Mod`, in place of an older one.
+5. Restart FreeCAD.
+
 ### Themes
 
 The gear button at the top of the file list opens Settings, where you can pick Dark (the default), Light, Original (1.6.0's look) or Match system, and an accent colour.
@@ -208,6 +222,7 @@ Pushing a tag such as `v2.0.1` (matching `VERSION`), or running the workflow wit
 - `engine/mmm/` and `engine/mms2c/`: the Python conversion engine (OpenCASCADE via OCP): Manifold Mesh Mix's, and what came from stl2curves together with the merged pipeline (`engine/mms2c/merged.py`). Run it directly with `.venv/bin/python engine/mmm_engine.py convert part.stl --preset auto`.
 - `app/Sources/`: the SwiftUI Mac app. `app/Tests/update_test.py` tests its self-update.
 - `desktop/mmm_app/`: the Windows/Linux app; `desktop/packaging/`: its installer and AppImage files; `desktop/tests/`: unit tests, the scripted self-test checker and update tests.
+- `freecad_addon/MeshMixS2C/`: the FreeCAD add-on, which runs the installed app's engine; the Windows/Linux app installs it (`desktop/mmm_app/freecad_addon.py`).
 - `tests/`: test-model generator (`make_models.py`, creates `tests/models/`), test suite (`run_suite.py`, with `render.py` for its pictures), `measure_detail.py`, which measures how closely a STEP file follows its mesh, the engine's unit tests (`tests/engine/`) and a smoke test of the merged engine (`smoke_merged.py`).
 - `tools/`: the icon and logo makers, and `tools/diagnostics/`, one-off scripts kept from past investigations.
 

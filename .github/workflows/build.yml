@@ -87,7 +87,9 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24"
           .venv/bin/python desktop/tests/run_selftest.py dist-desktop/MeshMix-S2C-*-Linux-x86_64.AppImage selftest-linux
           --files fixtures/cad_bracket_fillets.stl fixtures/two_parts.3mf "fixtures/Peça ção teste.stl" fixtures/organic_metaballs.stl "fixtures/Messy cube.stl"
-          --big tests/models/huge_scan_blob.stl
+          --big tests/models/huge_scan_blob.stl --expect-freecad-addon
+      - name: The AppImage as the engine (how the FreeCAD add-on starts it)
+        run: test "$(dist-desktop/MeshMix-S2C-*-Linux-x86_64.AppImage --engine version)" = "$(cat VERSION)"
       - name: Self-update test (AppImage)
         run: xvfb-run -a -s "-screen 0 1600x1000x24" .venv/bin/python desktop/tests/appimage_update_test.py dist-desktop/MeshMix-S2C-*-Linux-x86_64.AppImage
       - uses: actions/upload-artifact@v4
@@ -149,7 +151,7 @@ jobs:
           .venv/Scripts/python.exe desktop/tests/run_selftest.py dist-desktop/ManifoldMeshMix/ManifoldMeshMix.exe selftest-windows
           --unicode-temp
           --files fixtures/cad_bracket_fillets.stl fixtures/two_parts.3mf "fixtures/Peça ção teste.stl" fixtures/organic_metaballs.stl "fixtures/Messy cube.stl"
-          --big tests/models/huge_scan_blob.stl
+          --big tests/models/huge_scan_blob.stl --expect-freecad-addon
       - name: Install, self-update and uninstall test
         run: .venv/Scripts/python.exe desktop/tests/windows_update_test.py dist-desktop/MeshMix-S2C-*-Windows-x64-Setup.exe
       - uses: actions/upload-artifact@v4
