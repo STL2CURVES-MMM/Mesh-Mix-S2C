@@ -2,6 +2,7 @@
 when something went wrong.
 
     python check_selftest.py OUTPUT_DIR [--convert-only] [--expect-update available|current] [--expect-fusion-addin]
+        [--expect-freecad-addon]
 
 Works for the Windows/Linux app and the Mac app (same report format).
 """
@@ -43,6 +44,8 @@ def main():
     ap.add_argument("--expect-update", default=None)
     ap.add_argument("--expect-fusion-addin", action="store_true",
                     help="the Mac app: install, update and remove of the Fusion add-in into a stand-in folder")
+    ap.add_argument("--expect-freecad-addon", action="store_true",
+                    help="install, update and remove of the FreeCAD add-on into a stand-in folder (Windows and Linux)")
     args = ap.parse_args()
     with open(os.path.join(args.dir, "report.json"), encoding="utf-8") as fh:
         report = json.load(fh)
@@ -125,6 +128,14 @@ def main():
             fail(problems, f"the Fusion add-in test failed: {f.get('problems')}")
         else:
             print("Fusion add-in:", f.get("bundled_version"), sorted(f.get("steps", {})))
+    if args.expect_freecad_addon:
+        f = ev.get("freecad-addon")
+        if f is None:
+            fail(problems, "the FreeCAD add-on test didn't run")
+        elif f.get("ok") is not True:
+            fail(problems, f"the FreeCAD add-on test failed: {f.get('problems')}")
+        else:
+            print("FreeCAD add-on:", f.get("bundled_version"), sorted(f.get("steps", {})))
     shots = sorted(glob.glob(os.path.join(args.dir, "*.png")))
     if len(shots) < 5:
         fail(problems, f"only {len(shots)} screenshots")

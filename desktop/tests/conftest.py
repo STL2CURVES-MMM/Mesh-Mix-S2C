@@ -19,6 +19,8 @@ os.environ.pop("MMM_UPDATE_URL", None)
 os.environ.pop("APPIMAGE", None)
 # (never the Fusion of whoever runs the tests: a folder that is not there)
 os.environ["MMM_FUSION_ADDINS"] = os.path.join(HERE, "no-fusion-here", "AddIns")
+# (never the FreeCAD of whoever runs the tests: a folder that is not there)
+os.environ["MMM_FREECAD_MOD"] = os.path.join(HERE, "no-freecad-here", "Mod")
 
 
 @pytest.fixture(scope="session")

@@ -177,6 +177,70 @@ class FusionAddinRow(QWidget):
         self.refresh()
 
 
+class FreecadAddonRow(QWidget):
+    """Settings > Advanced: the FreeCAD add-on's state, with Install, Update and Remove (freecad_addon.py). Opt-in: nothing is
+    copied into FreeCAD until one is pressed."""
+
+    INSTALLED_NOTE = "Installed. FreeCAD shows it in the Part and Mesh workbenches at its next start."
+    REMOVED_NOTE = "Removed. FreeCAD stops showing it at its next start."
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.state = Label("", 11, color=theme.TEXT_DIM)
+        self.install = GhostButton("Install")
+        self.update_btn = GhostButton("Update")
+        self.remove = GhostButton("Remove")
+        self.install.clicked.connect(lambda: self._act("install", self.INSTALLED_NOTE))
+        self.update_btn.clicked.connect(lambda: self._act("install", self.INSTALLED_NOTE))
+        self.remove.clicked.connect(lambda: self._act("remove", self.REMOVED_NOTE))
+        self.note = Label("", 10.5, color=theme.TEXT_FAINT, wrap=True)
+        self.head = QWidget()
+        self.head.setLayout(hbox(Label("FreeCAD add-on", 12), None, self.state))
+        self.setLayout(vbox(self.head, hbox(self.install, self.update_btn, self.remove, None, spacing=6), self.note,
+                            spacing=6))
+        self._message = None
+        self.refresh()
+
+    def showEvent(self, e):
+        self.refresh()
+        super().showEvent(e)
+
+    def refresh(self):
+        from . import freecad_addon as fc
+        addon = fc.FreecadAddon.current()
+        state, have, ours = addon.status()
+        text = {fc.FREECAD_NOT_FOUND: "FreeCAD not found", fc.NOT_INSTALLED: "Not installed",
+                fc.INSTALLED: f"Installed (version {have})", fc.UPDATE_AVAILABLE: f"Update available ({have} → {ours})",
+                fc.NOT_BUNDLED: "Not included in this build"}[state]
+        self.state.setText(text)
+        self.state.set_color(theme.GOOD if state == fc.INSTALLED else theme.WARN if state == fc.UPDATE_AVAILABLE
+                             else theme.TEXT_DIM)
+        self.head.setToolTip("Adds a “Mesh to Curved Solid” command to FreeCAD that converts meshes with this app’s engine."
+                             + (f"\nIts folder: {addon.installed_folder}" if addon.mod_folder else ""))
+        self.install.setVisible(state == fc.NOT_INSTALLED)
+        self.update_btn.setVisible(state == fc.UPDATE_AVAILABLE)
+        self.remove.setVisible(state in (fc.UPDATE_AVAILABLE, fc.INSTALLED))
+        if self._message is None:
+            note = {fc.FREECAD_NOT_FOUND: "FreeCAD’s folder wasn’t found. Start FreeCAD once, then come back here."
+                                          + (" (A Flatpak or Snap FreeCAD can’t use the add-on.)" if system.IS_LINUX else ""),
+                    fc.UPDATE_AVAILABLE: "This app has a newer add-on than the one in FreeCAD. It isn’t replaced until "
+                                         "you press Update."}.get(state, "")
+            self.note.set_color(theme.TEXT_FAINT)
+            self.note.setText(note)
+        self.note.setVisible(bool(self.note.text()))
+
+    def _act(self, what, done):
+        from . import freecad_addon as fc
+        try:
+            getattr(fc.FreecadAddon.current(), what)()
+            self._message, failed = done, False
+        except (OSError, fc.NotOurs) as e:
+            self._message, failed = f"Couldn’t change the add-on: {e}", True
+        self.note.setText(self._message)
+        self.note.set_color(theme.BAD if failed else theme.TEXT_FAINT)
+        self.refresh()
+
+
 class SettingsPanel(QWidget):
     def __init__(self, model, settings, parent=None):
         super().__init__(parent)
@@ -305,6 +369,9 @@ class SettingsPanel(QWidget):
             body.addWidget(Divider())
             self.fusion = FusionAddinRow()
             body.addWidget(self.fusion)
+        body.addWidget(Divider())
+        self.freecad = FreecadAddonRow()
+        body.addWidget(self.freecad)
         self.adv_body.setLayout(body)
         self.adv_body.hide()
         self.advanced.lay.addWidget(self.adv_body)

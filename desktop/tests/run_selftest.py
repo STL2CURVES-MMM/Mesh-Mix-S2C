@@ -2,6 +2,7 @@
 
     python run_selftest.py APP_PROGRAM OUTPUT_DIR [--files a.stl b.3mf ...] [--big big.stl]
                            [--unicode-temp] [--convert-only] [--update-url URL --expect-update STATE] [--expect-fusion-addin]
+                           [--expect-freecad-addon]
 
 APP_PROGRAM is the Windows/Linux app (ManifoldMeshMix.exe, the AppImage)
 or the Mac app's executable (…/Mesh Mix-S2C.app/Contents/MacOS/ManifoldMeshMix).
@@ -29,6 +30,7 @@ def main():
     ap.add_argument("--update-url", default=None)
     ap.add_argument("--expect-update", default=None)
     ap.add_argument("--expect-fusion-addin", action="store_true")
+    ap.add_argument("--expect-freecad-addon", action="store_true")
     ap.add_argument("--timeout", type=int, default=3600)
     args = ap.parse_args()
     out = os.path.abspath(args.out)
@@ -58,6 +60,8 @@ def main():
         cmd += ["--expect-update", args.expect_update]
     if args.expect_fusion_addin:
         cmd.append("--expect-fusion-addin")
+    if args.expect_freecad_addon:
+        cmd.append("--expect-freecad-addon")
     c = subprocess.run(cmd)
     if r.returncode != 0:
         print(f"FAIL: the app exited with code {r.returncode}")

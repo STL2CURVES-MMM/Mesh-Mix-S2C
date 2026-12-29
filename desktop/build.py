@@ -86,6 +86,9 @@ def assemble(ver):
     if IS_WINDOWS:
         shutil.copytree(os.path.join(ROOT, "fusion_addin", "MeshMixS2C"), os.path.join(APP_DIR, "fusion_addin", "MeshMixS2C"),
                         ignore=shutil.ignore_patterns("__pycache__"))
+    # the FreeCAD add-on, which Settings > Advanced installs into FreeCAD (freecad_addon.py)
+    shutil.copytree(os.path.join(ROOT, "freecad_addon", "MeshMixS2C"), os.path.join(APP_DIR, "freecad_addon", "MeshMixS2C"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
 
 
 def smoke_test(ver):

@@ -164,6 +164,10 @@ class SelfTest(QObject):
         # bundled copy, so a build that left it out fails here)
         from . import fusion_addin
         self.note("fusion-addin", fusion_addin.self_test(fusion_addin.bundled_folder()))
+        # (the FreeCAD add-on's install, update and remove, into a stand-in for FreeCAD's folder; the built app's own bundled
+        # copy, so a build that left it out fails here)
+        from . import freecad_addon
+        self.note("freecad-addon", freecad_addon.self_test(freecad_addon.bundled_folder()))
         s.preset = "cad"
         s.quality = 0.7
         s.autoQuality = True

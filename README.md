@@ -165,6 +165,20 @@ Higher quality gives smooth surfaces more detail, but takes longer.
 
 **Settings → Advanced → Fusion add-in** (on Windows **Advanced**, in the column on the right) installs a *Mesh to Curved Solid* command into Autodesk Fusion. It converts mesh bodies inside Fusion with this app's engine and puts the solid where the mesh is. Press **Install**: Fusion picks it up at its next start, or at once from *Utilities → Add-Ins → Scripts and Add-Ins*. When a newer app brings a newer add-in, the row says *Update available*; it isn't replaced until you press **Update**. **Remove** deletes only the add-in's own folder. Nothing is installed unless you press a button, and no Autodesk App Store is involved. The command shows up under *Insert*, *Utilities → Add-Ins* and next to Fusion's own *Convert Mesh*.
 
+### FreeCAD add-on
+
+Adds a *Mesh to Curved Solid* command to FreeCAD's Part and Mesh workbenches (FreeCAD 1.0 or later). It converts the selected meshes, or mesh files, with this app's engine and puts each solid where its mesh is. The app must stay installed; nothing is installed into FreeCAD's Python.
+
+**Windows and Linux:** **Settings → Advanced → FreeCAD add-on → Install**, then restart FreeCAD. *Update* and *Remove* are in the same place. (A Flatpak or Snap FreeCAD can't use it.)
+
+**On a Mac, or by hand:**
+
+1. Find the add-on's folder, `MeshMixS2C`. On a Mac, right-click *Mesh Mix-S2C* in Applications → **Show Package Contents** → `Contents/Resources/freecad_addon`. Elsewhere, take `freecad_addon/MeshMixS2C` from this repository.
+2. In FreeCAD, open **View → Panels → Python console**, type `App.getUserAppDataDir()` and press Enter. It names FreeCAD's own folder.
+3. In that folder, open `Mod`, or make it if it isn't there.
+4. Copy `MeshMixS2C` into `Mod`, in place of an older one.
+5. Restart FreeCAD.
+
 ### Themes
 
 The gear button at the top of the file list opens Settings, where you can pick Dark (the default), Light, Original (1.6.0's look) or Match system, and an accent colour.
@@ -215,6 +229,7 @@ Pushing a tag such as `v2.0.1` (matching `VERSION`), or running the workflow wit
 - `app/Sources/`: the SwiftUI Mac app. `app/Tests/update_test.py` tests its self-update.
 - `fusion_addin/MeshMixS2C/`: the Autodesk Fusion add-in (MIT), bundled in the Mac and Windows apps, which can install it (`app/Sources/FusionAddin.swift`, `desktop/mmm_app/fusion_addin.py`).
 - `desktop/mmm_app/`: the Windows/Linux app; `desktop/packaging/`: its installer and AppImage files; `desktop/tests/`: unit tests, the scripted self-test checker and update tests.
+- `freecad_addon/MeshMixS2C/`: the FreeCAD add-on, which runs the installed app's engine; the Windows/Linux app installs it (`desktop/mmm_app/freecad_addon.py`).
 - `tests/`: test-model generator (`make_models.py`, creates `tests/models/`), test suite (`run_suite.py`, with `render.py` for its pictures), `measure_detail.py`, which measures how closely a STEP file follows its mesh, the engine's unit tests (`tests/engine/`) and a smoke test of the merged engine (`smoke_merged.py`).
 - `tools/`: the icon and logo makers, and `tools/diagnostics/`, one-off scripts kept from past investigations.
 
