@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 APP_NAME = "Mesh Mix-S2C"
-RELEASES = "https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C/releases"
+RELEASES = "https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C/releases"
 MIN_VERSION = (3, 0, 0)       # the first version whose engine this add-on was written against
 WINDOWS_APP_ID = "{6B7D3C2A-4E1F-4C8B-9A5E-2F0D8C1B7E43}_is1"   # the installer's entry (packaging/windows/installer.iss)
 ENGINE_EXE = "mmm-engine.exe" if os.name == "nt" else "mmm-engine"

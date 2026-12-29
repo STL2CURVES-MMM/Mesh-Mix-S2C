@@ -28,7 +28,7 @@ It is made of:
   and Tuna-The-First, is licensed under the **MIT licence** (its text is in
   `fusion_addin/MeshMixS2C/LICENSE`), not the AGPL. It holds no engine code: it only starts
   the installed app's conversion engine as a separate program, so the engine's AGPL doesn't
-  reach it. The Mac app bundles a copy and can install it into Fusion (Settings → Advanced).
+  reach it. The Mac and Windows apps bundle a copy and can install it into Fusion (Settings → Advanced).
   It was brought in from the organization's stl2curves-mmm repository, branch
   `duv/fusion-addin` at its commit ccecd89, with its button icons added.
 

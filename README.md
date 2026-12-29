@@ -161,9 +161,9 @@ Higher quality gives smooth surfaces more detail, but takes longer.
 
 **Best quality keeps fine detail.** In the *Best quality* part of the slider (85% and up), organic shapes get more surfaces the denser the mesh is, so sculpted texture like cracks, scales and tool marks survives. At the far right the surfaces stay within a few hundredths of a millimeter of a typical sculpt. Dense meshes then make much bigger STEP files and take a lot longer: a 2-million-triangle bust took about 20 minutes and made a 130 MB file, instead of about 8 minutes and 25 MB. When that's about to happen, a warning under the slider gives the expected file size. It needs a few GB of memory. A **Smooth surface limit** (Advanced) turns it off.
 
-### Fusion add-in (Mac)
+### Fusion add-in (Mac and Windows)
 
-**Settings → Advanced → Fusion add-in** installs a *Mesh to Curved Solid* command into Autodesk Fusion. It converts mesh bodies inside Fusion with this app's engine and puts the solid where the mesh is. Press **Install**: Fusion picks it up at its next start, or at once from *Utilities → Add-Ins → Scripts and Add-Ins*. When a newer app brings a newer add-in, the row says *Update available*; it isn't replaced until you press **Update**. **Remove** deletes only the add-in's own folder. Nothing is installed unless you press a button, and no Autodesk App Store is involved. The command shows up under *Insert*, *Utilities → Add-Ins* and next to Fusion's own *Convert Mesh*.
+**Settings → Advanced → Fusion add-in** (on Windows **Advanced**, in the column on the right) installs a *Mesh to Curved Solid* command into Autodesk Fusion. It converts mesh bodies inside Fusion with this app's engine and puts the solid where the mesh is. Press **Install**: Fusion picks it up at its next start, or at once from *Utilities → Add-Ins → Scripts and Add-Ins*. When a newer app brings a newer add-in, the row says *Update available*; it isn't replaced until you press **Update**. **Remove** deletes only the add-in's own folder. Nothing is installed unless you press a button, and no Autodesk App Store is involved. The command shows up under *Insert*, *Utilities → Add-Ins* and next to Fusion's own *Convert Mesh*.
 
 ### Themes
 
@@ -213,7 +213,7 @@ Pushing a tag such as `v2.0.1` (matching `VERSION`), or running the workflow wit
 
 - `engine/mmm/` and `engine/mms2c/`: the Python conversion engine (OpenCASCADE via OCP): Manifold Mesh Mix's, and what came from stl2curves together with the merged pipeline (`engine/mms2c/merged.py`). Run it directly with `.venv/bin/python engine/mmm_engine.py convert part.stl --preset auto`.
 - `app/Sources/`: the SwiftUI Mac app. `app/Tests/update_test.py` tests its self-update.
-- `fusion_addin/MeshMixS2C/`: the Autodesk Fusion add-in (MIT), bundled in the Mac app, which can install it (`app/Sources/FusionAddin.swift`).
+- `fusion_addin/MeshMixS2C/`: the Autodesk Fusion add-in (MIT), bundled in the Mac and Windows apps, which can install it (`app/Sources/FusionAddin.swift`, `desktop/mmm_app/fusion_addin.py`).
 - `desktop/mmm_app/`: the Windows/Linux app; `desktop/packaging/`: its installer and AppImage files; `desktop/tests/`: unit tests, the scripted self-test checker and update tests.
 - `tests/`: test-model generator (`make_models.py`, creates `tests/models/`), test suite (`run_suite.py`, with `render.py` for its pictures), `measure_detail.py`, which measures how closely a STEP file follows its mesh, the engine's unit tests (`tests/engine/`) and a smoke test of the merged engine (`smoke_merged.py`).
 - `tools/`: the icon and logo makers, and `tools/diagnostics/`, one-off scripts kept from past investigations.
