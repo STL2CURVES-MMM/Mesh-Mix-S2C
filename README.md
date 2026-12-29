@@ -5,7 +5,7 @@
 > **Mesh Mix-S2C 2.0 is out: Manifold Mesh Mix and [stl2curves](https://github.com/Duvdivan/stl2curves) are now one converter.**
 > The two projects were built separately and turned out to be good at different things. Manifold Mesh Mix had the desktop apps, the mesh check and repair, smooth surfaces for organic shapes and scans, and the check of every result against the mesh. stl2curves, by Duvdivan, had very precise detection of holes, fillets and screw threads, and spots parts that were scaled or drawn in inches so it can snap them back to round sizes. In 2.0 they are one engine: stl2curves finds the features and Manifold Mesh Mix builds and checks the solid.
 >
-> The project lives in the shared GitHub organization [STL2CURVES-MMM](https://github.com/STL2CURVES-MMM), run by both authors, Tuna-The-First and Duvdivan, and stays free and open source (AGPL-3.0).
+> The project lives in the shared GitHub organization [Mesh-Mix-S2C](https://github.com/Mesh-Mix-S2C), run by both authors, Tuna-The-First and Duvdivan, and stays free and open source (AGPL-3.0).
 >
 > **Already have Manifold Mesh Mix 1.6?** Click the update button in the app: it finds 2.0 by itself, because GitHub forwards the old address to this one. Your settings carry over.
 
@@ -84,7 +84,7 @@ The [2.0.0 release notes](.github/release-notes/v2.0.0.md) have the details, the
 
 ## Download
 
-Get the newest version from the [Releases page](https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C/releases/latest):
+Get the newest version from the [Releases page](https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C/releases/latest):
 
 | System | File | Notes |
 |---|---|---|
@@ -132,7 +132,7 @@ Every file is checked when you add it, and again right before it's converted. Th
 
 ### When something goes wrong
 
-If a conversion fails, the app says what went wrong and **why**, in plain words (for example that the file itself is the problem, or that the computer ran out of memory). **Save Report…** writes a small text file to send with a bug report ([open an issue](https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C/issues) and attach it). It has the app and system versions, your settings, the mesh check, the error and its technical details, and the log. It doesn't have the mesh itself, and the file's folder and your user name are removed from it.
+If a conversion fails, the app says what went wrong and **why**, in plain words (for example that the file itself is the problem, or that the computer ran out of memory). **Save Report…** writes a small text file to send with a bug report ([open an issue](https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C/issues) and attach it). It has the app and system versions, your settings, the mesh check, the error and its technical details, and the log. It doesn't have the mesh itself, and the file's folder and your user name are removed from it.
 
 ### Presets
 
@@ -168,10 +168,10 @@ The gear button at the top of the file list opens Settings, where you can pick D
 **Getting the code:** download only the latest version, not the whole history:
 
 ```
-git clone --depth 1 https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C
+git clone --depth 1 https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C
 ```
 
-The current files are about 6 MB. The full history is about 120 MB, because it still contains large test files that were removed later, so a plain `git clone` downloads far more than you need. If you only want to use the app, download it from the [Releases page](https://github.com/STL2CURVES-MMM/Mesh-Mix-S2C/releases/latest) instead; no cloning needed.
+The current files are about 6 MB. The full history is about 120 MB, because it still contains large test files that were removed later, so a plain `git clone` downloads far more than you need. If you only want to use the app, download it from the [Releases page](https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C/releases/latest) instead; no cloning needed.
 
 All three versions share the conversion engine in `engine/`. The version number lives in `VERSION`.
 
