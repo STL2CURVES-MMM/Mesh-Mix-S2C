@@ -128,7 +128,7 @@ def test_the_case_and_the_user(tmp_path, monkeypatch, switch):
     assert case.get("list_order") == (LO.ONSHAPE if switch else R.NOT_READ)
     body = R.Case.from_dict(case.as_dict()).child("body", "body 1")                  # (as a split part's process gets it)
     assert K.told(body) == ([LO.SAYS[LO.ONSHAPE]] if switch else [])
-    assert K.columns(body) == [] and "Onshape" not in body.line()                    # (no column of the map: that is the owner's to say)
+    assert K.columns(body) == [] and "Onshape" not in body.line()                    # (no column of the map)
 
 
 def test_the_words_hold_for_a_changed_copy():

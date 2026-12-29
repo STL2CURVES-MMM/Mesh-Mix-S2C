@@ -590,6 +590,53 @@ def test_a_very_small_model_asks_for_its_unit_and_only_for_itself(model, setting
     assert tiny.mesh_check.issues[0].result == "Read as meters: 800 mm across."
 
 
+def test_a_change_of_units_beats_an_earlier_answer(model, settings, meshes, tmp_path, monkeypatch):
+    """A part answered "millimeters", then Units set to inches: it came out 25.4 times too small."""
+    from mmm_app.settings_panel import SettingsPanel
+
+    log = tmp_path / "args.log"
+    monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
+    unit_answers(model, "mm", "in")
+    panel = SettingsPanel(model, settings)
+    (job,) = add_and_read(model, meshes["tiny.stl"])
+    assert wait_until(lambda: job.unit_choice == "mm") and model.unit_can_change(job)
+    settings.unit = "in"
+    assert job.unit_choice is None and job.mesh_check.issues[-1].result == "Read as inches: 20.32 mm across."
+    model.convert_all()
+    assert wait_until(lambda: model.is_idle)
+    run = _runs(log)["tiny.stl"]
+    assert run[run.index("--unit") + 1] == "in"
+    # back to millimeters: the file can be given a unit of its own again, and the button stays while it has one
+    settings.unit = "mm"
+    model.ask_unit_again(job)
+    assert job.unit_choice == "in" and model.unit_can_change(job)
+    panel.deleteLater()
+
+
+def test_a_custom_tolerance_is_a_length_whatever_the_files_unit(model, settings, meshes, tmp_path, monkeypatch):
+    """0.05 typed with Units on millimeters is 0.05 mm, also for a file whose numbers are inches (it was 1.27 mm there)."""
+    log = tmp_path / "args.log"
+    monkeypatch.setenv("FAKE_ENGINE_LOG", str(log))
+    unit_answers(model, "in")
+    settings.useCustomTolerance = True
+    settings.customTolerance = 0.05
+    tiny, one, project = add_and_read(model, meshes["tiny.stl"], meshes["one.stl"], meshes["tiny.3mf"])
+    assert wait_until(lambda: tiny.unit_choice)
+
+    def sent():
+        model.convert_all()
+        assert wait_until(lambda: model.is_idle)
+        return {n: float(r[r.index("--tolerance") + 1]) for n, r in _runs(log).items()}
+
+    assert sent() == pytest.approx({"tiny.stl": 0.05 / 25.4, "one.stl": 0.05, "tiny.3mf": 0.05})
+    # and typed with Units on inches it is inches: the same number for a file in inches, 25.4 times it for a 3MF in mm
+    settings.unit = "in"
+    settings.customTolerance = 0.002
+    for j in (tiny, one, project):
+        model.reconvert(j)
+    assert sent() == pytest.approx({"tiny.stl": 0.002, "one.stl": 0.002, "tiny.3mf": 0.0508})
+
+
 def test_nobody_is_asked_who_changed_units_already(model, settings, meshes):
     asked = unit_answers(model)
     settings.unit = "in"

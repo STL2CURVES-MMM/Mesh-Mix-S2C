@@ -40,6 +40,8 @@ ASK_UNIT_BELOW = 10.0
 # seconds the question waits for other files still being read, so that small files added together are asked about once
 ASK_TOGETHER = 3.0
 
+MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
+
 ENGINE_MISSING_MESSAGE = "Part of the app is missing (the converter). Please reinstall Mesh Mix-S2C."
 
 
@@ -260,7 +262,10 @@ def file_preset(job, settings):
 
 
 def file_unit(job, settings):
-    """The unit a file is read in: its own answer, if the app had to ask, else the Units setting."""
+    """The unit a file's numbers are in: millimeters for a 3MF (its reader makes them so), else its own answer, if the app
+    had to ask, else the Units setting."""
+    if job.extension == "3mf":
+        return "mm"
     return job.unit_choice or settings.unit
 
 
@@ -1107,21 +1112,34 @@ class AppModel(QObject):
         if ask and job is not None and job.bbox_size and not job.status.is_busy and job.status != JobStatus.QUEUED:
             self.set_unit_choice(job, ask([job]))
 
-    @staticmethod
-    def _say_unit(job):
+    def units_changed(self):
+        """The Units setting was changed: it counts for every file not converted yet, also for those the app had asked about.
+        (An answer that stayed on made a part in inches 25.4 times too small.)"""
+        for j in self.jobs:
+            j.unit_choice = None
+            self._say_unit(j)
+            j.touch()
+        self.state_changed.emit()
+
+    def unit_can_change(self, job):
+        """Whether the Mesh view offers "Change Unit…": for a file the app asks about, and for one that has an answer."""
+        return self.unit_is_odd(job) or job.unit_choice is not None
+
+    def _say_unit(self, job):
         """The mesh check's note on the size speaks of the largest side, as the question does (the check measures the diagonal),
         and says what was answered (the check never hears of it)."""
         mc = job.mesh_check
         if mc is None or not job.bbox_size:
             return
-        if job.unit_choice is None:
+        small = job.extension in NO_UNIT and 0.0 < max(job.bbox_size) <= ASK_UNIT_BELOW
+        if not small:
             size = max(job.bbox_size)
             mc.issues = [MeshIssue(i.code, i.count, i.status, f"The model is {size:,.3g} units across", i.result, i.part)
                          if i.code == "scale" and job.extension in NO_UNIT else i for i in mc.issues]
         else:
-            u = next(c for c in UNITS if c.value == job.unit_choice)
+            u = next(c for c in UNITS if c.value == file_unit(job, self.settings))
             size = max(job.bbox_size)       # (as the question put it; the check's own figure is the diagonal)
-            mm = size * {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}[u.value]
+            mm = size * MM[u.value]
             note = MeshIssue("scale", 0, "note", f"The model is {size:.3g} units across",
                              f"Read as {u.title.lower()}: {mm:,.4g} mm across.")
             mc.issues = [i for i in mc.issues if i.code != "scale"] + [note]
@@ -1338,7 +1356,8 @@ class AppModel(QObject):
         if not s.removeDebris:
             args.append("--keep-debris")
         if s.useCustomTolerance and s.customTolerance > 0:
-            args += ["--tolerance", repr(float(s.customTolerance))]
+            # (typed in the Units setting's unit; the engine reads it in the file's own)
+            args += ["--tolerance", repr(float(s.customTolerance) * MM[s.unit] / MM[unit])]
         if s.maxFaces > 0:
             args += ["--max-faces", str(int(s.maxFaces))]
         if job.merge_overlaps:

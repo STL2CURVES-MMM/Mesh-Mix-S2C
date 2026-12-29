@@ -1,6 +1,6 @@
 # Modified 2026-12-27: doubled, which triangles lie on a wall facing the other way (asked by
 # mmm/meshcheck.fix_self_intersections with DESIGN_FIX_WHERE_CROSSED).
-# Modified 2026-12-12 (DESIGN_WALLS_FLOOR, off by default; bandaids stage 1, constants 114 to 118): every length
+# Modified 2026-12-12 (DESIGN_WALLS_FLOOR, off by default; fixed lengths, stage 1): every length
 # is read from the file's own floor (repair._floor) instead of millimetres: planes, edges and joins 2 floors (as repair's own
 # replacements), an overlap counts when its mean width over the smaller outline passes 2 floors, a triangle has a direction
 # when its height passes 2 floors, and the volume check allows the floor over the walls' area (_lengths, _band).

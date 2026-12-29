@@ -29,8 +29,8 @@ It is made of:
   `fusion_addin/MeshMixS2C/LICENSE`), not the AGPL. It holds no engine code: it only starts
   the installed app's conversion engine as a separate program, so the engine's AGPL doesn't
   reach it. The Mac and Windows apps bundle a copy and can install it into Fusion (Settings → Advanced).
-  It was brought in from the organization's stl2curves-mmm repository, branch
-  `duv/fusion-addin` at its commit ccecd89, with its button icons added.
+  It was written in the organization's merge repository and brought in from there on
+  2026-12-07, with its button icons added.
 
 - **The FreeCAD add-on** (`freecad_addon/MeshMixS2C/`), Copyright (c) 2026 Duvdivan, AGPL-3.0
   like the rest. It holds no engine code: it starts the installed app's conversion engine as a

@@ -795,7 +795,7 @@ class JobPreview(QWidget):
             "The touching parts are merged into one solid. Click to keep them as separate parts again."
             if j.touching_choice == "merge" else
             "Merge the parts that touch each other into one solid (the file is read again)")
-        self.unit_btn.setVisible(self.model.unit_is_odd(j))
+        self.unit_btn.setVisible(self.model.unit_can_change(j))
         self.unit_btn.setEnabled(not busy)
         saving = self._saving_fixed is j
         self.fixed_btn.setVisible(mc.fixed_anything or j.merge_overlaps or j.touching_choice == "merge")
@@ -961,7 +961,7 @@ class JobPreview(QWidget):
             chips.append(("Triangles", format_int(tri), False))
         bb = (p.bbox_size if p else None) or j.bbox_size
         if bb and len(bb) == 3:
-            chips.append(("Size", "×".join(f"{v:.0f}" if v >= 100 else f"{v:.1f}" for v in bb) + " " + file_unit(j, self.settings), False))
+            chips.append(("Size", "×".join(f"{v:.0f}" if v >= 100 else f"{v:.1f}" for v in bb) + " " + (self._unit() if r is not None else file_unit(j, self.settings)), False))
         if r is not None:
             chips += [("Preset", r.preset_title, True), ("Faces", format_int(r.faces), True),
                       ("Solids" if r.solids > 0 else "Shells", str(r.solids if r.solids > 0 else r.shells), False),

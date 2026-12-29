@@ -148,7 +148,7 @@ R.instrument("tess_true", "The final check",
 R.instrument("face_d4", "The final check",
              "judges a simple face at the mesh corners nearest it, a freeform face by its mesh triangles' sag, against the part's own tolerance",
              switch="DESIGN_FACE_D4", state="adopted")
-#            ("D4", adopted with D4a 2026-12-18 ("1-3: yes"), standing;
+#            ("D4", adopted with D4a 2026-12-18, standing;
 #            DESIGN_FACE_D4=0 with DESIGN_FACE_D4A=0 is the way back. General cart, every case: it reads only
 #            the part's own tolerance, the mesh's own corners and the sag of the mesh's own triangles, so a coarse or a fine
 #            mesh is judged by what its own triangles can hold, with no reading of the file to keep it off where it is wrong.)

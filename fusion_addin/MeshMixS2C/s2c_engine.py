@@ -62,8 +62,9 @@ def app_folders(env=None):
                 folders.append(os.path.join(base, APP_NAME))
         return folders
     if sys.platform == "darwin":
-        return [os.path.join(base, APP_NAME + ".app", "Contents", "Resources")
-                for base in ("/Applications", os.path.join(home, "Applications"))]
+        # (an app updated from before 3.0 may have kept its old name)
+        return [os.path.join(base, name + ".app", "Contents", "Resources")
+                for name in (APP_NAME, "Manifold Mesh Mix") for base in ("/Applications", os.path.join(home, "Applications"))]
     # Linux: the app comes as an AppImage, which has no fixed place and keeps its engine inside itself;
     # these are where an unpacked copy (--appimage-extract) is usually put
     return [os.path.join(base, name) for base in (os.path.join(home, ".local", "share"), "/opt", home)

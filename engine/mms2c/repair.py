@@ -34,9 +34,9 @@
 # whole-mesh sliver pass is skipped; the zone pass beside crossing triangles stays (slivers split only where triangles cross).
 # Modified 2026-12-04 (DESIGN_REPAIR_SCALED): a cross weld joins no further than the mesh's typical chord
 # deflection (_weld_crossings).
-# Modified 2026-12-03 (DESIGN_SPECK_NONE, off by default; bandaids programme): no speck is
+# Modified 2026-12-03 (DESIGN_SPECK_NONE, off by default; fixed lengths): no speck is
 # cut: crossing triangles are left as the file has them, for the build to handle; holes and open edges are still closed.
-# Modified 2026-12-03 (DESIGN_REPAIR_SCALED, off by default; bandaids programme): repair's lengths in file units
+# Modified 2026-12-03 (DESIGN_REPAIR_SCALED, off by default; fixed lengths): repair's lengths in file units
 # are read from the mesh instead: the sliver test's 1e-4 cap and CRACK's 1e-3 floor from the file's own precision (mmm.precision);
 # CROSS_WELD and WELD_FLAT from the triangles' own edges and the floor; SPECK_SHIFT, SPECK_WORST, PATCH_SHOWS from the mesh's own
 # chord deflection and noise, SPECK_SHIFT_MOST becomes a choice: the cut with the least worst stray (_speck_limits); KNOT the
@@ -126,7 +126,7 @@ RIMS_TOGETHER = __import__("os").environ.get("DESIGN_RIMS_TOGETHER") == "1"   # 
 FILL_SCRAPS = __import__("os").environ.get("DESIGN_FILL_SCRAPS") == "1"   # (2026-12-27, standing on) see _flat_scraps
 HOLES_APART = __import__("os").environ.get("DESIGN_HOLES_APART") == "1"   # (2026-12-28, standing on) see _ways_on
 RIM_AREA = __import__("os").environ.get("DESIGN_RIM_AREA") == "1"   # (2026-12-28, off by default) see _smallest
-RIM_MOST = 400          # corners of a rim up to which it is tried: the time grows with their cube (measured on the laptop: 0.01 s at
+RIM_MOST = 400          # corners of a rim up to which it is tried: the time grows with their cube (measured on one PC: 0.01 s at
                         # 60, 0.06 at 200, 0.6 at 400, 3 at 600), and one repair may close the same rim some dozens of times
 RIM_FOLD = 0.9          # cosine: a triangle of such a patch turned back over its neighbour at a rim edge by more than some 154 degrees lies
                         # folded on it (a lid on a sound end face: 180); a designer's own edge is seldom as sharp as the 26 left

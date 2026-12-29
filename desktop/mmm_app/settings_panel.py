@@ -433,6 +433,8 @@ class SettingsPanel(QWidget):
             self.model.apply_split_default()
         if key in ("removeDebris", "plateLayout"):
             self.model.recheck()
+        if key == "unit":
+            self.model.units_changed()
         self.refresh()
 
     def _slider_moved(self, v):

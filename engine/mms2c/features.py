@@ -50,7 +50,7 @@
 # Modified 2026-12-04: DESIGN_FRONT_PRECISION split in two: the flat merge stays under it, the corner tolerance and grid noise move to DESIGN_FRONT_TOL (off).
 # Modified 2026-12-03 (with DESIGN_FRONT_PRECISION=1): the front end's corner tolerance (_mesh_tol, from TOL), its grid noise (grid_noise's fixed steps) and the flat merge's tolerance read the mesh's measured precision (mmm/precision.py), so they scale with the file.
 # Modified 2026-12-03 (DESIGN_REPAIR_SCALED, off by default): the load weld's grid is the file's own precision
-# instead of WELD_GRID's 1e-4 mm (_weld_grid; bandaids programme). 2026-12-04: its number format's only, never a decimal grid.
+# instead of WELD_GRID's 1e-4 mm (_weld_grid; fixed lengths). 2026-12-04: its number format's only, never a decimal grid.
 # Modified 2026-12-03 (the same output): _measure_statement reads its measurement from the shared mmm/precision.of_mesh, kept as mesh.precision.
 # Modified 2026-11-25 (Profile Surfaces; with DESIGN_PRISM=1): analyze reads the extrusion the part is built on (prism.py) before the surface passes (_prism_pass).
 # Modified 2026-11-21 (design-intent prototype, NOT FOR MERGING; with DESIGN_SOURCE_CHECK=1): on a clean mesh whose corners state its surfaces to a measured precision, a cylinder or cone fitted to a blend's corners (corner_surface) is kept only if its median corner lies within 0.65 of that precision (_measure_statement).
@@ -2857,7 +2857,7 @@ def _bridge_apply(clusters, rows, evidence, label, INCH):
         wits = ", ".join((f"{lab}: " if lab != label else "") + f"{fv:g} = {show(v, step, unit)}"
                          for v, (lab, fv, step) in seen)
         took = "; ".join(f"{old:g} read as {show(p[4], p[3], unit)}" for rr, old, p in told if rr == r)
-        print(f"  exact rims, bridged units (the owner's rule): this file's radii also read short in {name} "
+        print(f"  exact rims, bridged units: this file's radii also read short in {name} "
               f"({wits}); so {took}", flush=True)
 
 

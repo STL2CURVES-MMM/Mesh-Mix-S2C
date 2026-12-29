@@ -1,4 +1,4 @@
-"""DESIGN_REPAIR_SCALED (2026-12-03; bandaids programme, off by default): repair's lengths read from the mesh."""
+"""DESIGN_REPAIR_SCALED (2026-12-03; fixed lengths, off by default): repair's lengths read from the mesh."""
 import numpy as np
 import pytest
 

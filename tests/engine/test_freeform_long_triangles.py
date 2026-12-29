@@ -3,8 +3,8 @@
 Fine detail at the two ends of a long strip makes the knots fine all along it, and the long triangles between leave
 those spans with no corner in them. test part 27's 120 mm strip dipped 0.69 mm there, its outline 0.72 mm off
 the surface, and passed every check on the way to the saved file. (Its outline still stands off by more than its
-inside, measured here on the last lines: holding the outline too, duv/ff-rim-parked, changed too many fits, and on
-test part 1 and Rak N it did harm.) The shape is made here; no mesh is stored."""
+inside, measured here on the last lines: holding the outline too changed too many fits, and on two test parts it did
+harm.) The shape is made here; no mesh is stored."""
 import os
 import sys
 from types import SimpleNamespace

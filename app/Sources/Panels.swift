@@ -997,8 +997,8 @@ struct SettingsPanel: View {
                         }
                         .padding(.top, 8)
                     } label: {
-                        // (the whole row opens and closes the section, not only the small arrow: Tuna couldn't open it at
-                        // first, 2026-12-14, clicking on the word as on every other row of this panel)
+                        // (the whole row opens and closes the section, not only the small arrow: a click on the word opens
+                        // it as on every other row of this panel, 2026-12-14)
                         HStack {
                             SectionLabel(text: "Advanced")
                             Spacer(minLength: 0)

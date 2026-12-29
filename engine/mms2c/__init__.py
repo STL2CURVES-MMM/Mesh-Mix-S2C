@@ -188,14 +188,13 @@ STANDING = {
     "DESIGN_EDGE_REPORT": "1",
     # (DESIGN_FF_RIM, ff-rim's rim half, is NOT standing: on this base it raised test part 1's dense solid-to-mesh max
     # 0.0360 -> 0.0553 through two B-spline faces)
-    # (stage 1 of the bandaids, 2026-12-12; these three stand on. DESIGN_WALLS_FLOOR and
+    # (fixed lengths, stage 1, 2026-12-12; these three stand on. DESIGN_WALLS_FLOOR and
     # DESIGN_BODIES_THIN stay off. A decimal grid counts as the file's rounding only when corners
     # on curved or slanted surfaces sit on it; regularise's noise floor and the touching distance read from the file's floor)
     "DESIGN_GRID_CURVED": "1",
     "DESIGN_NOISE_FILE": "1",
     "DESIGN_TOUCH_FILE": "1",
-    # (the load weld by distance, stage 1, "turn it on and
-    # let's hunt down why those issues arise"; its guard differences are traced to their root causes)
+    # (the load weld by distance, stage 1; the differences it made were each traced to their root cause)
     "DESIGN_WELD_DISTANCE": "1",
     # (stage 1, 2026-12-13; stands on. A float32 copy of a text print rounded to digits is read as
     # that print (mmm/precision.py _print_writer). DESIGN_ORDER_FREE stays off: it is judged with the seed-pass fixes)

@@ -1,3 +1,4 @@
+# Modified 2026-12-29 (events only): a part of a split project is told of as soon as it is finished, not when all are (_convert_parts).
 # Modified 2026-12-29 (words only): the unit chosen for a file is the one its reasons for a poor result are given in (_said_unit).
 # Modified 2026-12-28 (DESIGN_RADIUS_REFUTED, standing on): a cylinder is not brought to the radius its copies share,
 # or to a round one, where its own corners refute that radius and state another (_motifs, _refuted).
@@ -2638,10 +2639,32 @@ def _convert_parts(path, out, quality_, report, preset, base):
         two = PARTS_FRONTS_FIRST and len(work) > 1 and convert.features_mod._bridging(None)
         if two:
             _read_first(work, at_once, quality_, preset, report, tmp)
+        told = {}       # the parts told of as they finished: place in the project -> the result told
+
+        def tell(job, got, seconds):
+            p, name = job.p, job.name
+            r = {k: got.get(k) for k in PART_KEYS}
+            r.update({"index": len(told), "part": p, "name": name, "output": job.dest, "preview": job.sub.preview,
+                      "seconds": seconds,
+                      "triangles": info.part_triangles[p] if p < len(info.part_triangles) else job.triangles})
+            r["presets"] = r["presets"] or ([r["preset"]] if r["preset"] else [])
+            report.part(r)
+            told[p] = (got, r)
+            return r
+
+        def as_they_come(outcomes):
+            # (told at once where nothing later can change a part: every part's rims were read before any was built, or they
+            # aren't weighed at all. Stopped after 15 parts of 20, 15 are there. A part converted again after all is told again)
+            for job, (got, seconds, e) in zip(work, outcomes):
+                if e is None and (two or not convert.features_mod._bridging(None)):
+                    tell(job, got, seconds)
+                yield got, seconds, e
+
         if at_once > 1:
             outcomes = _parts_in_processes(work, at_once, quality_, preset, report, forward=not two)
         else:
             outcomes = _parts_in_turn(work, quality_, preset, report, forward=not two)
+        outcomes = list(as_they_come(outcomes))
         if work is not jobs:
             # (back in the parts' own order: what is weighed, reported and named below goes by it)
             done = {job.p: outcome for job, outcome in zip(work, outcomes)}
@@ -2655,12 +2678,8 @@ def _convert_parts(path, out, quality_, report, preset, base):
             if e is not None:
                 report.warn(f"The part “{name}” couldn't be converted and was left out ({type(e).__name__}: {e}).")
                 continue
-            r = {k: got.get(k) for k in PART_KEYS}
-            r.update({"index": len(results), "part": p, "name": name, "output": job.dest, "preview": job.sub.preview,
-                      "seconds": seconds,
-                      "triangles": info.part_triangles[p] if p < len(info.part_triangles) else job.triangles})
-            r["presets"] = r["presets"] or ([r["preset"]] if r["preset"] else [])
-            report.part(r)
+            r = told[p][1] if p in told and told[p][0] is got else tell(job, got, seconds)
+            r["index"] = len(results)
             results.append(r)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -5,7 +5,7 @@
 # Modified 2026-12-15 (with DESIGN_SCAN_FLATS=1, standing on: mms2c/__init__.py STANDING): _scan applies the never-a-scan rule
 # (fidelity.kind_of).
 # Modified 2026-12-03 (DESIGN_LEAD_FROM_MESH, off by default): the scan's shortest lead is read from the mesh's own
-# triangles round the axis instead of a fixed 0.15 (mm), and its other floors in file units go (_shortest_lead; bandaids programme).
+# triangles round the axis instead of a fixed 0.15 (mm), and its other floors in file units go (_shortest_lead; fixed lengths).
 # Modified 2026-11-24 (profile surfaces; with EFF_ROTATED_ONCE=1, the same output): _landed_points takes rotation's reach from _land where it was just measured.
 # Modified 2026-11-24 (profile surfaces; with EFF_THREAD_POOL=1, the same output): _test_axis's lead trials are a module function (_try_lead), run on the worker pool with their rows joined in order.
 """Screw threads found from the surface's own screw motion, whatever made the mesh.

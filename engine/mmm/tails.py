@@ -1,7 +1,7 @@
 # tails.py: new 2026-12-28 (no switch, the answers are the same bit for bit).
 """The two chances the readings ask, without loading scipy.stats for them.
 
-That library took 0.44 s to load on the laptop and more on slower machines, in every process that read a file, for these two
+That library took 0.44 s to load on a fast PC and more on slower machines, in every process that read a file, for these two
 formulas. scipy.stats works them out by the same functions of scipy.special called here: over 200,000 binomial and
 100,000 Poisson draws, as the engine asks them, every answer was the same number to the last bit."""
 from scipy import special

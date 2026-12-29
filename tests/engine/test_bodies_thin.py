@@ -59,7 +59,7 @@ def test_nothing_dropped_returns_the_triangles_as_they_were(k, monkeypatch):
 @pytest.mark.parametrize("k", SCALES)
 def test_a_box_on_whole_numbers_stays_with_the_grid_rule(k, monkeypatch):
     # (on whole numbers the precision module reads a decimal grid, and a floor of the grid's size made the box itself "of no
-    # thickness"; the owner's grid rule, DESIGN_GRID_CURVED, reads no grid from axis-aligned flats alone: this switch goes with it)
+    # thickness"; the grid rule, DESIGN_GRID_CURVED, reads no grid from axis-aligned flats alone: this switch goes with it)
     from mmm import precision
     V, F = cube(0, 0, 0, 40 * k, 0)
     monkeypatch.setattr(bodies, "THIN_FILE", True)

@@ -807,7 +807,7 @@ class Reader:
             f["list_order"] = self.field("list_order")
         f["exporter_settings"] = objs[0].get("exporter_settings") if objs else None
         f["flat_share"] = f["content"]["data"]["flat_share"]
-        f["generator"] = _field(NOT_READ, "no generator reader in this base (threads.scad's lives in compare/ probes)")
+        f["generator"] = _field(NOT_READ, "no generator reader in this base (threads.scad's isn't part of it)")
         share = f["flat_share"]
         f["simple"] = bool(f["origin"]["value"] == UNDECIDED and f["exporter"]["value"] in (UNDECIDED, NOT_READ)
                            and share is not None and share > SIMPLE_FLAT)

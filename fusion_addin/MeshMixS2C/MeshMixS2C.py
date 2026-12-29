@@ -181,7 +181,7 @@ def world_coords(body, coords, log=lambda text: None):
 
 def size_text(coords):
     """"150 x 150 x 10 mm" for a mesh's coordinates (a flat list, in mm). A mesh inserted with the wrong unit shows up
-    here: the owner's 150 mm plate stood in his design at 1,500 mm, and the solid came out that size too."""
+    here: a 150 mm plate inserted in centimeters stands at 1,500 mm, and the solid comes out that size too."""
     if not coords:
         return ""
     spans = [max(coords[k::3]) - min(coords[k::3]) for k in range(3)]
@@ -442,8 +442,8 @@ def import_step(app, design, step, name, log):
     im = app.importManager
     root = design.rootComponent
     if _part_document(design):
-        # (a Part document holds one component, and the STEP import adds one: Fusion refused it three times on
-        # Tuna's Mac, 2026-12-14, "Part Design documents can only contain one component". Bodies don't need one)
+        # (a Part document holds one component, and the STEP import adds one: Fusion refused it on a
+        # Mac, 2026-12-14, "Part Design documents can only contain one component". Bodies don't need one)
         return import_as_bodies(design, step, name, log)
     before = root.occurrences.count
     new, last = [], None
@@ -532,7 +532,7 @@ def _solids_from_step(design, step, log):
     """Loose copies of the STEP file's solids (TemporaryBRepManager bodies), in the file's own coordinates.
 
     TemporaryBRepManager.createFromFile reads only Fusion's own and ACIS files (SMT, SMB, SAT): given the STEP it
-    answered "3 : invalid argument filename" on Tuna's Mac, 2026-12-14. So the STEP is imported into a document of
+    answered "3 : invalid argument filename" on a Mac, 2026-12-14. So the STEP is imported into a document of
     its own, which may hold components, its solids are copied out (each placed by its occurrence), and that
     document is closed unsaved. The design's own document is brought back to the front after."""
     app = adsk.core.Application.get()
@@ -834,7 +834,7 @@ class CreatedHandler(adsk.core.CommandCreatedEventHandler):
             cmd = args.command
             cmd.okButtonText = "Convert"
             try:
-                # (Fusion's default width cut the title, the labels and "2 selected" short on macOS: Tuna, 2026-12-14)
+                # (Fusion's default width cut the title, the labels and "2 selected" short on macOS, 2026-12-14)
                 cmd.setDialogMinimumSize(DIALOG_WIDTH, DIALOG_HEIGHT)
                 cmd.setDialogInitialSize(DIALOG_WIDTH, DIALOG_HEIGHT)
             except Exception:
@@ -884,7 +884,7 @@ class CreatedHandler(adsk.core.CommandCreatedEventHandler):
 
 
 def trial(app):
-    """A test of the add-in from outside Fusion (compare/fusion in the development copy). If trial.json lies beside
+    """A test of the add-in from outside Fusion (run by hand in development). If trial.json lies beside
     this file when the add-in is started (Run, in Scripts and Add-Ins), it is taken away first, before anything else,
     and each job it lists is done in a new document that is closed unsaved afterwards; what happened is written to the
     file it names. Absent in normal use. A job: {"path": mesh} or {"paths": [meshes]} (several bodies in one run), with

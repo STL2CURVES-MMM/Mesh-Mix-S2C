@@ -80,8 +80,18 @@ def test_the_command_line():
             E.convert_args("a.stl", "a.step", **wrong)
 
 
+def test_a_mac_app_that_kept_its_old_name_is_looked_for(monkeypatch):
+    import types
+
+    monkeypatch.setattr(E, "os", types.SimpleNamespace(**{**{k: getattr(os, k) for k in ("path", "environ")}, "name": "posix"}))
+    monkeypatch.setattr(E.sys, "platform", "darwin")
+    found = E.app_folders({})
+    assert any("Mesh Mix-S2C.app" in f for f in found) and any("Manifold Mesh Mix.app" in f for f in found)
+    assert "Mesh Mix-S2C.app" in found[0]
+
+
 def test_the_presets_are_the_apps_and_an_old_choice_is_read_as_cad():
-    """The owner, 2026-12-29: CAD and Smooth only, CAD to start with, no repair setting."""
+    """CAD and Smooth only, CAD to start with, no repair setting (2026-12-29)."""
     assert [k for k, _ in E.PRESETS] == ["cad", "smooth"] and E.UNITS[0][0] == "mm"
     assert [E.known_preset(s) for s in ("", "auto", "precise", "cad", "smooth")] == ["cad", "cad", "cad", "cad", "smooth"]
     assert not hasattr(E, "REPAIRS") and "--repair" not in E.convert_args("a.stl", "a.step")

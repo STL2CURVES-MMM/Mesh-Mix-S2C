@@ -33,7 +33,7 @@ not: the fit STALLS (over STALL_R roundings at every degree, and d6 / d4 over ST
 less than TURN_DEG count. One corner's call is not reliable; the share over the body is.
 
 A fit that gets clearly WORSE as the degree rises (d6 / d4 over DIVERGE) may not be a stall: the 4-ring may not lie on
-one smooth surface (a tangent seam between two faces, as on a fine freeform export). On refset 178 (an OCC export of a
+one smooth surface (a tangent seam between two faces, as on a fine freeform export). On one test file (an OCC export of a
 freeform STEP) 65% of corners stalled by the old rule, all with d6 / d4 over 2.2 (median 3.05). Their share is reported
 ("diverged"). Leaving them out of the count (read_mesh(..., diverge=cap)) was re-scored on the 3,196 files of certain origin
 (2026-12-13): the 63 remeshes read right / wrong 24 / 8 with no cap, 18 / 15 at 1.5,

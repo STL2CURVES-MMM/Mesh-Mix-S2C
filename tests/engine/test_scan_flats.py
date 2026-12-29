@@ -1,4 +1,4 @@
-"""One "never a scan" rule (fidelity.flats_rule_out_scan, the owner's: a mesh mostly of exactly flat facets is never a
+"""One "never a scan" rule (fidelity.flats_rule_out_scan: a mesh mostly of exactly flat facets is never a
 scan), which the Segmenter and identify's reader both apply. The shapes are made here; no mesh is stored."""
 import os
 import sys

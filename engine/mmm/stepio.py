@@ -868,7 +868,7 @@ def verify_step(path, expected_solids=1, mesh_volume=0.0, open_parts=0, loose_li
     if open_parts:
         issues.append(_issue("open_mesh", "warning",
                              f"The mesh has holes, so {'that part was' if open_parts == 1 else f'{open_parts} parts were'} "
-                             "saved as surfaces instead of a solid. Turn on Mesh repair (Advanced) to close small holes automatically."))
+                             "saved as surfaces instead of a solid. The holes were too big to close automatically."))
     if expected_solids and st["solids"] == 0:
         issues.append(_issue("not_solid", "warning",
                              "Saved as surfaces, not as a solid: the surfaces don't close up completely. "

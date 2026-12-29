@@ -442,6 +442,10 @@ class ConvertDialog(QtWidgets.QDialog):
         if path:
             self.engine_path.setText(path)
 
+    def reject(self):
+        """Esc closes the window as its cross does: it used to hide it, and a running conversion with it."""
+        self.close()
+
     def closeEvent(self, event):
         if self.running():
             if QtWidgets.QMessageBox.question(self, TITLE, "Stop the conversion?") != QtWidgets.QMessageBox.Yes:
