@@ -24,8 +24,7 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW: no consol
 VERSION_WAIT = 120            # seconds to wait for the engine to say its version (its first start unpacks nothing,
 #                               but a virus scanner can hold a new program for a while)
 
-PRESETS = (("auto", "Automatic"), ("cad", "CAD faces"), ("smooth", "Smooth surfaces"))
-REPAIRS = (("auto", "Automatic"), ("off", "Off"), ("aggressive", "Thorough"))
+PRESETS = (("cad", "CAD"), ("smooth", "Smooth"))   # the app's own two, the first where nothing else was chosen
 UNITS = (("mm", "Millimeters"), ("cm", "Centimeters"), ("m", "Meters"), ("in", "Inches"))   # the app's own list
 
 
@@ -172,17 +171,20 @@ def too_old(version):
     return f"This is {APP_NAME} {version}; the add-on needs {need} or later. Update the app from {RELEASES} ."
 
 
-def convert_args(mesh, step, preset="auto", repair="auto", quality=None, unit="mm"):
+def known_preset(stored):
+    """The preset to start with: the one used last, where it is still offered ("auto" was, before 3.1)."""
+    return stored if stored in [p for p, _ in PRESETS] else PRESETS[0][0]
+
+
+def convert_args(mesh, step, preset="cad", quality=None, unit="mm"):
     """The engine's arguments for one conversion. quality (0 fastest to 1 best) is left to the engine,
     which sets it by the mesh's size, unless given. unit: what one unit of the mesh file is (a mesh from a
     document is always in mm). The STEP file says the same unit, and FreeCAD reads it at its true size."""
     if preset not in [p for p, _ in PRESETS]:
         raise ValueError(f"unknown method {preset!r}")
-    if repair not in [r for r, _ in REPAIRS]:
-        raise ValueError(f"unknown repair {repair!r}")
     if unit not in [u for u, _ in UNITS]:
         raise ValueError(f"unknown unit {unit!r}")
-    args = ["convert", mesh, "-o", step, "--preset", preset, "--repair", repair, "--unit", unit, "--json"]
+    args = ["convert", mesh, "-o", step, "--preset", preset, "--unit", unit, "--json"]
     if quality is not None:
         args += ["--quality", f"{min(1.0, max(0.0, float(quality))):.2f}"]
     return args

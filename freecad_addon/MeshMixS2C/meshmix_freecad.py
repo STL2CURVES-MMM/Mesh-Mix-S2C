@@ -109,20 +109,13 @@ class ConvertDialog(QtWidgets.QDialog):
         self.preset = QtWidgets.QComboBox()
         for key, name in engine.PRESETS:
             self.preset.addItem(name, key)
-        self.preset.setCurrentIndex(max(0, self.preset.findData(p.GetString("Method", "auto"))))
-        self.preset.setToolTip("Automatic: flat, round and threaded areas become true CAD faces, and the rest\n"
+        self.preset.setCurrentIndex(max(0, self.preset.findData(engine.known_preset(p.GetString("Method", "")))))
+        self.preset.setToolTip("CAD: flat, round and threaded areas become true CAD faces, and the rest\n"
                                "smooth freeform faces.\n"
-                               "CAD faces: the same, for a part known to be designed in CAD.\n"
-                               "Smooth surfaces: the whole shape as smooth patches, for sculpted or organic models.")
-        self.repair = QtWidgets.QComboBox()
-        for key, name in engine.REPAIRS:
-            self.repair.addItem(name, key)
-        self.repair.setCurrentIndex(max(0, self.repair.findData(p.GetString("Repair", "auto"))))
-        self.repair.setToolTip("How hard to mend a mesh with holes, flipped or crossing triangles before converting it")
-        self.unit = QtWidgets.QComboBox()
+                               "Smooth: the whole shape as smooth patches, for sculpted or organic models.")
+        self.unit = QtWidgets.QComboBox()     # (mm each time, the last choice isn't kept: hardly a file needs another)
         for key, name in engine.UNITS:
             self.unit.addItem(name, key)
-        self.unit.setCurrentIndex(max(0, self.unit.findData(p.GetString("Unit", "mm"))))
         self.unit.setToolTip("What one unit in the mesh file is: STL, OBJ and PLY files don't say it.\n"
                              "The solid comes in at that size.")
         self.by_hand = QtWidgets.QCheckBox("Set by hand:")
@@ -151,13 +144,12 @@ class ConvertDialog(QtWidgets.QDialog):
         row = QtWidgets.QHBoxLayout()
         row.addWidget(self.engine_path)
         row.addWidget(browse)
-        form.addRow("Method:", self.preset)
-        form.addRow("Mesh repair:", self.repair)
+        form.addRow("Preset:", self.preset)
         form.addRow("Detail:", detail)
-        if self.files:                        # (a mesh in a document is in mm already)
-            form.addRow("File units:", self.unit)
         form.addRow(self.hide)
         form.addRow("Engine:", row)
+        if self.files:                        # (a mesh in a document is in mm already)
+            form.addRow("File units:", self.unit)
         self._show_quality()
 
         self.log = QtWidgets.QPlainTextEdit()
@@ -213,12 +205,9 @@ class ConvertDialog(QtWidgets.QDialog):
     def start(self):
         p = _params()
         p.SetString("Method", self.preset.currentData())
-        p.SetString("Repair", self.repair.currentData())
         p.SetBool("QualityByHand", self.by_hand.isChecked())
         p.SetInt("Quality", self.quality.value())
         p.SetBool("HideMeshes", self.hide.isChecked())
-        if self.files:
-            p.SetString("Unit", self.unit.currentData())
         p.SetString("Engine", self.engine_path.text().strip())
         command, where = engine.find_engine(self.engine_path.text())
         if command is None:
@@ -289,8 +278,7 @@ class ConvertDialog(QtWidgets.QDialog):
         else:
             self.say(f"\n{self.job.label}")
         quality = self.quality.value() / 100.0 if self.by_hand.isChecked() else None
-        args = engine.convert_args(self.job.mesh, self.job.step, self.preset.currentData(),
-                                   self.repair.currentData(), quality, self.job.unit)
+        args = engine.convert_args(self.job.mesh, self.job.step, self.preset.currentData(), quality, self.job.unit)
         self.events = engine.Events()
         self.errors = bytearray()
         self.said_error = False

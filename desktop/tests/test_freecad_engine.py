@@ -70,16 +70,21 @@ def test_the_engine_is_asked_its_version(tmp_path):
 
 
 def test_the_command_line():
-    assert E.convert_args("a.stl", "a.step") == ["convert", "a.stl", "-o", "a.step", "--preset", "auto",
-                                                 "--repair", "auto", "--unit", "mm", "--json"]
-    assert E.convert_args("a.stl", "a.step", "smooth", "off", 0.4)[-2:] == ["--quality", "0.40"]
+    assert E.convert_args("a.stl", "a.step") == ["convert", "a.stl", "-o", "a.step", "--preset", "cad", "--unit", "mm", "--json"]
+    assert E.convert_args("a.stl", "a.step", "smooth", 0.4)[-2:] == ["--quality", "0.40"]
     assert E.convert_args("a.stl", "a.step", quality=7)[-1] == "1.00"
-    with pytest.raises(ValueError):
-        E.convert_args("a.stl", "a.step", preset="magic")
     a = E.convert_args("a.stl", "a.step", unit="in")
     assert a[a.index("--unit") + 1] == "in"
-    with pytest.raises(ValueError):
-        E.convert_args("a.stl", "a.step", unit="furlong")
+    for wrong in ({"preset": "auto"}, {"unit": "furlong"}):
+        with pytest.raises(ValueError):
+            E.convert_args("a.stl", "a.step", **wrong)
+
+
+def test_the_presets_are_the_apps_and_an_old_choice_is_read_as_cad():
+    """The owner, 2026-12-29: CAD and Smooth only, CAD to start with, no repair setting."""
+    assert [k for k, _ in E.PRESETS] == ["cad", "smooth"] and E.UNITS[0][0] == "mm"
+    assert [E.known_preset(s) for s in ("", "auto", "precise", "cad", "smooth")] == ["cad", "cad", "cad", "cad", "smooth"]
+    assert not hasattr(E, "REPAIRS") and "--repair" not in E.convert_args("a.stl", "a.step")
 
 
 def test_events_arrive_in_pieces():
@@ -134,7 +139,7 @@ def test_the_engine_has_every_option_the_add_on_sends():
     convert = text[text.index('sub.add_parser("convert"'):]
     for option in [a for a in E.convert_args("a.stl", "a.step", quality=0.5) if a.startswith("-")]:
         assert f'"{option}"' in convert, option
-    for option, keys in (("--preset", [k for k, _ in E.PRESETS]), ("--repair", [k for k, _ in E.REPAIRS]), ("--unit", [k for k, _ in E.UNITS])):
+    for option, keys in (("--preset", [k for k, _ in E.PRESETS]), ("--unit", [k for k, _ in E.UNITS])):
         line = next(ln for ln in convert.splitlines() if f'"{option}"' in ln)
         assert all(f'"{k}"' in line for k in keys), (option, line)
 
