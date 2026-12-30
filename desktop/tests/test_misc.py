@@ -169,6 +169,46 @@ def test_the_colors_button_offers_both_colorings(window, meshes):
     assert wait_until(lambda: not jp.colors_btn.isVisible())
 
 
+def test_the_mac_app_offers_and_asks_the_same():
+    """The two apps are written apart: the presets with their words, the size up to which the unit is asked, and what a custom
+    tolerance is measured in are held together here."""
+    import re
+
+    from mmm_app.model import ASK_UNIT_BELOW, MM
+    from mmm_app.settings import PRESETS
+
+    with open(os.path.join(ROOT, "app", "Sources", "Models.swift"), encoding="utf-8") as fh:
+        swift = fh.read()
+    assert re.search(r"enum Preset: .*?\{\s*case (.*?)\n", swift, re.S).group(1).split(", ") == [p.value for p in PRESETS]
+    for p in PRESETS:
+        assert f'return "{p.title}"' in swift and f'return "{p.subtitle}"' in swift
+    assert float(re.search(r"askUnitBelow = ([\d.]+)", swift).group(1)) == ASK_UNIT_BELOW
+    units = dict(re.findall(r"\.(\w+): ([\d.]+)", re.search(r"millimeters: \[OutputUnit: Double\] = \[(.*?)\]", swift).group(1)))
+    assert {k: float(v) for k, v in units.items()} == MM
+    assert "String(s.customTolerance * typed / own)" in swift
+
+
+def test_reverse_scroll_to_zoom(window):
+    """Preferences > Controls: scrolling up zooms in, or out when it is reversed; the setting counts at once."""
+    from PySide6.QtCore import QPoint
+
+    class Up:
+        def angleDelta(self):
+            return QPoint(0, 120)
+
+        def accept(self):
+            pass
+
+    vp, s = window.preview.preview.viewport, window.settings
+    vp.size, vp.dist = 100.0, 100.0
+    assert not s.reverseZoom
+    vp.wheelEvent(Up())
+    closer = vp.dist
+    s.reverseZoom = True
+    vp.wheelEvent(Up())
+    assert closer < 100.0 and vp.dist == pytest.approx(100.0)
+
+
 def test_the_hint_for_a_sculpted_shape(window, meshes):
     m, s, jp = window.model, window.settings, window.preview.preview
     m.add([meshes["sculpt.stl"], meshes["one.stl"]])

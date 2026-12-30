@@ -1427,7 +1427,12 @@ final class AppModel: ObservableObject {
             for u in partPreviews { args += ["--part-preview", u.path] }
         }
         if !s.removeDebris { args.append("--keep-debris") }
-        if s.useCustomTolerance && s.customTolerance > 0 { args += ["--tolerance", String(s.customTolerance)] }
+        if s.useCustomTolerance && s.customTolerance > 0 {
+            // (typed in the Units setting's unit; the engine reads it in the file's own: 0.05 mm was 1.27 mm for a file
+            // answered "inches")
+            let typed = Self.millimeters[s.unit] ?? 1, own = Self.millimeters[fileUnit(job)] ?? 1
+            args += ["--tolerance", String(s.customTolerance * typed / own)]
+        }
         if s.maxFaces > 0 { args += ["--max-faces", String(s.maxFaces)] }
         if job.mergeOverlaps { args.append("--merge-overlaps") }
         if !job.touching.isEmpty { args += ["--touching-parts", job.touchingChoice ?? "split"] }
