@@ -1,5 +1,6 @@
 """Settings, preview files, version, and the window itself."""
 import os
+import re
 import struct
 
 import numpy as np
@@ -18,6 +19,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 def test_version_matches_version_file():
     with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as fh:
         assert fh.read().strip() == __version__
+
+
+def test_every_version_number_is_the_same():
+    """Six files hold the version. The engine's two are in every report and log; by the plug-ins' two the app sees that an
+    installed copy is older than its own, so one left behind means that nobody is offered the new plug-in."""
+    def read(name, pattern):
+        with open(os.path.join(ROOT, *name.split("/")), encoding="utf-8") as fh:
+            return re.search(pattern, fh.read(), re.M).group(1)
+    whole = read("VERSION", r"\A(\S+)")
+    found = {n: read(n, r'^__version__ = "([^"]+)"')
+             for n in ("desktop/mmm_app/version.py", "engine/mmm/__init__.py", "engine/mms2c/__init__.py")}
+    assert found == dict.fromkeys(found, whole)
+    # (a test build's ending, 3.1.0-test.1, isn't written into the plug-ins)
+    found = {"Fusion": read("fusion_addin/MeshMixS2C/MeshMixS2C.manifest", r'"version": "([^"]+)"'),
+             "FreeCAD": read("freecad_addon/MeshMixS2C/package.xml", r"<version>([^<]+)</version>")}
+    assert found == dict.fromkeys(found, whole.split("-")[0])
 
 
 def test_settings_defaults_and_persistence(qapp, tmp_path):
