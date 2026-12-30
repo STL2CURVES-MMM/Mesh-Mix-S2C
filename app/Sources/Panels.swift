@@ -114,6 +114,7 @@ struct JobPreview: View {
                      showEdges: mode == .result && showEdges,
                      tint: mode == .result ? NSColor(white: 0.78, alpha: 1) : NSColor(red: 0.62, green: 0.66, blue: 0.72, alpha: 1),
                      resetToken: resetToken,
+                     reverseZoom: settings.reverseZoom,
                      meshID: "\(mode.rawValue)-\(mode == .result ? outURL?.path ?? "" : inURL?.path ?? "")")
             topBar
             VStack {
