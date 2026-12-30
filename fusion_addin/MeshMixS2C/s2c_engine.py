@@ -24,8 +24,8 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW: no consol
 VERSION_WAIT = 120            # seconds to wait for the engine to say its version (its first start unpacks nothing,
 #                               but a virus scanner can hold a new program for a while)
 
-PRESETS = (("auto", "Automatic"), ("cad", "CAD faces"), ("smooth", "Smooth surfaces"))
-REPAIRS = (("auto", "Automatic"), ("off", "Off"), ("aggressive", "Thorough"))
+# (3.1, as in the app: two methods, no Automatic, and no Mesh repair choice; the engine mends what is broken by itself)
+PRESETS = (("cad", "CAD faces"), ("smooth", "Smooth surfaces"))
 
 
 def _is_program(path):
@@ -150,14 +150,12 @@ def too_old(version):
     return f"This is {APP_NAME} {version}; the add-on needs {need} or later. Update the app from {RELEASES} ."
 
 
-def convert_args(mesh, step, preset="auto", repair="auto", quality=None):
+def convert_args(mesh, step, preset="cad", quality=None):
     """The engine's arguments for one conversion. quality (0 fastest to 1 best) is left to the engine,
     which sets it by the mesh's size, unless given."""
     if preset not in [p for p, _ in PRESETS]:
         raise ValueError(f"unknown method {preset!r}")
-    if repair not in [r for r, _ in REPAIRS]:
-        raise ValueError(f"unknown repair {repair!r}")
-    args = ["convert", mesh, "-o", step, "--preset", preset, "--repair", repair, "--json"]
+    args = ["convert", mesh, "-o", step, "--preset", preset, "--json"]
     if quality is not None:
         args += ["--quality", f"{min(1.0, max(0.0, float(quality))):.2f}"]
     return args

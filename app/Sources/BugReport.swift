@@ -144,7 +144,6 @@ enum BugReport {
         add("  Preset:        \(run.preset.title)")
         let percent = Int((run.quality * 100).rounded())
         add("  Quality:       \(run.preset != .smooth ? "Auto, " : "")\(percent)%")
-        add("  Mesh repair:   \(run.repair.title)")
         add("  Units:         \(run.unit.title)")
         add("  3MF projects:  \(run.plateLayout.title)")
         add("  Remove debris: \(run.removeDebris ? "yes" : "no")")

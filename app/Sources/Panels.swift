@@ -330,8 +330,7 @@ struct JobPreview: View {
 
     private func fitLine(_ r: ConversionResult) -> String {
         guard let f = r.fidelity else { return "" }
-        return "\nCompared with the mesh: \(f.summary(unit: modelUnit))."
-            + (f.ok ? "" : " It doesn't follow the mesh closely everywhere.")
+        return "\nCompared with the mesh: \(f.summary(unit: modelUnit))." + f.trouble
     }
 
     @ViewBuilder func checkBadge(_ r: ConversionResult) -> some View {
@@ -346,7 +345,10 @@ struct JobPreview: View {
         } else if let f = r.fidelity, !f.ok {
             Pill(text: "Doesn't match the mesh everywhere", color: Theme.warn, icon: "exclamationmark")
                 .fixedSize()
-                .help("The shape was compared with the mesh: \(f.summary(unit: modelUnit)).\nNo method followed it closely everywhere; this is the closest result. A higher quality, or another preset, may do better.")
+                // (the engine says why, when it can: the figures alone can look close, as when a repair moved the mesh)
+                .help(f.reasons.isEmpty
+                      ? "The shape was compared with the mesh: \(f.summary(unit: modelUnit)).\nNo method followed it closely everywhere; this is the closest result. The other preset may do better."
+                      : "The shape was compared with the mesh: \(f.summary(unit: modelUnit))." + f.trouble.replacingOccurrences(of: " But ", with: "\nBut ", options: [], range: f.trouble.range(of: " But ")))
         } else if r.faceted {
             Pill(text: "Saved as flat faces", color: settings.accent.color, icon: "info.circle")
                 .fixedSize()
@@ -459,9 +461,18 @@ struct JobPreview: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if mc.hasOverlaps || mc.fixedAnything || job.mergeOverlaps || !job.touching.isEmpty {
+                if mc.hasOverlaps || mc.fixedAnything || job.mergeOverlaps || !job.touching.isEmpty || model.unitCanChange(job) {
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
+                        if model.unitCanChange(job) {
+                            Button { model.askUnitAgain(job) } label: {
+                                Label("Change Unit…", systemImage: "ruler").lineLimit(1).fixedSize()
+                            }
+                            .buttonStyle(GhostButtonStyle())
+                            .fixedSize()
+                            .disabled(job.status.isBusy || job.status == .queued)
+                            .help("Which unit this file was made in. The file doesn't say, and it is so small that millimeters are unlikely.")
+                        }
                         if !job.touching.isEmpty {
                             touchingToggle
                         }
@@ -714,7 +725,7 @@ struct JobPreview: View {
     @ViewBuilder var statChips: some View {
                 if let t = part?.triangles ?? job.triangles { StatChip(label: "Triangles", value: t.formatted()) }
                 if let bb = part?.bboxSize ?? job.bboxSize, bb.count == 3 {
-                    StatChip(label: "Size", value: bb.map { String(format: $0 >= 100 ? "%.0f" : "%.1f", $0) }.joined(separator: "×") + " " + settings.unit.rawValue)
+                    StatChip(label: "Size", value: bb.map { String(format: $0 >= 100 ? "%.0f" : "%.1f", $0) }.joined(separator: "×") + " " + model.fileUnit(job).rawValue)
                 }
                 if let r = shownResult {
                     StatChip(label: "Preset", value: r.presetTitle, accent: true)
@@ -803,17 +814,6 @@ struct SettingsPanel: View {
 
     var accent: Color { settings.accent.color }
 
-    /// With Auto selected, marks the preset Auto actually used for the
-    /// selected file (each one when its parts used different ones): the
-    /// card's tooltip, or nil when it isn't marked. Only for a file whose
-    /// last conversion was asked to use Auto. Flat faces have no card: the
-    /// result's badge explains them.
-    private func autoPickTip(for p: Preset) -> String? {
-        guard settings.preset == .auto, p != .auto, let j = model.selectedJob, j.status == .done,
-              j.runSettings?.preset == .auto, let r = j.result, r.usedKinds.contains(p.rawValue) else { return nil }
-        return r.preset == "mixed" ? "Auto used \(r.presetTitle) for “\(j.fileName)”." : "Auto used \(p.title) for “\(j.fileName)”."
-    }
-
     func qualityWord(_ q: Double) -> String {
         switch q {
         case ..<0.25: return "Fastest"
@@ -835,7 +835,7 @@ struct SettingsPanel: View {
                     SectionLabel(text: "Preset")
                     VStack(spacing: 8) {
                         ForEach(Preset.allCases) { p in
-                            PresetCard(preset: p, selected: settings.preset == p, autoPickTip: autoPickTip(for: p))
+                            PresetCard(preset: p, selected: settings.preset == p)
                                 .onTapGesture { settings.preset = p }
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityLabel("\(p.title) preset")
@@ -910,15 +910,6 @@ struct SettingsPanel: View {
                             }
                         }
                         Divider().overlay(Theme.stroke)
-                        HStack {
-                            Text("Units").font(.system(size: 12))
-                            Spacer()
-                            Picker("", selection: $settings.unit) {
-                                ForEach(OutputUnit.allCases) { u in Text(u.title).tag(u) }
-                            }
-                            .labelsHidden().frame(width: 130)
-                        }
-                        .help("The unit your STL files were made in. 3D-printing files are almost always millimeters.")
                         Toggle("Replace existing files", isOn: $settings.replaceExisting)
                             .font(.system(size: 12))
                             .help("When off, the app asks before replacing a file that has the same name, and lets you rename the new one.")
@@ -949,16 +940,17 @@ struct SettingsPanel: View {
                                     .font(.system(size: 10.5)).foregroundStyle(Theme.textFaint)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                            // (Units moved here in 3.1, as on Windows and Linux; the Mesh repair setting is gone)
                             HStack {
-                                Text("Mesh repair").font(.system(size: 12))
+                                Text("Units").font(.system(size: 12))
                                 Spacer()
-                                Picker("", selection: $settings.repair) {
-                                    ForEach(RepairLevel.allCases) { r in Text(r.title).tag(r) }
+                                Picker("", selection: $settings.unit) {
+                                    ForEach(OutputUnit.allCases) { u in Text(u.title).tag(u) }
                                 }
-                                .labelsHidden().frame(width: 120)
-                                .onChange(of: settings.repair) { _, _ in model.recheck() }
+                                .labelsHidden().frame(width: 130)
+                                .onChange(of: settings.unit) { _, _ in model.unitsChanged() }
                             }
-                            .help("Closes holes and fixes broken triangles before converting.")
+                            .help("The unit your STL, OBJ and PLY files were made in: almost always millimeters. When a part is so small that it can hardly be, the app asks about that file. A 3MF file states its own unit.")
                             Toggle("Remove tiny floating pieces", isOn: $settings.removeDebris).font(.system(size: 12))
                                 .onChange(of: settings.removeDebris) { _, _ in model.recheck() }
                             Toggle("Custom fit tolerance", isOn: $settings.useCustomTolerance).font(.system(size: 12))
@@ -1071,53 +1063,30 @@ struct PresetCard: View {
     @EnvironmentObject var settings: Settings
     let preset: Preset
     let selected: Bool
-    /// Set when the Auto preset chose this one for the selected file (its tooltip)
-    var autoPickTip: String? = nil
     @LocalState private var hover = false
-
-    /// Marked in a color of its own: the preset Auto chose
-    private var picked: Bool { autoPickTip != nil && !selected }
-    private var pickColor: Color { settings.accent.autoPick }
-
-    /// The icon and border color: the accent when selected, the Auto color when picked
-    private var markColor: Color? {
-        if selected { return settings.accent.color }
-        return picked ? pickColor : nil
-    }
-
-    private var iconBackground: Color {
-        if let c = markColor { return c.opacity(0.18) }
-        return Theme.ink(0.05)
-    }
 
     var body: some View {
         HStack(spacing: 10) {
             ZStack {
                 RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous)
-                    .fill(iconBackground)
+                    .fill(selected ? settings.accent.color.opacity(0.18) : Theme.ink(0.05))
                 Image(systemName: preset.icon)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(markColor ?? Theme.textDim)
+                    .foregroundStyle(selected ? settings.accent.color : Theme.textDim)
             }
             .frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(preset.title).font(.system(size: 13, weight: .semibold))
                 Text(preset.subtitle).font(.system(size: 10.5)).foregroundStyle(Theme.textDim)
                     .fixedSize(horizontal: false, vertical: true)
-                if picked {
-                    Pill(text: "Auto used", color: pickColor, filled: true)
-                        .fixedSize()
-                        .padding(.top, 3)
-                }
             }
             Spacer(minLength: 0)
             if selected {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(settings.accent.color)
             }
         }
-        .card(highlighted: selected || picked || hover, accent: markColor ?? Theme.strokeStrong, padding: 10)
+        .card(highlighted: selected || hover, accent: selected ? settings.accent.color : Theme.strokeStrong, padding: 10)
         .onHover { hover = $0 }
         .contentShape(Rectangle())
-        .help(picked ? (autoPickTip ?? "") : "")
     }
 }
