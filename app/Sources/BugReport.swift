@@ -135,16 +135,16 @@ enum BugReport {
             add("  Parts:     \(p)")
         }
         if let bb = job.bboxSize, !bb.isEmpty {
-            add("  Dimensions: " + bb.map { String(format: "%.4g", $0) }.joined(separator: " x ") + " \(s.unit.rawValue)")
+            add("  Dimensions: " + bb.map { String(format: "%.4g", $0) }.joined(separator: " x ") + " \(job.unit(s).rawValue)")
         }
         add("")
         // the settings the last conversion used (else the current ones)
-        let run = job.runSettings ?? RunSettings(s, triangles: job.triangles)
+        let run = job.runSettings ?? RunSettings(s, triangles: job.triangles, unit: job.unit(s), preset: job.preset(s))
         add("Settings" + (job.runSettings != nil ? " (of the last conversion)" : " (current)"))
         add("  Preset:        \(run.preset.title)")
         let percent = Int((run.quality * 100).rounded())
         add("  Quality:       \(run.preset != .smooth ? "Auto, " : "")\(percent)%")
-        add("  Units:         \(run.unit.title)")
+        add("  Units:         \(run.unit.title)" + (job.unitChoice != nil ? " (asked for this file)" : ""))
         add("  3MF projects:  \(run.plateLayout.title)")
         add("  Remove debris: \(run.removeDebris ? "yes" : "no")")
         add("  Merge overlapping pieces: \(job.mergeOverlaps ? "yes" : "no")")
@@ -152,7 +152,7 @@ enum BugReport {
             add("  Touching parts: \(job.touchingChoice ?? "not asked yet")")
         }
         if run.useCustomTolerance && run.customTolerance > 0 {
-            add("  Tolerance:     \(String(format: "%g", run.customTolerance)) \(run.unit.rawValue)")
+            add("  Tolerance:     \(String(format: "%g", run.customTolerance)) \(run.toleranceUnit.rawValue)")
         } else {
             add("  Tolerance:     automatic")
         }

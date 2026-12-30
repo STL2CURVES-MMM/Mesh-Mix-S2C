@@ -154,6 +154,17 @@ enum SelfTest {
             settings.preset = .cad
         }
 
+        // The hint for a sculpted shape, taken as the Windows and Linux self-test does: with Auto gone, a sculpture on
+        // CAD takes a quarter of an hour or more, on Smooth half a minute.
+        _ = await wait(timeout: 120) { !model.jobs.contains { $0.hintTask != nil } }
+        let taken = model.jobs.filter { model.hintSmooth($0) }
+        note("sculpted", ["files": taken.map(\.fileName)])
+        if let first = taken.first {
+            model.selection = first.id
+            await sleep(0.6)
+            shot("sculpted-hint", dir)
+        }
+        for j in taken { model.setPresetChoice(j, .smooth) }
         model.convertAll()
         note("convert-all")
         await sleep(2.0)
