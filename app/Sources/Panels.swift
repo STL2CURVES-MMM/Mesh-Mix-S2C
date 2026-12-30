@@ -536,6 +536,40 @@ struct JobPreview: View {
     /// A failed conversion: what went wrong and why, and a report to send.
     private var showsErrorCard: Bool { job.status == .failed && job.readable && job.error != nil }
 
+    /// The engine takes the file for a sculpted shape while it is on CAD: Smooth may suit it better; or, once taken,
+    /// that this file goes with Smooth (as the Windows and Linux app). A sculpture on CAD can run for hours.
+    @ViewBuilder var hintCard: some View {
+        let hint = model.hintSmooth(job)
+        let taken = job.presetChoice == .smooth && settings.preset != .smooth && !job.hintDismissed && job.status != .done
+        if hint || taken {
+            let busy = job.status == .converting
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(settings.accent.color)
+                Text(hint ? "This looks like a sculpted shape: Smooth may suit it better." : "This file is converted with Smooth.")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button { model.setPresetChoice(job, hint ? .smooth : nil) } label: {
+                    Label(hint ? (busy ? "Stop and Use Smooth" : "Use Smooth") : (busy ? "Stop and Use CAD" : "Use CAD"),
+                          systemImage: hint ? "drop" : "cube.transparent")
+                        .lineLimit(1).fixedSize()
+                }
+                .buttonStyle(GhostButtonStyle())
+                .fixedSize()
+                .help(hint ? "Converts this one file with Smooth. The other files keep the preset on the right."
+                           : "Converts this one file with the preset on the right again.")
+                Button { model.dismissHint(job) } label: { Image(systemName: "xmark") }
+                    .buttonStyle(GhostButtonStyle())
+                    .help("Don't show this again for this file")
+                    .accessibilityLabel("Dismiss")
+            }
+            .card(padding: 10)
+        }
+    }
+
     @ViewBuilder var errorCard: some View {
         if showsErrorCard, let e = job.error {
             VStack(alignment: .leading, spacing: 6) {
@@ -650,6 +684,7 @@ struct JobPreview: View {
 
     var bottomBar: some View {
         VStack(alignment: .leading, spacing: 8) {
+            hintCard
             meshCard
             errorCard
             choiceCard
