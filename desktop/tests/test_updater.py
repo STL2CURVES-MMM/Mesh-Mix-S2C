@@ -231,3 +231,18 @@ def test_no_app_asks_for_updates_by_name(source):
         text = fh.read()
     addresses = re.findall(r"api\.github\.com/[^\"\s]*", text)
     assert addresses and all(a.startswith("api.github.com/repositories/") for a in addresses)
+
+
+def test_the_update_tests_offer_a_build_as_its_release():
+    """(tests/published.py) No app takes "3.1.0-test.1" for an update, so the build is offered as 3.1.0; and as 9.9.9
+    where the published version is as new already."""
+    from published import offered_as, version_of
+
+    def setup(v):
+        return os.path.join("some folder", f"MeshMix-S2C-{v}-Windows-x64-Setup.exe")
+    assert version_of(setup("3.1.0-test.1")) == "3.1.0-test.1"
+    assert version_of("MeshMix-S2C-3.0.0-Linux-x86_64.AppImage") == "3.0.0"
+    assert offered_as(setup("3.1.0-test.1"), setup("3.0.0")) == "3.1.0"
+    assert offered_as(setup("3.10.0"), setup("3.9.0")) == "3.10.0"
+    assert offered_as(setup("3.1.0"), setup("3.1.0")) == "9.9.9" == offered_as(setup("3.1.0"))
+    assert updater.is_newer(offered_as(setup("3.1.0-test.1"), setup("3.0.0")), "3.0.0")

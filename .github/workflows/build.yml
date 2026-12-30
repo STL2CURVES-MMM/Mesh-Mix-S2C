@@ -97,6 +97,14 @@ jobs:
           name: linux-appimage
           path: dist-desktop/MeshMix-S2C-*-Linux-x86_64.AppImage
           if-no-files-found: error
+      - name: The published version updates itself to this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R Mesh-Mix-S2C/Mesh-Mix-S2C -p 'MeshMix-S2C-*-Linux-x86_64.AppImage' -p SHA256SUMS.txt -D published
+          (cd published && sha256sum -c --ignore-missing SHA256SUMS.txt)
+          xvfb-run -a -s "-screen 0 1600x1000x24" .venv/bin/python desktop/tests/appimage_update_test.py \
+            dist-desktop/MeshMix-S2C-*-Linux-x86_64.AppImage --from published/MeshMix-S2C-*-Linux-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -159,6 +167,14 @@ jobs:
           name: windows-installer
           path: dist-desktop/MeshMix-S2C-*-Windows-x64-Setup.exe
           if-no-files-found: error
+      - name: The published version updates itself to this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R Mesh-Mix-S2C/Mesh-Mix-S2C -p 'MeshMix-S2C-*-Windows-x64-Setup.exe' -p SHA256SUMS.txt -D published
+          (cd published && sha256sum -c --ignore-missing SHA256SUMS.txt)
+          .venv/Scripts/python.exe desktop/tests/windows_update_test.py \
+            dist-desktop/MeshMix-S2C-*-Windows-x64-Setup.exe --from published/MeshMix-S2C-*-Windows-x64-Setup.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
