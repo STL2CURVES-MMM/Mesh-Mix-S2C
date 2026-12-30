@@ -65,12 +65,14 @@ def _settings_file():
 
 
 def load_settings():
-    s = {"preset": "auto", "repair": "auto", "by_hand": False, "quality": 70, "hide": True, "engine": ""}
+    s = {"preset": "cad", "by_hand": False, "quality": 70, "hide": True, "engine": ""}
     try:
         with open(_settings_file(), encoding="utf-8") as f:
             s.update({k: v for k, v in json.load(f).items() if k in s})
     except (OSError, ValueError):
         pass
+    if s["preset"] not in [p for p, _ in engine.PRESETS]:
+        s["preset"] = "cad"               # (a stored "auto", from before 3.1, becomes CAD, as in the app)
     return s
 
 
@@ -334,7 +336,7 @@ class Progress:
 def convert_one(app, command, mesh, step, label, opts, progress, done, total, temp, log):
     """Run the engine on one mesh file. Returns (result event or None, stopped)."""
     quality = opts["quality"] / 100.0 if opts["by_hand"] else None
-    run = Run(command, engine.convert_args(mesh, step, opts["preset"], opts["repair"], quality), temp)
+    run = Run(command, engine.convert_args(mesh, step, opts["preset"], quality), temp)
     events = engine.Events()
     head = f"{label} ({done + 1} of {total})" if total > 1 else label
     try:
@@ -717,7 +719,6 @@ class ExecuteHandler(adsk.core.CommandEventHandler):
             from_files = inputs.itemById("files").value
             bodies = [] if from_files else [sel.selection(i).entity for i in range(sel.selectionCount)]
             opts = {"preset": engine.PRESETS[inputs.itemById("preset").selectedItem.index][0],
-                    "repair": engine.REPAIRS[inputs.itemById("repair").selectedItem.index][0],
                     "by_hand": inputs.itemById("by_hand").value,
                     "quality": int(inputs.itemById("quality").valueOne),
                     "hide": inputs.itemById("hide").value,
@@ -855,13 +856,10 @@ class CreatedHandler(adsk.core.CommandCreatedEventHandler):
             method = inputs.addDropDownCommandInput("preset", "Method", adsk.core.DropDownStyles.TextListDropDownStyle)
             for key, name in engine.PRESETS:
                 method.listItems.add(name, key == s["preset"])
-            method.tooltip = ("Automatic: flat, round and threaded areas become true CAD faces, and the rest smooth freeform faces. "
-                              "CAD faces: the same, for a part known to be designed in CAD. "
-                              "Smooth surfaces: the whole shape as smooth patches, for sculpted or organic models.")
-            repair = inputs.addDropDownCommandInput("repair", "Mesh repair", adsk.core.DropDownStyles.TextListDropDownStyle)
-            for key, name in engine.REPAIRS:
-                repair.listItems.add(name, key == s["repair"])
-            repair.tooltip = "How hard to mend a mesh with holes, flipped or crossing triangles before converting it"
+            method.tooltip = ("CAD faces: for mechanical parts. Flat, round and threaded areas become true CAD faces, and "
+                              "the rest smooth freeform faces. "
+                              "Smooth surfaces: the whole shape as smooth patches, for sculpted shapes and scans. "
+                              "A mesh with holes or broken triangles is mended first, by itself.")
             by_hand = inputs.addBoolValueInput("by_hand", "Detail by hand", True, "", bool(s["by_hand"]))
             by_hand.tooltip = "Set the detail by hand. Left off, the engine sets the detail by the mesh's size"
             quality = inputs.addIntegerSliderCommandInput("quality", "Detail (%)", 0, 100, False)
@@ -958,7 +956,7 @@ def trial(app):
                         bodies.append(b.createForAssemblyContext(occ) if occ else b)
                 boxes = [box_of(b) for b in bodies]
                 item["meshes_found"] = len(design_meshes(design))
-            opts = dict(load_settings(), hide=True, engine="", by_hand=False, preset="auto", repair="auto")
+            opts = dict(load_settings(), hide=True, engine="", by_hand=False, preset="cad")
             job = {"bodies": bodies, "files": files, "options": opts, "quiet": True, "after": step, "item": item,
                    "t0": time.time(), "fusion_boxes": boxes, "doc": doc, "meshes_found": item.get("meshes_found")}
             if item.get("stop_after"):

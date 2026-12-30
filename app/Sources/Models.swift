@@ -4,14 +4,16 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The two presets (3.1, Duvdivan's decision of 2026-12-29). Auto is gone: on 11 of 11 mechanical parts CAD gave the
+/// same file as Auto, so CAD is the start, and a stored "auto" reads as CAD. (The engine's command line still has
+/// "auto", which picks one of the two for each part; the app doesn't offer it.)
 enum Preset: String, CaseIterable, Identifiable, Codable {
-    case auto, cad, smooth
+    case cad, smooth
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .auto: return "Auto"
         case .cad: return "CAD"
         case .smooth: return "Smooth"
         }
@@ -19,15 +21,13 @@ enum Preset: String, CaseIterable, Identifiable, Codable {
 
     var subtitle: String {
         switch self {
-        case .auto: return "Chooses CAD or Smooth for each part automatically"
-        case .cad: return "For mechanical parts: flat faces, holes, cylinders, cones and fillets you can select and edit"
-        case .smooth: return "For organic shapes, sculpts and scans: smooth surfaces that follow the shape"
+        case .cad: return "For mechanical parts: flat faces, holes, cylinders and fillets you can select and edit"
+        case .smooth: return "For sculpted shapes and scans: smooth surfaces that follow the shape"
         }
     }
 
     var icon: String {
         switch self {
-        case .auto: return "wand.and.stars"
         case .cad: return "cube.transparent"
         case .smooth: return "drop.fill"
         }
@@ -36,7 +36,6 @@ enum Preset: String, CaseIterable, Identifiable, Codable {
     /// What the speed/quality slider changes for this preset, in plain words.
     var qualityHint: String {
         switch self {
-        case .auto: return "Higher quality fits surfaces more tightly and adds detail, but takes longer."
         case .cad: return "Higher quality makes the faces follow the mesh more closely and adds detail to curved freeform areas, but takes longer."
         case .smooth: return "Higher quality uses more surfaces, so finer details are kept, but takes longer and makes bigger files."
         }
@@ -72,17 +71,10 @@ enum PlateLayout: String, CaseIterable, Identifiable {
     }
 }
 
-enum RepairLevel: String, CaseIterable, Identifiable {
-    case off, auto, aggressive
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .off: return "Off"
-        case .auto: return "Automatic"
-        case .aggressive: return "Thorough"
-        }
-    }
-}
+/// What the app asks of the engine's mesh repair: always "auto" since 3.1. The Mesh repair setting is gone (Duvdivan's
+/// decision of 2026-12-29): it never governed the engine's own repair. The engine mends what is broken, and the
+/// Mesh view says what was mended.
+let engineRepair = "auto"
 
 enum OutputUnit: String, CaseIterable, Identifiable {
     case mm, cm, m, `in`
@@ -117,7 +109,6 @@ final class Settings: ObservableObject {
     /// With the Auto preset, pick the quality for each file (moving the
     /// slider turns it off: then every file uses the slider's quality)
     @Published var autoQuality: Bool { didSet { d.set(autoQuality, forKey: "autoQuality") } }
-    @Published var repair: RepairLevel { didSet { d.set(repair.rawValue, forKey: "repair") } }
     @Published var removeDebris: Bool { didSet { d.set(removeDebris, forKey: "removeDebris") } }
     @Published var unit: OutputUnit { didSet { d.set(unit.rawValue, forKey: "unit") } }
     @Published var useCustomTolerance: Bool { didSet { d.set(useCustomTolerance, forKey: "useCustomTolerance") } }
@@ -148,10 +139,9 @@ final class Settings: ObservableObject {
     }
 
     init() {
-        preset = Preset(rawValue: d.string(forKey: "preset") ?? "") ?? .auto
+        preset = Preset(rawValue: d.string(forKey: "preset") ?? "") ?? .cad  // (a stored "auto" becomes CAD)
         quality = d.object(forKey: "quality") as? Double ?? 0.7
         autoQuality = d.object(forKey: "autoQuality") as? Bool ?? true
-        repair = RepairLevel(rawValue: d.string(forKey: "repair") ?? "") ?? .auto
         removeDebris = d.object(forKey: "removeDebris") as? Bool ?? true
         unit = OutputUnit(rawValue: d.string(forKey: "unit") ?? "") ?? .mm
         useCustomTolerance = d.object(forKey: "useCustomTolerance") as? Bool ?? false
@@ -199,14 +189,12 @@ final class Settings: ObservableObject {
     }
 }
 
-/// The settings a conversion run used, kept with the job (for the "Auto
-/// used" mark and bug reports).
+/// The settings a conversion run used, kept with the job (for bug reports).
 struct RunSettings {
     let preset: Preset
     /// The quality the file was converted at (Auto quality picks one per file)
     let quality: Double
     let autoQuality: Bool
-    let repair: RepairLevel
     let unit: OutputUnit
     let plateLayout: PlateLayout
     let removeDebris: Bool
@@ -214,13 +202,12 @@ struct RunSettings {
     let customTolerance: Double
     let maxFaces: Int
 
-    /// The settings now, for a file with this many triangles.
-    init(_ s: Settings, triangles: Int?) {
+    /// The settings now, for a file with this many triangles (and the unit it is read in, when it has its own).
+    init(_ s: Settings, triangles: Int?, unit fileUnit: OutputUnit? = nil) {
         preset = s.preset
         quality = s.quality(for: triangles)
         autoQuality = s.autoQuality
-        repair = s.repair
-        unit = s.unit
+        unit = fileUnit ?? s.unit
         plateLayout = s.plateLayout
         removeDebris = s.removeDebris
         useCustomTolerance = s.useCustomTolerance
@@ -351,6 +338,9 @@ struct Fidelity {
     var scan = false
     /// The first check was close, so it was checked again
     var rechecked = false
+    /// Why the engine calls the result poor although the figures look close, in its own words
+    /// (`face_words`: a face standing off the mesh, or a mesh repair that moved the surface)
+    var reasons: [String] = []
 
     /// The engine's limit for wrongWay (engine/mmm/fidelity.py, Verdict)
     static let wrongWayMax = 0.005
@@ -365,13 +355,29 @@ struct Fidelity {
         wrongWay = d["wrong_way"] as? Double ?? 0
         scan = (d["mesh_kind"] as? String) == "scan"
         rechecked = (d["rechecked"] as? Bool) == true
+        var words: [Any] = d["face_words"] as? [Any] ?? []
+        if let w = d["face_words"] as? String { words = [w] }
+        reasons = words.compactMap { $0 as? String }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The mesh's own repair moved its surface, so the figures compare the shape with the mended mesh.
+    var repairMoved: Bool { reasons.contains { $0.contains("mending the mesh moved") } }
+
+    /// What to say after the figures when the result isn't ok: the engine's reasons if it gave any.
+    var trouble: String {
+        if ok { return "" }
+        if !reasons.isEmpty { return " But " + reasons.joined(separator: "; ") + ". Check that spot before relying on the file." }
+        return " It doesn't follow the mesh closely everywhere."
     }
 
     func summary(unit: String) -> String {
         guard tolerance > 0 else { return "the details weren't reported" }
         // rounded down, so a result that fails never shows 100.0%
         let share = (1000 * Swift.min(Swift.max(within2, 0), 1) + 1e-6).rounded(.down) / 10
-        var text = "\(String(format: "%.1f", share))% of the surface is within \(String(format: "%.2g", 2 * tolerance)) \(unit) of the mesh; "
+        var text = "\(String(format: "%.1f", share))% of the surface is within \(String(format: "%.2g", 2 * tolerance)) \(unit) of the \(repairMoved ? "mended mesh" : "mesh"); "
             + "the largest gap is \(String(format: "%.2g", largestGap)) \(unit)"
         if wrongWay > Self.wrongWayMax {
             text += "; \(String(format: "%.1f", 100 * wrongWay))% of it faces another way than the mesh (wrinkles or dents)"
@@ -423,6 +429,34 @@ struct MeshCheck {
     /// nil when the engine didn't report it
     var ready: Bool?
     var problems: [String] = []
+    /// What a CAD conversion mended, in its own words ("1 hole filled"), or nil when this isn't such a report;
+    /// and the farthest its mending moved the surface (distance in the file's unit, and where)
+    var repairs: [String]?
+    var moved: (distance: Double, at: [Double])?
+
+    static func statusOf(_ issues: [MeshIssue]) -> String {
+        let st = Set(issues.map(\.status))
+        return st.contains("not_fixed") ? "problems" : st.contains("action") ? "action" : st.contains("fixed") ? "fixed" : "ok"
+    }
+
+    /// This report as the Mesh view shows it after converting. A CAD conversion mends the mesh itself and reports only
+    /// what it did: the rows say that, in place of what the check before it had fixed; what that check only noted or
+    /// couldn't fix stays. (As `MeshCheck.after_converting` in the Windows and Linux app: before this the view read the
+    /// issues only and said "Mesh is clean" after a hole was filled.)
+    func afterConverting(before: MeshCheck?, unit: String) -> MeshCheck {
+        guard let repairs, issues.isEmpty else { return self }
+        var out = self
+        var rows = repairs.map { MeshIssue(code: "mended", count: 0, status: "fixed", problem: $0, result: "Mended before converting.", part: "") }
+        if let m = moved {
+            rows.append(MeshIssue(code: "moved", count: 0, status: "note",
+                                  problem: "Mending moved the surface by up to \(String(format: "%.2g", m.distance)) \(unit)",
+                                  result: "Near (" + m.at.map { String(format: "%.1f", $0) }.joined(separator: ", ") + ").", part: ""))
+        }
+        if let before { rows += before.issues.filter { $0.status != "fixed" } }
+        out.issues = rows
+        out.status = Self.statusOf(rows)
+        return out
+    }
 
     static let titles = ["ok": "Mesh is clean", "fixed": "Mesh fixed",
                          "action": "Your choice needed", "problems": "Mesh has problems"]
@@ -443,8 +477,7 @@ struct MeshCheck {
                              result: "Kept as separate parts, as you chose. Use “Merge Touching Parts” to join them into one solid.",
                              part: i.part)
         }
-        let st = Set(issues.map(\.status))
-        status = st.contains("not_fixed") ? "problems" : st.contains("action") ? "action" : st.contains("fixed") ? "fixed" : "ok"
+        status = Self.statusOf(issues)
     }
 
     /// The engine's "mesh_check" JSON (nil when it isn't there).
@@ -462,6 +495,13 @@ struct MeshCheck {
         if let v = d["verified"] as? [String: Any] {
             ready = v["ready"] as? Bool
             problems = (v["problems"] as? [Any] ?? []).compactMap { $0 as? String }
+        }
+        if let r = d["repairs"] as? [Any] {
+            repairs = r.compactMap { $0 as? String }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        }
+        if let r = d["repair_moved"] as? [String: Any], let dist = (r["distance"] as? NSNumber)?.doubleValue, dist > 0,
+           let at = r["at"] as? [Any], at.count == 3 {
+            moved = (dist, at.map { ($0 as? NSNumber)?.doubleValue ?? 0 })
         }
     }
 }
@@ -599,6 +639,10 @@ final class Job: ObservableObject, Identifiable {
     /// what to do with them: nil (not asked yet), "split" or "merge"
     @Published var touching: [[String]] = []
     @Published var touchingChoice: String?
+    /// The unit this one file was made in, when the app had to ask (nil: the Units setting)
+    @Published var unitChoice: OutputUnit?
+    /// The file's extension, lowercased
+    var ext: String { url.pathExtension.lowercased() }
     /// Convert as soon as it has been read again (the choice came first)
     var convertAfterRead = false
     /// The settings of the last conversion run
@@ -707,6 +751,15 @@ final class AppModel: ObservableObject {
     private var fixTasks: [EngineTask] = []
     /// Files waiting to be asked about their touching parts (one at a time)
     private var touchWaiting: [Job] = []
+    /// Files waiting to be asked which unit they were made in
+    private var unitWaiting: [Job] = []
+    /// Kinds of file that don't state their unit
+    static let noUnit: Set<String> = ["stl", "obj", "ply", "off"]
+    /// The largest side up to which such a file is asked about, in its own units (as `ASK_UNIT_BELOW` in the
+    /// Windows and Linux app: counted on 2026-12-29, of 2,111 parts surely in millimeters 6 are 1 to 10 units
+    /// across; of 30 designs drawn and saved in inches 24 would be)
+    static let askUnitBelow = 10.0
+    static let millimeters: [OutputUnit: Double] = [.mm: 1, .cm: 10, .m: 1000, .in: 25.4]
     private var stampCount = 0
 
     /// A new part for temporary file names every time (the preview cache
@@ -836,7 +889,7 @@ final class AppModel: ObservableObject {
         let partDir = previewDir.appendingPathComponent("\(job.id.uuidString)-parts-\(stamp)", isDirectory: true)
         let s = settings
         var args = ["inspect", job.url.path, "--json", "--preview", prev.path, "--part-previews", partDir.path,
-                    "--repair", s.repair.rawValue, "--layout", s.plateLayout.rawValue,
+                    "--repair", engineRepair, "--layout", s.plateLayout.rawValue,
                     "--touching-parts", job.touchingChoice ?? "ask"]
         if !s.removeDebris { args.append("--keep-debris") }
         if job.mergeOverlaps { args.append("--merge-overlaps") }
@@ -903,6 +956,10 @@ final class AppModel: ObservableObject {
                 if !job.touching.isEmpty && job.touchingChoice == nil {
                     // ask whether to keep the touching parts separate (then convert)
                     self.askTouching(job)
+                } else if self.unitIsOdd(job) && job.unitChoice == nil {
+                    // ask which unit it was made in (then convert)
+                    self.sayUnit(job)
+                    self.askUnit(job)
                 } else if job.convertAfterRead
                             || (self.settings.convertOnDrop && job.mergeError == nil && !job.reinspecting) {
                     // not converted on its own after a merge failed or when read again
@@ -970,6 +1027,117 @@ final class AppModel: ObservableObject {
             }
             touchWaiting.removeFirst()
         }
+    }
+
+    /// The unit a file's numbers are in: millimeters for a 3MF (its reader makes them so), else its own answer, if the
+    /// app had to ask, else the Units setting.
+    func fileUnit(_ job: Job) -> OutputUnit {
+        job.ext == "3mf" ? .mm : (job.unitChoice ?? settings.unit)
+    }
+
+    /// Whether the mesh check found the model so small that millimeters are unlikely, in a file that doesn't state its
+    /// unit, while Units is still at millimeters (someone who changed it has answered already). The answer is a label:
+    /// the engine finds the same faces whatever it is, and writes the STEP in that unit.
+    func unitIsOdd(_ job: Job) -> Bool {
+        guard Self.noUnit.contains(job.ext), settings.unit == .mm, job.meshCheck != nil, let size = job.bboxSize?.max() else { return false }
+        return size > 0 && size <= Self.askUnitBelow
+    }
+
+    /// Whether the Mesh view offers "Change Unit…": for a file the app asks about, and for one that has an answer.
+    func unitCanChange(_ job: Job) -> Bool { unitIsOdd(job) || job.unitChoice != nil }
+
+    private func askUnit(_ job: Job) {
+        unitWaiting.append(job)
+        if unitWaiting.count == 1 {
+            DispatchQueue.main.async { [weak self] in self?.askNextUnit() }
+        }
+    }
+
+    private func askNextUnit() {
+        while let job = unitWaiting.first {
+            if jobs.contains(where: { $0 === job }) && job.unitChoice == nil && job.status == .ready && unitIsOdd(job) {
+                // (all as small that are ready and unanswered are asked about once)
+                let same = [job] + jobs.filter { $0 !== job && $0.status == .ready && $0.unitChoice == nil && unitIsOdd($0) }
+                let choice = SelfTest.isActive ? settings.unit : askUnitAlert(same)
+                for j in same { setUnitChoice(j, choice, convert: settings.convertOnDrop) }
+            }
+            unitWaiting.removeFirst()
+        }
+    }
+
+    /// Models so small that millimeters are unlikely: which unit were they made in? One answer for all of them.
+    private func askUnitAlert(_ group: [Job]) -> OutputUnit {
+        guard let job = group.first, let size = job.bboxSize?.max() else { return settings.unit }
+        let more = group.count - 1
+        let n = String(format: "%.3g", size)
+        let a = NSAlert()
+        a.messageText = "“\(job.fileName)” is \(n) units across"
+        a.informativeText = "Is that \(n) mm, \(n) inches (\(String(format: "%.3g", size * 25.4)) mm) or \(n) meters "
+            + "(\(String(format: "%.4g", size * 1000)) mm)? The file doesn't say.\n\n"
+            + (more > 0 ? "\(more) more file\(more > 1 ? "s" : "") just added \(more > 1 ? "are" : "is") as small: the answer counts for all of them. "
+                        : "The answer counts for this file alone. ")
+            + "You can change it later in the Mesh view."
+        // the first button is the default (Return)
+        a.addButton(withTitle: "Millimeters")
+        a.addButton(withTitle: "Inches")
+        a.addButton(withTitle: "Meters")
+        switch a.runModal() {
+        case .alertSecondButtonReturn: return .in
+        case .alertThirdButtonReturn: return .m
+        default: return .mm
+        }
+    }
+
+    /// The Mesh view's "Change Unit…".
+    func askUnitAgain(_ job: Job) {
+        guard job.bboxSize != nil, !job.status.isBusy, job.status != .queued else { return }
+        setUnitChoice(job, askUnitAlert([job]))
+    }
+
+    /// The unit this one file was made in; every other file keeps the Units setting. A finished file goes back to Ready.
+    func setUnitChoice(_ job: Job, _ unit: OutputUnit, convert: Bool = false) {
+        guard !job.status.isBusy, job.status != .queued else { return }
+        let before = fileUnit(job)
+        if job.status == .done && unit != before {
+            if job.needsExport && !confirmDiscard(count: 1, action: "Change") { return }
+            discardPreviews(job.clearResults())
+            job.status = .ready
+            job.stage = ""
+        }
+        job.unitChoice = unit
+        sayUnit(job)
+        if convert { enqueue(job) }
+    }
+
+    /// The Units setting was changed: it counts for every file not converted yet, also for those the app had asked
+    /// about. (An answer that stayed on made a part in inches 25.4 times too small.)
+    func unitsChanged() {
+        for j in jobs {
+            j.unitChoice = nil
+            sayUnit(j)
+        }
+    }
+
+    /// The mesh check's note on the size speaks of the largest side, as the question does (the check measures the
+    /// diagonal), and says what was answered (the check never hears of it).
+    private func sayUnit(_ job: Job) {
+        guard var mc = job.meshCheck, let size = job.bboxSize?.max() else { return }
+        let noUnit = Self.noUnit.contains(job.ext)
+        if !(noUnit && size > 0 && size <= Self.askUnitBelow) {
+            guard noUnit else { return }
+            mc.issues = mc.issues.map { i in
+                i.code == "scale" ? MeshIssue(code: i.code, count: i.count, status: i.status, problem: "The model is \(String(format: "%.3g", size)) units across",
+                                              result: i.result, part: i.part) : i
+            }
+        } else {
+            let u = fileUnit(job)
+            let mm = size * (Self.millimeters[u] ?? 1)
+            let note = MeshIssue(code: "scale", count: 0, status: "note", problem: "The model is \(String(format: "%.3g", size)) units across",
+                                 result: "Read as \(u.title.lowercased()): \(String(format: "%.4g", mm)) mm across.", part: "")
+            mc.issues = mc.issues.filter { $0.code != "scale" } + [note]
+        }
+        mc.status = MeshCheck.statusOf(mc.issues)
+        job.meshCheck = mc
     }
 
     /// Groups of part names as one line ("A, B; C, D"), the first `limit`
@@ -1050,7 +1218,7 @@ final class AppModel: ObservableObject {
         inspect(job)
     }
 
-    /// Mesh repair, Remove debris or the 3MF layout changed: files that
+    /// Remove debris or the 3MF layout changed: files that
     /// aren't converted yet are checked again, so the Mesh view shows what
     /// will happen.
     func recheck() {
@@ -1063,7 +1231,7 @@ final class AppModel: ObservableObject {
     func saveFixedMesh(_ job: Job, to dest: URL, completion: @escaping (String?) -> Void) {
         let s = settings
         var args = ["fix", job.url.path, "-o", dest.path, "--json",
-                    "--repair", s.repair.rawValue,
+                    "--repair", engineRepair,
                     "--layout", s.plateLayout.rawValue]
         if !s.removeDebris { args.append("--keep-debris") }
         if job.mergeOverlaps { args.append("--merge-overlaps") }
@@ -1228,8 +1396,8 @@ final class AppModel: ObservableObject {
     private func start(_ job: Job) {
         let s = settings
         let stamp = nextStamp()
-        // the settings this run uses (for the "Auto used" mark and reports)
-        job.runSettings = RunSettings(s, triangles: job.triangles)
+        // the settings this run uses (for reports)
+        job.runSettings = RunSettings(s, triangles: job.triangles, unit: fileUnit(job))
         // The STEP files go into the app's temporary folder first; nothing is
         // saved next to the originals until the user exports.
         let resultDir = previewDir.appendingPathComponent("results/\(job.id.uuidString)-\(stamp)", isDirectory: true)
@@ -1245,8 +1413,8 @@ final class AppModel: ObservableObject {
             : []
         var args = ["convert", job.url.path, "-o", out.path, "--json",
                     "--preset", s.preset.rawValue,
-                    "--repair", s.repair.rawValue,
-                    "--unit", s.unit.rawValue,
+                    "--repair", engineRepair,
+                    "--unit", fileUnit(job).rawValue,
                     "--quality", String(format: "%.3f", s.quality(for: job.triangles)),
                     "--layout", s.plateLayout.rawValue,
                     "--preview", prev.path]
@@ -1298,7 +1466,9 @@ final class AppModel: ObservableObject {
                 gotResult = true
                 job.result = ConversionResult(event: ev)
                 job.usedPreset = Preset(rawValue: ev["preset"] as? String ?? "")
-                if let mc = MeshCheck(event: ev["mesh_check"]) { job.meshCheck = mc }
+                if let mc = MeshCheck(event: ev["mesh_check"]) {
+                    job.meshCheck = mc.afterConverting(before: job.meshCheck, unit: job.resultUnit(s))
+                }
             default: break
             }
         }
@@ -1351,7 +1521,7 @@ final class AppModel: ObservableObject {
             case SIGKILL:
                 return "macOS stopped the conversion, most likely because the Mac ran low on memory. Convert one file at a time (Advanced → Files at once), or with Smooth move the detail slider toward Faster."
             case SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE:
-                return "The converter crashed on this file. Try another preset, or set Mesh repair to Thorough under Advanced."
+                return "The converter crashed on this file. Try the other preset."
             default:
                 return "The conversion was stopped unexpectedly (signal \(status))."
             }

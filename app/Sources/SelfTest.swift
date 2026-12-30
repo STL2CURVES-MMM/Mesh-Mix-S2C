@@ -101,13 +101,12 @@ enum SelfTest {
         }
         await sleep(1.0)
         // Start from known settings.
-        settings.preset = .auto
+        settings.preset = .cad
         settings.quality = 0.7
         settings.autoQuality = true
         settings.outputMode = .subfolder
         settings.subfolderName = env["MMM_SELFTEST_SUBFOLDER"] ?? "SelfTest STEP"
         settings.replaceExisting = true
-        if let r = env["MMM_SELFTEST_REPAIR"], let level = RepairLevel(rawValue: r) { settings.repair = level }
         let convertOnly = env["MMM_SELFTEST_CONVERT_ONLY"] != nil
         settings.parallelJobs = 2
         settings.convertOnDrop = false
@@ -139,7 +138,7 @@ enum SelfTest {
                 await sleep(0.4)
                 shot("preset-\(p.rawValue)", dir)
             }
-            settings.preset = .auto
+            settings.preset = .cad
             settings.outputMode = .custom
             settings.outputFolder = ""
             await sleep(0.4)
@@ -152,7 +151,7 @@ enum SelfTest {
             await sleep(0.3)
             shot("quality-fast", dir)
             settings.quality = 0.7
-            settings.preset = .auto
+            settings.preset = .cad
         }
 
         model.convertAll()
