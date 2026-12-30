@@ -259,7 +259,8 @@ enum SelfTest {
 
     private static func jobSummary(_ model: AppModel) -> [[String: Any]] {
         model.jobs.map { j in
-            var d: [String: Any] = ["file": j.fileName, "status": j.status.title, "stage": j.stage]
+            // ("readable" as in the Windows and Linux summary: check_selftest.py counts the files read by it)
+            var d: [String: Any] = ["file": j.fileName, "status": j.status.title, "stage": j.stage, "readable": j.readable]
             if let e = j.error { d["error"] = e }
             if let r = j.result {
                 d["faces"] = r.faces

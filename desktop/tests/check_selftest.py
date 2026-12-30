@@ -120,7 +120,7 @@ def main():
             fail(problems, f"update check: expected {args.expect_update}, got {u}")
         else:
             print("update check:", u)
-    sculpted = ev.get("sculpted")   # (the Windows/Linux app: the Mac app doesn't ask the engine yet)
+    sculpted = ev.get("sculpted")
     if sculpted is not None:
         added = {j["file"] for j in ev.get("inspected", {}).get("jobs", []) if j.get("readable")}
         want = {n for n in added if n.startswith("organic")}
