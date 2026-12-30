@@ -1,3 +1,8 @@
+# Modified 2026-12-29 (nothing changes): smooth_shell's first half is a function of its own, closed_net, which smoothborder.py asks as well.
+# Modified 2026-12-29 (DESIGN_SMOOTH_BORDER, standing on): the plain surfaces the quick sweep finds are joined by nets
+# that end at them (smoothborder.py); build_bezier_shell takes corners already made; fit_cage can hold some of the cage's points (held).
+# Modified 2026-12-29 (DESIGN_SMOOTH_SWEEP, standing on): before the net is laid, a quick look for flats and for
+# whole cylinders, cones, balls and rings; where there are any, they are built as such (quicksweep.py, convert_body_smooth), with freeform cells between them where no net can be laid.
 # Modified 2026-12-27 (reached only with DESIGN_LOOSE_SAVED=1): convert_body_smooth does not close a shell marked
 # loose with MeshFix before fitting it: the mesh itself holds that surface open (merged._loose_bodies). It is fitted with freeform cells, open.
 """Smooth preset: organic shapes as watertight bicubic surface patches.
@@ -19,13 +24,14 @@ Pipeline
 # nudged target; when every try sticks, smooth_shell's simpler layouts are used (a shared
 # Budget of FREEZE_CAP stuck runs per smooth_shell call).
 import os
+# Modified 2026-12-29 (with EFF_SMOOTH_NEAR=1, off by default, speed only): the cage's matrix is factored in an ordering made for symmetric matrices (_solve).
 # Modified 2026-11-02: broad handlers call faults.caught.
 from . import faults
 import sys
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import factorized
+from scipy.sparse.linalg import factorized, splu
 from scipy.spatial import cKDTree
 
 from OCP.BRep import BRep_Builder
@@ -356,10 +362,16 @@ def _patch_weights(n, inner=True, deriv=None):
 # cages with more vertices than this are solved iteratively (a direct
 # factorization of very fine cages needs a lot of memory and time)
 DIRECT_SOLVE_MAX = 40000
+NEAR = os.environ.get("EFF_SMOOTH_NEAR", "0") == "1"      # speed only, a last digit can move (2026-12-29, off by default)
 
 
 def _solve(A, rhs, X0):
     if A.shape[0] <= DIRECT_SOLVE_MAX:
+        if NEAR:
+            # (the matrix is symmetric and positive: an ordering made for that, and no swapping of rows, leave far fewer numbers
+            # to work out than the default, which is for any matrix. The cage moves by about 1e-11.)
+            lu = splu(A.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options=dict(SymmetricMode=True))
+            return lu.solve(np.asfortranarray(rhs))
         solve = factorized(A.tocsc())
         return np.column_stack([solve(np.ascontiguousarray(rhs[:, k])) for k in range(3)])
     from scipy.sparse.linalg import LinearOperator, cg
@@ -374,13 +386,13 @@ def _solve(A, rhs, X0):
     return np.column_stack(out)
 
 
-def fit_cage(cage, V, F, iters=5, report=NULL, max_ref_pts=150000):
+def fit_cage(cage, V, F, iters=5, report=NULL, max_ref_pts=150000, held=None):
     """Move cage vertices so the limit surface fits the original mesh.
 
     Surface samples are evaluated patch by patch from the Bezier points
     (dense weights shared by all patches), and the least-squares system is
     assembled from 16 x 16 blocks per patch, so memory grows gently with
-    the number of patches."""
+    the number of patches. held: a mask of cage points that stay where they are (an open net's border, smoothborder.py)."""
     ext = float(np.linalg.norm(V.max(0) - V.min(0)))
     nq = cage.nq
     Bm = cage.bezier  # (16 nq, nv)
@@ -467,7 +479,13 @@ def fit_cage(cage, V, F, iters=5, report=NULL, max_ref_pts=150000):
         del K, Bs
         rhs = Bm.T @ r.reshape(-1, 3) + lam * (LtL @ X)
         # (the Laplacian term keeps the cage close to its current fairness)
-        Xn = _solve(A, rhs, X)
+        if held is None:
+            Xn = _solve(A, rhs, X)
+        else:
+            free, stay = np.nonzero(~held)[0], np.nonzero(held)[0]
+            A = A.tocsr()[free]
+            Xn = X.copy()
+            Xn[free] = _solve(A[:, free], rhs[free] - A[:, stay] @ X[stay], X[free])
         del A
         if not np.isfinite(Xn).all():
             break
@@ -490,7 +508,9 @@ def _P(p):
     return gp_Pnt(float(p[0]), float(p[1]), float(p[2]))
 
 
-def build_bezier_shell(cage, X, tol):
+def build_bezier_shell(cage, X, tol, verts=None):
+    """verts: corners of the solid already made, by the net's point; the new ones are added to it."""
+    made = {} if verts is None else verts
     B = BRep_Builder()
     Bz = (cage.bezier @ X).reshape(cage.nq, 4, 4, 3)  # [f, i(u), j(v)]
     Q = cage.Q
@@ -499,8 +519,11 @@ def build_bezier_shell(cage, X, tol):
     tol = max(tol, 1e-7)
     verts = [None] * nv
     for v in range(nv):
-        tv = TopoDS_Vertex()
-        B.MakeVertex(tv, _P(corners[v]), tol)
+        tv = made.get(v)
+        if tv is None:
+            tv = TopoDS_Vertex()
+            B.MakeVertex(tv, _P(corners[v]), tol)
+            made[v] = tv
         verts[v] = tv
     edges = {}
 
@@ -737,7 +760,8 @@ def tri_quad_cage(V, F, target_quads, report=NULL):
     return Vq, Q
 
 
-def smooth_shell(shell, tol, budget, report=NULL):
+def closed_net(shell, budget, report=NULL):
+    """(cage, its points X, 99% of the mesh's points lie within this, the farthest, the size) of one closed net over the shell."""
     V, F = shell.V, shell.F
     if not shell.closed:
         raise SmoothError("shell is open")
@@ -775,7 +799,11 @@ def smooth_shell(shell, tol, budget, report=NULL):
     report.progress(0.15)
     cage = QuadCage(Vq, Q)
     report.log(f"Fitting {cage.nq} surface patches")
-    X, d99, dmax, ext = fit_cage(cage, V, F, report=report)
+    return (cage,) + tuple(fit_cage(cage, V, F, report=report))
+
+
+def smooth_shell(shell, tol, budget, report=NULL):
+    cage, X, d99, dmax, ext = closed_net(shell, budget, report)
     report.log(f"Surface deviation: 99% within {d99:.3g}, max {dmax:.3g} ({100 * dmax / ext:.2f}% of size)")
     report.progress(0.85)
     sh, nf = None, 0
@@ -809,7 +837,12 @@ def _shell_ok(sh):
         return False
 
 
-def convert_body_smooth(B, body, tol, opts, report=NULL):
+BORDER = os.environ.get("DESIGN_SMOOTH_BORDER") == "1"      # (2026-12-29, standing on) nets that end at the plain surfaces found (smoothborder.py)
+
+
+def convert_body_smooth(B, body, tol, opts, report=NULL, swept=None):
+    """swept (DESIGN_SMOOTH_SWEEP): a list where plain surfaces may be built apart; it holds a True for each piece that was."""
+    from . import quicksweep
     from .brep import make_compound, make_solid, make_solid_checked
     from .meshio import face_normals_areas, repair_shell_meshfix
 
@@ -852,6 +885,18 @@ def convert_body_smooth(B, body, tol, opts, report=NULL):
                     faults.caught(fault)
             return True
 
+        if (quicksweep.ON or BORDER) and swept is not None and shell.closed:
+            sh = quicksweep.swept_shell(shell, tol, opts.quality, report, max(1, int(opts.max_faces * a / tot)) if opts.max_faces else 0,
+                                        max(24, share))
+            # (the same checks as the net's, but for the closeness: that the pipeline asks of the whole body, and where the
+            # answer is no it comes back here with swept None)
+            if sh is not None:
+                if good(sh, {"dev99": 0.0}):
+                    built.append(sh)
+                    flags.append(True)
+                    swept.append(True)
+                    continue
+                report.log("The result with the plain surfaces apart failed the checks, so this piece gets smooth surfaces throughout")
         try:
             sh, info = smooth_shell(shell, tol, max(24, share), report)
             if not good(sh, info):

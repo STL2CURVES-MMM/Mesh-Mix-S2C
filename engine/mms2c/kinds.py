@@ -123,7 +123,7 @@ ROUNDED_NOT = "not on one decimal grid"
 COARSE_ASKS = os.environ.get("DESIGN_COARSE_ASKS") == "1"
 # (with the standing switches nobody is told this one: _said_coarse answers in its place, with the number of sides or not at all. It is
 # said only where DESIGN_COARSE_SIDES or DESIGN_CASE_SAG is turned off by hand)
-_COARSE_SAYS = ("Some curves in this file arrived coarse: its triangles cut across them by more than the usual allowance. We turned them into true "
+_COARSE_SAYS = ("Some curves in this file arrived coarse: its triangles cut across them by more than the usual allowance. We read them as true "
                 "rounds. If flat sides were meant, the file can't tell us, so please check them in the finished model."
                 if COARSE_ASKS else "Any curve in this mesh is coarse: its triangles cut across it by more than the usual allowance.")
 # (2026-12-27, night, off) The sag says how deep the triangles cut in, not whether somebody meant flat sides: on 180 fresh exports with
@@ -259,7 +259,7 @@ def _said_coarse(case, says):
     if not few:
         return None
     n = f"{few[0]}" if few[0] == few[-1] else f"{few[0]} to {few[-1]}"
-    return (f"Some rounds in this file arrived with only {n} flat sides. We turned them into true rounds. If flat sides were meant, "
+    return (f"Some rounds in this file arrived with only {n} flat sides. We read them as true rounds. If flat sides were meant, "
             "the file can't tell us, so please check them in the finished model.")
 
 
@@ -292,6 +292,8 @@ def _said_grid(case, says):
 
 _DIG, _GRID, _COARSE = "digit-rounded file", "rounded to a decimal grid", "chords past the fit tolerance"
 
+# (2026-12-29, and
+# with the preset Smooth no round is made and no flat step kept)
 KINDS = (
     # (a text print rounds each value to its own last digit; where that is a fixed count of decimals the body is on a decimal
     # grid too. How coarse the chords are has nothing to do with either)
@@ -303,13 +305,12 @@ KINDS = (
     Kind(_COARSE, "scad", _COARSE_SAYS,
          needs={"chords": (CHORDS_PAST,)}, read=AFTER_FEATURES, tools=("stated_on_coarse",), state="adopted",
          reads="chords", answers=(CHORDS_PAST, CHORDS_WITHIN), measure=_chords, overlaps=(_DIG, _GRID), said=_said_coarse),
-    Kind(_GRID, "dig", "This file arrived with every corner rounded to one decimal step by the program that saved it. We kept the surfaces "
-         "within that step.",
+    Kind(_GRID, "dig", "This file arrived with every corner rounded to one decimal step by the program that saved it.",
          needs={"rounding": (ROUNDED_WHOLE,)}, read=AFTER_FEATURES, tools=("stated_floor",), state="adopted",
          reads="rounding", answers=(ROUNDED_WHOLE, ROUNDED_NOT), measure=_rounding, overlaps=(_DIG, _COARSE), said=_said_grid),
     # ---- read, and the user told: the engine converts it soundly as it is, flat face by flat face, so it brings no tool
-    Kind("made of blocks", "block", "This file arrived built from small blocks, so its curves are staircases of small flat faces. We converted "
-         "them as they are. If you have the model from before it was turned into blocks, that will give a better result, sooner.",
+    Kind("made of blocks", "block", "This file arrived built from small blocks, so its curves are staircases of small flat faces. If you "
+         "have the model from before it was turned into blocks, that will give a better result, sooner.",
          needs={"blocks": (BLOCKS,)}, read=AFTER_FEATURES, reads="blocks", answers=(BLOCKS, BLOCKS_NOT), measure=_blocks),
     # ---- named only: no tools of their own yet, so no cart, and nothing is read for them
     Kind("Fusion or Onshape export", "fus", "Exported by Fusion or Onshape.", needs={"exporter": ("Fusion", "Onshape")}),
@@ -350,6 +351,11 @@ def told(case, kinds=KINDS):
     mine = [k for k in kinds if (k.tools or k.measure) and k.needs and _indicated(k.needs, seen)[0]]
     said = [k.said(seen, k.says) if k.said else k.says for k in mine] + [order]
     return [s for s in said if s]
+
+
+def told_of_rounds(case, kinds=KINDS):
+    """Of what the user is told, the sentence on coarse rounds alone: it asks about something only a conversion to CAD faces does."""
+    return told(case, [k for k in kinds if k.said is _said_coarse])
 
 
 class _Seen:

@@ -112,7 +112,8 @@ class ConvertDialog(QtWidgets.QDialog):
         self.preset.setCurrentIndex(max(0, self.preset.findData(engine.known_preset(p.GetString("Method", "")))))
         self.preset.setToolTip("CAD: flat, round and threaded areas become true CAD faces, and the rest\n"
                                "smooth freeform faces.\n"
-                               "Smooth: the whole shape as smooth patches, for sculpted or organic models.")
+                               "Smooth: for sculpted or organic models. Smooth patches follow the shape, and\n"
+                               "clear flat and round areas become true CAD faces.")
         self.unit = QtWidgets.QComboBox()     # (mm each time, the last choice isn't kept: hardly a file needs another)
         for key, name in engine.UNITS:
             self.unit.addItem(name, key)

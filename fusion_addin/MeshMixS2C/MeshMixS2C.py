@@ -858,7 +858,8 @@ class CreatedHandler(adsk.core.CommandCreatedEventHandler):
                 method.listItems.add(name, key == s["preset"])
             method.tooltip = ("CAD faces: for mechanical parts. Flat, round and threaded areas become true CAD faces, and "
                               "the rest smooth freeform faces. "
-                              "Smooth surfaces: the whole shape as smooth patches, for sculpted shapes and scans. "
+                              "Smooth surfaces: for sculpted shapes and scans. Smooth patches follow the shape, and clear "
+                              "flat and round areas become true CAD faces. "
                               "A mesh with holes or broken triangles is mended first, by itself.")
             by_hand = inputs.addBoolValueInput("by_hand", "Detail by hand", True, "", bool(s["by_hand"]))
             by_hand.tooltip = "Set the detail by hand. Left off, the engine sets the detail by the mesh's size"

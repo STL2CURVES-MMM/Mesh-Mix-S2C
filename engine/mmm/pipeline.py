@@ -1,4 +1,7 @@
+# Modified 2026-12-29 (DESIGN_SMOOTH_SWEEP, standing on): with the preset Smooth a body is first built with its plain surfaces
+# apart (quicksweep.py); where that doesn't follow the mesh, or can't be compared with it, it is built as before too and the better one kept (convert_one).
 # Modified 2026-12-29 (nothing on the way to a file): suiting_preset asks Auto's judgement of a file that was only read (cli inspect --suits).
+# Modified 2026-12-29 (words only): the sentence on rounds of few flat sides is told only where CAD faces are kept (ask_of_rounds).
 # Modified 2026-12-29 (words only): the face that makes a result poor is told of in the file's own unit (_record).
 # Modified 2026-12-27 last (DESIGN_VOLUME_ROOM, standing on): the check of a saved file is handed the
 # mesh's shells, for the room its curves need (stepio.mesh_room).
@@ -97,6 +100,8 @@
 # (_final_word): "valid" false, "sound", an error and a warning for the user, its solids as they
 # read back, and what doesn't close saved as OPEN_SHELL. It runs after every repair choice,
 # so no conversion's choices change.
+# Modified 2026-12-29 (with DESIGN_SMOOTH_STOPS=1, off by default): with the preset Smooth a result that passes,
+# even only just, is kept and the user is told how close it is; no other method is tried after it (SMOOTH_STOPS).
 import contextlib
 import errno
 from . import faults
@@ -930,7 +935,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
     meshguard.use(report)
     seeded = {}
     from mms2c import booking, kinds, route
-    trays, route_record, told = None, None, set()
+    trays, route_record, told, rounds_held = None, None, set(), {}
     with report.section(0.0, 0.08):
         if front is not None:
             bodies, info, seeded = front(input_path, opts, report)
@@ -953,8 +958,11 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         booking.later_record(route_record, bi, t)
         if t.env.get(route.ROUTE_SWITCH, "off") == "on":
             report.log(booking.later_line(t))
+            seed = seeded.get(bi)
+            if not (req == "cad" or req == "auto" and seed is not None and not getattr(seed, "later", False)):
+                rounds_held[bi] = kinds.told_of_rounds(t.case)      # (it may well get smooth surfaces, which keep flat sides: see ask_of_rounds)
             for says in kinds.told(t.case):
-                if says not in told:
+                if says not in told and says not in rounds_held.get(bi, ()):
                     told.add(says)
                     report.log(says)
         return route.working_from(t)
@@ -1005,9 +1013,19 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
     # mesh (by body index; see alternative_version)
     offered = {}
 
+    def ask_of_rounds(bi, kind):
+        """The file's rounds of few flat sides are read as true rounds, and the user is asked to look at them: only where CAD faces are kept. Smooth surfaces follow the
+        flat sides as they are, so with them there is nothing to ask; but Smooth can end in CAD faces too, where its own result fails."""
+        if kind in CAD_KINDS:
+            for says in rounds_held.pop(bi, ()):
+                if says not in told:
+                    told.add(says)
+                    report.log(says)
+
     def on_swap(bi):
         """Body bi's alternative made it into the file."""
         if bi in pending:
+            ask_of_rounds(bi, pending[bi].kind)
             _record(bi, pending.pop(bi))
     body_names = info.body_names or [None] * len(bodies)
     n_bodies = len(bodies)
@@ -1114,10 +1132,10 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
                 use = seed(body_tol(body, "cad"))[1]
             return convert_body_cad(B, body, body_tol(body, tol_kind), body_opts, report, segs=use, tidied=tidied)
 
-        def smooth(o=None):
+        def smooth(o=None, swept=None):
             from .smooth import convert_body_smooth
 
-            return convert_body_smooth(B, body, btol, o or body_opts, report)
+            return convert_body_smooth(B, body, btol, o or body_opts, report, swept)
 
         held_back = []
 
@@ -1153,7 +1171,18 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             first = attempt(preset, lambda: cad(preset))
         elif preset == "smooth":
             report.stage("Fitting smooth surfaces" + label, lo, hi)
-            first = attempt("smooth", lambda: smooth())
+            # (DESIGN_SMOOTH_SWEEP: filled where plain surfaces were built apart. Only where the user chose Smooth: a body that Auto sends this way gets one closed net,
+            # as before)
+            swept = [] if req == "smooth" else None
+            first = attempt("smooth", lambda: smooth(swept=swept))
+            # (one that passes is kept, even only just, as DESIGN_SMOOTH_STOPS keeps the net's: true flats are worth more than a
+            # net that lies a hair closer)
+            if swept and (first is None or not first.good or first.verdict is not None and first.verdict.r.get("unknown")):
+                report.log("With its plain surfaces apart this part doesn't follow the mesh, so smooth surfaces throughout are "
+                           "tried too, and the better result is kept")
+                plain = attempt("smooth", lambda: smooth())
+                if plain is not None and (first is None or plain.rank() > first.rank()):
+                    first = plain
         else:
             raise ValueError(f"unknown preset {preset}")
         tried_by_body[bi] = tried
@@ -1189,6 +1218,14 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             faultlog.chosen(first.kind, f"kept with {n_bad} broken face(s): it follows the mesh, and its only fault is "
                                         "broken faces (no other method tried)")
             kept_broken.add(bi)
+            _record(bi, first)
+            return first.shape, first.kind
+        if borderline and SMOOTH_STOPS and req == "smooth" and not first.verdict.r.get("unknown"):
+            # (where a face stands off, on a real sculpture)
+            say = report.log if getattr(first.verdict, "face_poor", False) else report.warn
+            say(("The" if name is None else f"“{name}”: the") + f" smooth surfaces follow the mesh, but only just: {first.verdict.summary(unit)}. "
+                "They are kept, as Smooth was chosen. A higher quality may follow it more closely.")
+            faultlog.chosen(first.kind, "Smooth was chosen, and its result is valid and follows the mesh, if only just (no other method tried)")
             _record(bi, first)
             return first.shape, first.kind
         if borderline:
@@ -1439,6 +1476,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         special = [c for c in tray.carts if c != route.GENERAL] if tray is not None else []
         why = failed_check(bi, shape, tray) if special else None
         if why is None:
+            ask_of_rounds(bi, preset)
             return shape, preset
         first_s = time.time() - t_start
         who = body_names[bi] if bi < len(body_names) and body_names[bi] else f"Body {bi + 1}"
@@ -1450,6 +1488,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             if route_record is not None:
                 route_record.setdefault("redo_spared", []).append(
                     {"body": bi, "carts": special, "failed": why, "seconds": round(first_s, 2)})
+            ask_of_rounds(bi, preset)
             return shape, preset
         report.log(f"{who} was built on the {', '.join(special)} cart{'s' if len(special) > 1 else ''} and failed the "
                    f"final check ({why}), so it is converted once more on the general cart; this takes longer.")
@@ -1484,6 +1523,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
                 "body": bi, "carts": special, "other_tools": other, "first": {"failed": why, "seconds": round(first_s, 2), "preset": preset},
                 "second": {"failed": why2, "seconds": round(second_s, 2), "preset": preset2},
                 "kept": "second" if second_run else "first"})
+        ask_of_rounds(bi, preset2 if second_run else preset)
         return (shape2, preset2) if second_run else (shape, preset)
 
     if opts.split and info.parts > 1 and len(info.body_part) == n_bodies:
@@ -1685,6 +1725,10 @@ def _safe_name(name):
     return out[:100] or "Part"
 
 
+# A user who chose Smooth waited for a search they hadn't asked for: after a result that passed "only just" the CAD way was tried on a sculpture and gave no
+# file in 1,370 s, where a passing one had been ready after 430; denser smooth surfaces took 68 and 343 s on two more, and the first result was kept each time
+# (seven sculptures, 2026-12-29). A result that fails, or couldn't be compared at all, is still followed by the other methods.
+SMOOTH_STOPS = os.environ.get("DESIGN_SMOOTH_STOPS") == "1"
 PART_NAMES = os.environ.get("DESIGN_PART_NAMES") == "1"     # (2026-12-28, standing on) _part_output_path
 
 

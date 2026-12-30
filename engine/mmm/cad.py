@@ -1,3 +1,8 @@
+# Modified 2026-12-29 (for the freeform cells of quicksweep.py alone): a cell's inner points may be lifted off flat triangles to where a round
+# surface through their corners passes (bow: freeform.fit_cell, cad.fit_freeform_cells).
+# Modified 2026-12-29 (with EFF_SMOOTH_ARRAYS=1, off by default, speed only): while a face's edge curves are drawn again its soundness is carried
+# from edge to edge instead of asked twice for each, and an old curve known to stray isn't measured again (_redraw_through); a border's second curve is
+# drawn only if the first won't do (fit_chain_curve).
 # Modified 2026-12-28 (with DESIGN_LOOK_PREDICTED=1, standing on): the second look keeps a
 # face's trial only where it also comes nearer to the surface that the mesh's corners predict (lookpredict.py).
 # Modified 2026-12-28 (EFF_PCURVE_POOL, standing on, speed only): the curves of swept faces' edges on their own surfaces are drawn in the worker processes before a round's faces are built (_swept_pcurves_ahead).
@@ -8635,9 +8640,10 @@ def _cluster_components(faces, nb):
     return _components(faces, nb)
 
 
-def fit_freeform_cells(seg, faces, max_rounds=6):
+def fit_freeform_cells(seg, faces, max_rounds=6, bow=None, most=None):
     """Split a face set into height-field disk cells and fit each with a
-    B-spline; cells whose fit misses the tolerance are split again."""
+    B-spline; cells whose fit misses the tolerance are split again. (bow: see freeform.fit_cell; most: None is returned as soon as more
+    cells than this are sure, as splitting never makes them fewer)"""
     from .freeform import fit_cell, split_cells, _geodesic_split
 
     V, F = seg.V, seg.F
@@ -8646,9 +8652,11 @@ def fit_freeform_cells(seg, faces, max_rounds=6):
     rounds = 0
     cen = None
     while todo:
+        if most is not None and len(out) + len(todo) > most:
+            return None
         cfaces, n = todo.pop()
         q = float(getattr(seg, "detail", 0.7))
-        surf = fit_cell(V, F, cfaces, n, seg.tol, detail=q, max_ctrl=int(16 + 30 * q))
+        surf = fit_cell(V, F, cfaces, n, seg.tol, detail=q, max_ctrl=int(16 + 30 * q), bow=bow)
         if surf is None:
             continue
         if surf.dev > seg.tol and len(cfaces) > 8 and rounds < 400:
@@ -12695,6 +12703,9 @@ def _through_every_point(P):
         return None, 0.0
 
 
+_SMOOTH_ARRAYS = _os.environ.get("EFF_SMOOTH_ARRAYS", "0") == "1"     # speed only, the same output (2026-12-29, off by default)
+
+
 def fit_chain_curve(P, tol, through=False):
     """Best smooth curve through a chain of points: chord-length cubic
     approximation, then cubic interpolation (periodic for closed chains),
@@ -12731,10 +12742,17 @@ def fit_chain_curve(P, tol, through=False):
                 cands.append(ap.Curve())
         except Exception as fault:
             faults.caught(fault)
-        curve = _interpolated(Q, False)
-        if curve is not None:
-            cands.insert(0 if through else len(cands), curve)
+        if _SMOOTH_ARRAYS and cands and not through:
+            cands.append(None)      # (the interpolation comes second here and is drawn only if it is asked for)
+        else:
+            curve = _interpolated(Q, False)
+            if curve is not None:
+                cands.insert(0 if through else len(cands), curve)
     for c in cands:
+        if c is None:
+            c = _interpolated(Q, False)
+            if c is None:
+                break
         S = _sample_curve(c, nsamp)
         dev = _polyline_distance(S, P)
         if dev <= tol and _monotonic_along(S, P, slack):
@@ -17519,9 +17537,9 @@ _PCURVE_CHECK = _os.environ.get("DESIGN_PCURVE_CHECK") == "1"
 PCURVE_CHECK_POINTS = 101   # points along an edge at which its curve on a face is checked against its 3D curve
 
 
-def _pcurve_stray(e, face, n=PCURVE_CHECK_POINTS):
+def _pcurve_stray(e, face, n=PCURVE_CHECK_POINTS, enough=float("inf")):
     """The largest distance between an edge's 3D curve and the surface at its curve on ``face``, at n points (each
-    curve's own range mapped onto the other's)."""
+    curve's own range mapped onto the other's). ``enough`` (EFF_SMOOTH_ARRAYS): past this the caller doesn't ask how far."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
 
     c3, c2 = BRepAdaptor_Curve(e), BRepAdaptor_Curve2d(e, face)
@@ -17533,10 +17551,12 @@ def _pcurve_stray(e, face, n=PCURVE_CHECK_POINTS):
         t = k / (n - 1)
         q = c2.Value(a2 + t * (b2 - a2))
         worst = max(worst, c3.Value(a + t * (b - a)).Distance(S.Value(q.X(), q.Y())))
+        if worst > enough:
+            break
     return worst
 
 
-def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None):
+def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None, sound=None):
     """Draws an edge's curve on ``face`` again where it strays from the 3D curve beyond the edge's tolerance: the 3D
     curve's points projected onto the surface one after another, then interpolated on the edge's own parameters (see
     probes/patch_pcurvecheck90.py). True if the new curve was kept."""
@@ -17545,7 +17565,8 @@ def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None):
     # edges' curves strayed 0.0925 and 0.0911 mm at 101 points, under tolerances of 0.111 and 0.137 that the face's
     # builder had raised to cover them, and 0.116 and 0.120 between, over them: never redrawn, and the faces failed
     # BRepCheck; freeform/profile/EDGE_STRAYS.md)
-    st0 = _pcurve_stray(e, face, 4 * (n - 1) + 1 if _PCURVE_GATE else n)
+    quick = {"enough": lim} if _SMOOTH_ARRAYS and not _os.environ.get("DESIGN_PCURVE_DEBUG") else {}
+    st0 = _pcurve_stray(e, face, 4 * (n - 1) + 1 if _PCURVE_GATE else n, **quick)
     if st0 <= lim:
         return False
     if strayed is not None:
@@ -17554,7 +17575,7 @@ def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None):
     dbg = _os.environ.get("DESIGN_PCURVE_DEBUG") and st0 > 0.02
     tries = []
     for _ in range(PCURVE_MORE_ROUNDS + 1 if _PCURVE_MORE else 1):
-        kept = _redraw_through(B, e, face, m, lim)
+        kept = _redraw_through(B, e, face, m, lim, sound)
         tries.append((m, kept))
         if kept is not None:
             if dbg:
@@ -17573,9 +17594,11 @@ PCURVE_GAP_COVER = 2.0      # edge tolerances: a 3D curve this far off the surfa
 PCURVE_MORE_ROUNDS = 2      # times a refused redraw is drawn again through four times as many points (101 -> 401 -> 1601)
 
 
-def _redraw_through(B, e, face, n, lim):
+def _redraw_through(B, e, face, n, lim, sound=None):
     """One redraw of an edge's curve on ``face`` through n points of the edge (see _redraw_pcurve): True if kept,
-    False if refused for good, None if refused only because it strays between its points."""
+    False if refused for good, None if refused only because it strays between its points.
+    sound (EFF_SMOOTH_ARRAYS): a list with the face's soundness as the last redraw left it, or empty. Checking the whole face
+    is the dearest step here, and before this edge the face is what it was after the last one."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.collections import HArray1_double, HArray1_gp_Pnt2d
@@ -17587,7 +17610,9 @@ def _redraw_through(B, e, face, n, lim):
     # construction, and an interpolant can swing between them; third form, ref 140: with the check at the drawing
     # points a 260 mm2 freeform face no longer followed the mesh and was split, 24 -> 34 freeform patches)
     check = 4 * (n - 1) + 1
-    before = _pcurve_stray(e, face, check)
+    # (EFF_SMOOTH_ARRAYS: _redraw_pcurve found the old curve off by more than lim at a part of these very points. A new one within
+    # lim is then nearer, whatever the old one measures; only where lim is raised below is that number needed.)
+    before = None if _SMOOTH_ARRAYS else _pcurve_stray(e, face, check)
     c3, c2 = BRepAdaptor_Curve(e), BRepAdaptor_Curve2d(e, face)
     a, b = c3.FirstParameter(), c3.LastParameter()
     a2, b2 = c2.FirstParameter(), c2.LastParameter()
@@ -17615,6 +17640,8 @@ def _redraw_through(B, e, face, n, lim):
         # with their 3D curves 0.0045-0.0064 mm off against a tolerance of 0.0043, every redraw refused here
         # (freeform/profile/EDGE_STRAYS.md).
         lim = 1.5 * gmax
+        if before is None:
+            before = _pcurve_stray(e, face, check)
     it = Geom2dAPI_Interpolate(pts, par, False, 1e-9)
     it.Perform()
     if not it.IsDone():
@@ -17631,15 +17658,23 @@ def _redraw_through(B, e, face, n, lim):
         uvtol = 10.0 * lim / max(min(du.Magnitude(), dv.Magnitude()), 1e-12)
         if abs(q_new.X() - q_old.X()) > uvtol or abs(q_new.Y() - q_old.Y()) > uvtol:
             return False
-    valid_before = BRepCheck_Analyzer(face).IsValid()
+    valid_before = sound.pop() if sound else BRepCheck_Analyzer(face).IsValid()
+    tol_before = BRep_Tool.Tolerance_s(e)
     B.UpdateEdge(e, new, face, lim)
     B.Range(e, face, a, b)
-    after = _pcurve_stray(e, face, check)
+    after = _pcurve_stray(e, face, check, **({"enough": lim} if _SMOOTH_ARRAYS else {}))
     # (and the face must be no worse for it)
-    if after <= lim and after < before and (BRepCheck_Analyzer(face).IsValid() or not valid_before):
-        return True
+    if after <= lim and (before is None or after < before):
+        valid = BRepCheck_Analyzer(face).IsValid()
+        if valid or not valid_before:
+            if sound is not None:
+                sound.append(valid)
+            return True
     B.UpdateEdge(e, old, face, lim0)
     B.Range(e, face, a2, b2)
+    # (put back, the face is as sound as before; but an edge's tolerance never comes down again, and a wider one can hide a fault)
+    if sound is not None and BRep_Tool.Tolerance_s(e) == tol_before:
+        sound.append(valid_before)
     # (refused because it strays between its points: more points can help, patch 98)
     return None if after > lim else False
 
@@ -17672,6 +17707,7 @@ def _redraw_strays(shape):
                     continue
             _cache["n"]["faces looked at for stray edge curves"] += 1
         strayed = []
+        sound = [] if _SMOOTH_ARRAYS else None
         exe = TopExp_Explorer(f, TopAbs_EDGE)
         while exe.More():
             e = TopoDS.Edge(exe.Current())
@@ -17683,9 +17719,10 @@ def _redraw_strays(shape):
                 if s401 > 0.05:
                     print(f"PCURVEDBG2 edge: stray at 401 points {s401:.4f}, at 101 {_pcurve_stray(e, f, 101):.4f}, tolerance {BRep_Tool.Tolerance_s(e):.5f}", flush=True)
             try:
-                done += _redraw_pcurve(B, e, f, strayed=strayed)
+                done += _redraw_pcurve(B, e, f, strayed=strayed, sound=sound)
             except Exception as fault:
                 faults.caught(fault)
+                sound = [] if _SMOOTH_ARRAYS else None      # (it may have stopped half way through an edge)
                 strayed.append(None)
         if key is not None and key in _cache["clean"]:
             keptcheck.same("faces with no stray edge curve", True, not strayed)

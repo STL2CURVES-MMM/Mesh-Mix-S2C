@@ -1,3 +1,5 @@
+# Modified 2026-12-29 (DESIGN_CORNER_FOOT, off by default): the face rule measures a mesh corner to a face by its own foot on
+# the face too (_foot): OpenCascade's distance alone called two sound faces 0.15 and 0.46 mm off the mesh.
 # Modified 2026-12-29: where a face's finer meshing
 # gives nothing, and meshing it again as before gives nothing either, _true_to_face keeps the triangles it already holds (it
 # asked None for its triangles, and the whole CAD attempt was lost). No switch: elsewhere nothing changes.
@@ -251,6 +253,11 @@ D4A = os.environ.get("DESIGN_FACE_D4A", "0") == "1"
 FACE_D4 = FACE_D4 or D4A
 VERDICT_FACE = VERDICT_FACE or FACE_D4
 JUDGE_SURFACE = JUDGE_SURFACE or FACE_D4
+# (2026-12-29, off until proven) a mesh corner's distance to the shape is the nearer of
+# OpenCascade's and the one to its own foot (_foot), on the face judged and on the face the shape's own triangles say it lies
+# nearest. BRepExtrema can miss the foot and give the way to another face: on a torus with its tube wider than its ring the box it
+# sorts faces by is wrong. A corner lying on one face was then "nearest" its neighbour, which was called 0.46 mm off the mesh
+CORNER_FOOT = os.environ.get("DESIGN_CORNER_FOOT", "0") == "1"
 D4_CHECK = 50           # the farthest corners past a simple face's surface whose exact distance is measured, at most, per face
 D4_BEND = (1.0, 40.0)   # degrees: a turn between neighbouring triangles read as curvature for the sag (chord_stats' own)
 D4_BLOCK = 20000        # triangles per block in _mesh_sag, which bounds its memory to about D4_BLOCK x a corner's triangles
@@ -2910,6 +2917,17 @@ def _point_to(p, shape):
     return float(e.Value()) if e.IsDone() else float("inf")
 
 
+def _foot(p, face, feet, key):
+    """The distance from p to its own foot on the face's surface, where that lies inside the face, else infinity
+    (cad._FootOnFace). ``feet`` keeps each face's finder."""
+    from . import cad
+
+    if key not in feet:
+        feet[key] = cad._FootOnFace(face, True)
+    d = feet[key].distance(p)
+    return float("inf") if d is None else d
+
+
 def _lies_over(p, T):
     """Whether p's foot on triangle T's plane falls inside T."""
     A, B, C = T
@@ -2962,7 +2980,7 @@ def _mesh_sag(MV, MF, VF, N, A):
     return out
 
 
-def _face_off_d4(faces, owner, Q, qtri, d, mtri, MV, MF, tol):
+def _face_off_d4(faces, owner, Q, qtri, d, mtri, MV, MF, tol, near=None):
     """The face rule ("D4", DESIGN_FACE_D4): the face standing farthest off the mesh, judged against the part's own
     ``tol``, or None when no face is marked. Only faces with a sampled point past tol are looked at. ``Q`` are the shape's
     points on their faces' surfaces, ``d`` their distances to the mesh, ``mtri`` their nearest mesh triangles.
@@ -2970,6 +2988,7 @@ def _face_off_d4(faces, owner, Q, qtri, d, mtri, MV, MF, tol):
     (at most D4_CHECK), each measured exactly to the trimmed face and to the whole shape; the first past tol whose nearest
     face this is marks it. A freeform face: a point is past when d exceeds tol plus the sag of the mesh triangle it lies
     over, among the face's own triangles in its nearest triangle's ring (that one itself when none lies under it).
+    ``near`` (DESIGN_CORNER_FOOT) gives the face a point lies nearest by the shape's own triangles.
     Returns {face, kind, area, at, distance, points, limit, rule} for the worst marked face."""
     import trimesh
     from OCP.BRep import BRep_Builder
@@ -2983,7 +3002,14 @@ def _face_off_d4(faces, owner, Q, qtri, d, mtri, MV, MF, tol):
     if not far.any():
         return None
     tm = trimesh.Trimesh(MV, MF, process=False)
-    sag, whole, best = None, None, None
+    sag, whole, best, feet = None, None, None, {}
+
+    def to_shape(p):
+        d = _point_to(p, whole)
+        if CORNER_FOOT and near is not None and d > tol:
+            i = near(p)
+            d = min(d, _foot(p, faces.faces[i], feet, i))
+        return d
     for fi in np.unique(fid[far]):
         mine = np.nonzero(fid == fi)[0]
         fp = mine[far[mine]]
@@ -3003,7 +3029,9 @@ def _face_off_d4(faces, owner, Q, qtri, d, mtri, MV, MF, tol):
                     bb.Add(whole, ff)
             for vi in past[np.argsort(-dc[dc > tol])][:D4_CHECK]:
                 ef = _point_to(MV[vi], f)
-                if ef > tol and ef <= _point_to(MV[vi], whole) + 1e-9:
+                if CORNER_FOOT and ef > tol:
+                    ef = min(ef, _foot(MV[vi], f, feet, int(fi)))
+                if ef > tol and ef <= to_shape(MV[vi]) + 1e-9:
                     hit = (MV[vi], ef, int(len(past)))
                     break
             if hit is None and D4A:
@@ -3040,7 +3068,7 @@ def _face_off_d4(faces, owner, Q, qtri, d, mtri, MV, MF, tol):
                             bb.MakeCompound(whole)
                             for ff in faces.faces:
                                 bb.Add(whole, ff)
-                        if not any(on[i].any() and all(_point_to(MV[v], whole) <= tol for v, o in zip(MF[t], on[i]) if not o)
+                        if not any(on[i].any() and all(to_shape(MV[v]) <= tol for v, o in zip(MF[t], on[i]) if not o)
                                    for i, t in enumerate(touch)):
                             hit = (Q[k], float(d[k]), int(len(ko) - j))
                             break
@@ -3300,7 +3328,8 @@ def compare(shape, meshes, tol, n_points=None, seed=0, fine=False):
     if not (VERDICT_FACE and placed is not None):
         face_off = None
     elif FACE_D4:
-        face_off = _face_off_d4(faces, owner, Q, qtri, d_sm, mtri, MV, MF, tol)
+        face_off = _face_off_d4(faces, owner, Q, qtri, d_sm, mtri, MV, MF, tol,
+                                lambda p: int(owner[S.nearest(np.asarray(p, float)[None], exact_above=0.0)[1][0]]))
     else:
         face_off = _face_off(faces, owner, Q, qtri, d_sm, MV, MF, SV, SF)
     chords = 0

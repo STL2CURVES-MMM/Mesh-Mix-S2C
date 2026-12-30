@@ -531,6 +531,17 @@ STANDING = {
     # (2026-12-28)
     # a flat that the mesh states joins a patch beside it only if the corners inside it lie on that patch within what the file states (features.py _absorb_straddlers). "0" is the way back
     "DESIGN_STRADDLE_FILE": "1",
+    # (2026-12-29) with the preset Smooth a result that passes, even only just, is kept and the user is told
+    # how close it is; no other method is tried after it (mmm/pipeline.py). "0" is the way back
+    "DESIGN_SMOOTH_STOPS": "1",
+    # (2026-12-29, for release 3.1) the last check measures a mesh corner by its own foot on a face too, so
+    # that the reason for a poor result names the right face and distance (mmm/fidelity.py _face_off_d4); no solid changes. "0" is the way back
+    "DESIGN_CORNER_FOOT": "1",
+    # (2026-12-29, for release 3.1) on Smooth's way the exact flats and the whole cylinders, cones, balls and rings of a mesh are found first
+    # and built as such (mmm/quicksweep.py). "0" is the way back
+    "DESIGN_SMOOTH_SWEEP": "1",
+    # and nets of smooth patches that end at them cover the rest (mmm/smoothborder.py). "0": freeform cells between them instead
+    "DESIGN_SMOOTH_BORDER": "1",
 }
 
 

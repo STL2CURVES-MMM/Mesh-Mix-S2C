@@ -1,3 +1,5 @@
+# Modified 2026-12-29 (DESIGN_SMOOTH_BORDER, standing on): a net with open borders (smoothborder.OpenCage) is laid out and
+# merged too: a border edge is always a cut, a trace ends at the border, a border point is regular with two quads, and corners of the solid already made are taken (verts).
 """Merge bicubic Bezier patches of a quad cage into large B-spline faces.
 
 1. Trace separatrices from every extraordinary vertex (valence != 4) of the
@@ -31,7 +33,8 @@ def _P(p):
 
 
 class QuadTopology:
-    def __init__(self, Q, nv):
+    def __init__(self, Q, nv, border=None, corner=None):
+        """border, corner: masks of an open net's border points and of the sharp corners among them; without them the net must be closed."""
         self.Q = Q
         nq = len(Q)
         self.nq = nq
@@ -46,14 +49,27 @@ class QuadTopology:
         idx = np.searchsorted(sk, rkey)
         idx = np.clip(idx, 0, len(sk) - 1)
         ok = sk[idx] == rkey
-        if not ok.all():
+        if border is None and not ok.all():
             raise ValueError("quad mesh is not closed")
-        self.twin = order[idx]
+        self.twin = np.where(ok, order[idx], -1)
         self.valence = np.bincount(a, minlength=nv)
         # one outgoing half-edge per vertex
         self.out = np.full(nv, -1, dtype=np.int64)
         self.out[a] = np.arange(4 * nq)
         self.ekey = np.minimum(a, b).astype(np.int64) * nv + np.maximum(a, b)
+        self.special = self.valence != 4        # (the points where the layout's traces start)
+        self.stop = self.special
+        self.sharp = np.zeros(nv, dtype=bool) if corner is None else corner
+        if border is not None:
+            self.special = np.where(border, (self.valence != 2) | corner, self.special)
+            self.stop = self.special | border
+            first = np.nonzero(~ok)[0]
+            self.out[a[first]] = first          # (at a border point the walk round it starts at its border edge, and ends at -1)
+
+    def edge_id(self, h):
+        """One number for both half-edges of an edge."""
+        t = int(self.twin[h])
+        return int(h) if t < 0 else min(int(h), t)
 
     def rot(self, h):
         """Next outgoing half-edge around the tail vertex."""
@@ -67,8 +83,8 @@ def trace_layout(qt):
     nh = 4 * qt.nq
     cut_edge = {}
     traced_v = set()
-    ev = np.nonzero(qt.valence != 4)[0]
-    for v in ev:
+    ev = np.nonzero(qt.special)[0]
+    for v in np.nonzero(qt.stop)[0]:
         traced_v.add(int(v))
     for v in ev:
         h0 = int(qt.out[v])
@@ -78,13 +94,13 @@ def trace_layout(qt):
         outs = [h0]
         h = qt.rot(h0)
         guard = 0
-        while h != h0 and guard < 64:
+        while h != h0 and h >= 0 and guard < 64:
             outs.append(h)
             h = qt.rot(h)
             guard += 1
         for h in outs:
-            if cut_edge.get(int(qt.ekey[h])):
-                continue
+            if qt.twin[h] < 0 or cut_edge.get(int(qt.ekey[h])):
+                continue            # (a border edge is a cut without a trace)
             steps = 0
             while steps < nh:
                 cut_edge[int(qt.ekey[h])] = True
@@ -98,7 +114,7 @@ def trace_layout(qt):
                 h = qt.rot(e1)
                 steps += 1
     mask = np.array([bool(cut_edge.get(int(k), False)) for k in qt.ekey])
-    return mask
+    return mask | (qt.twin < 0)
 
 
 def blocks_from_cuts(qt, cut):
@@ -232,13 +248,15 @@ def simplify_layout(qt, cut, blocks, max_passes=12):
             for f in fa:
                 for k in range(4):
                     h = 4 * f + k
-                    if not cut[h]:
+                    if not cut[h] or qt.twin[h] < 0:
                         continue
                     g = int(qt.twin[h]) // 4
                     b = block_of[g]
                     if b != a and b in alive:
                         nbr.setdefault(b, []).append(h)
             for b, hs in sorted(nbr.items(), key=lambda t: -len(t[1])):
+                if any(qt.sharp[qt.tail[h]] or qt.sharp[qt.head[h]] for h in hs):
+                    continue            # (a sharp corner of an open net's rim stays the corner of its faces: inside a face's side it is a kink)
                 shared = []
                 for h in hs:
                     shared.append(h)
@@ -265,12 +283,13 @@ def simplify_layout(qt, cut, blocks, max_passes=12):
     return cut, out_blocks
 
 
-def build_merged_shell(cage, X, tol, report=None, merge=True):
-    """Shell made of large B-spline faces (one per layout block)."""
+def build_merged_shell(cage, X, tol, report=None, merge=True, verts=None):
+    """Shell made of large B-spline faces (one per layout block). verts: corners of the solid already made, by the net's point: each becomes a
+    corner of the faces beside it; the new ones are added to it."""
     Q = cage.Q
     nv = cage.nv
     Bz = (cage.bezier @ X).reshape(cage.nq, 4, 4, 3)
-    qt = QuadTopology(Q, nv)
+    qt = QuadTopology(Q, nv, getattr(cage, "border", None), getattr(cage, "corner", None))
     cut = trace_layout(qt) if merge else np.ones(4 * cage.nq, dtype=bool)
     blocks = blocks_from_cuts(qt, cut)
     if merge:
@@ -315,7 +334,7 @@ def build_merged_shell(cage, X, tol, report=None, merge=True):
     tol = max(tol, 1e-7)
     ktol = max(0.05 * tol, 1e-7)
     corners = cage.Corner @ X
-    vert = {}
+    vert = {} if verts is None else verts
 
     def vertex(v):
         tv = vert.get(v)
@@ -339,7 +358,7 @@ def build_merged_shell(cage, X, tol, report=None, merge=True):
     # all blocks touching it, so neighbouring blocks split shared sides at
     # the same points
     invs = []
-    corner_set = set(int(v) for v in np.nonzero(qt.valence != 4)[0])
+    corner_set = set(int(v) for v in np.nonzero(qt.special)[0]) | set(vert)
     for pl, (m, n) in placed:
         inv = {}
         for f, (i, j, r) in pl.items():
@@ -380,7 +399,8 @@ def build_merged_shell(cage, X, tol, report=None, merge=True):
             """block across the side of cell (i, j)."""
             f, fi, fj, r = inv[(i, j)]
             k = (side + r) % 4
-            return int(block_of[int(qt.twin[4 * f + k]) // 4])
+            t = int(qt.twin[4 * f + k])
+            return int(block_of[t // 4]) if t >= 0 else -1
 
         boundary = []  # list of (grid point, side, cell) walking CCW
         for i in range(m):
@@ -423,12 +443,12 @@ def build_merged_shell(cage, X, tol, report=None, merge=True):
             f0, _, _, r0 = inv[cell0]
             k0 = (side + r0) % 4
             hid = 4 * f0 + k0
-            key = (min(hid, int(qt.twin[hid])),)
+            key = (qt.edge_id(hid),)
             # also key by the last quad edge to make it direction independent
             cellL = boundary[run[-1]][2]
             fL, _, _, rL = inv[cellL]
             hL = 4 * fL + (side + rL) % 4
-            key = tuple(sorted((min(hid, int(qt.twin[hid])), min(hL, int(qt.twin[hL])))))
+            key = tuple(sorted((qt.edge_id(hid), qt.edge_id(hL))))
             nseg = len(run)
             if DEBUG is not None:
                 qes = []
@@ -436,7 +456,7 @@ def build_merged_shell(cage, X, tol, report=None, merge=True):
                     _, sd, cell = boundary[x]
                     ff, _, _, rr = inv[cell]
                     hh = 4 * ff + (sd + rr) % 4
-                    qes.append(min(hh, int(qt.twin[hh])))
+                    qes.append(qt.edge_id(hh))
                 DEBUG.append({"block": bi, "side": side, "key": key, "qe": qes, "v0": v0, "v1": v1, "gp0": gp0, "gp1": gp1, "mn": (m, n)})
             e = edges.get(key)
             if e is None:
