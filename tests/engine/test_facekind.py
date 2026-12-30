@@ -267,6 +267,9 @@ def test_the_apps_table_has_the_same_kinds_in_the_same_order():
     import ast
     import os
     app = os.path.join(os.path.dirname(__file__), "..", "..", "desktop", "mmm_app", "viewport.py")
+    if not os.path.exists(app):
+        import pytest
+        pytest.skip("the app isn't in this repository")
     tree = ast.parse(open(app, encoding="utf-8").read())
     table = next(n.value for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "KINDS")
     assert tuple(ast.literal_eval(table.elts[i].elts[0]) for i in range(len(table.elts))) == KINDS
