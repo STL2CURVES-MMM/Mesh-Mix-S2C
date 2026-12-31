@@ -72,8 +72,11 @@ def nothing_reaches_the_user(request, monkeypatch):
 
 @pytest.fixture(scope="session")
 def qapp():
+    from PySide6.QtCore import QLocale
     from PySide6.QtWidgets import QApplication
 
+    # (the app writes numbers as the computer's language does: "1,234 triangles" was "1234" on a build machine with none set)
+    QLocale.setDefault(QLocale(QLocale.Language.English, QLocale.Country.UnitedStates))
     app = QApplication.instance() or QApplication([])
     yield app
 
