@@ -15,13 +15,12 @@ class Choice:
         self.icon = icon
 
 
+# (the engine's command line has a third, "auto", which picks one of the two for each part; the app had it until 3.0)
 PRESETS = [
-    Choice("auto", "Auto", "Chooses CAD or Smooth for each part automatically",
-           "Higher quality fits surfaces more tightly and adds detail, but takes longer.", "wand"),
-    Choice("cad", "CAD", "For mechanical parts: flat faces, holes, cylinders, cones and fillets you can select and edit",
+    Choice("cad", "CAD", "For mechanical parts: flat faces, holes, cylinders and fillets you can edit",
            "Higher quality makes the faces follow the mesh more closely and adds detail to curved freeform areas, but takes longer.",
            "cube-transparent"),
-    Choice("smooth", "Smooth", "For organic shapes, sculpts and scans: smooth surfaces that follow the shape",
+    Choice("smooth", "Smooth", "For sculpted shapes and scans: smooth surfaces that follow the shape",
            "Higher quality uses more surfaces, so finer details are kept, but takes longer and makes bigger files.", "drop"),
 ]
 
@@ -35,8 +34,6 @@ PLATE_LAYOUTS = [
     Choice("parts", "One of each part", "Each different part once, in its original orientation (copies on the plate are skipped)."),
     Choice("plate", "Whole build plate", "Every object exactly where it sits on the slicer's build plate."),
 ]
-
-REPAIR_LEVELS = [Choice("off", "Off"), Choice("auto", "Automatic"), Choice("aggressive", "Thorough")]
 
 UNITS = [Choice("mm", "Millimeters"), Choice("cm", "Centimeters"), Choice("m", "Meters"), Choice("in", "Inches")]
 
@@ -53,7 +50,7 @@ ACCENTS = [
 ]
 
 
-# Auto quality (with the Auto preset): each file gets a quality from its
+# Auto quality (with the CAD preset): each file gets a quality from its
 # triangle count. Small meshes are quick even near the top of the slider;
 # very big ones get a faster setting, so they don't take hours or make huge
 # STEP files. (triangles below, quality)
@@ -62,7 +59,7 @@ AUTO_QUALITY_BIGGEST = 0.5
 
 
 def auto_quality(triangles):
-    """The quality Auto picks for a mesh with this many triangles."""
+    """The quality a mesh with this many triangles gets."""
     for limit, q in AUTO_QUALITY_STEPS:
         if triangles < limit:
             return q
@@ -80,8 +77,8 @@ def choice(options, value):
 # mesh closely enough: its own flat triangles (not a preset anyone picks)
 FACETED_TITLE = "Flat faces"
 FACETED_TIP = ("Saved as flat faces, exactly like the mesh: neither CAD faces nor smooth surfaces followed it "
-               "closely enough, so Auto kept the mesh's own triangles as a valid solid. This isn't a preset you "
-               "pick; a higher quality may give real surfaces.")
+               "closely enough, so the mesh's own triangles were kept as a valid solid. This isn't a preset you "
+               "pick; Smooth with the slider further toward Better may give real surfaces.")
 
 
 # result kinds that are another preset's faces: stl2curves' own sewn faces are CAD
@@ -189,12 +186,11 @@ class Settings(QObject):
 
     changed = Signal(str)
 
-    preset = Field("auto", _values(PRESETS))
+    # (anything else a version before 5.0.0 stored, "auto" for nearly everybody, becomes CAD without a word)
+    preset = Field("cad", _values(PRESETS))
     quality = Field(0.7, lo=0.0, hi=1.0)
-    # with the Auto preset, pick the quality for each file (moving the
-    # slider turns it off: then every file uses the slider's quality)
+    # (kept so that an old setting still loads; see auto_quality_on)
     autoQuality = Field(True)
-    repair = Field("auto", _values(REPAIR_LEVELS))
     removeDebris = Field(True)
     unit = Field("mm", _values(UNITS))
     useCustomTolerance = Field(False)
@@ -216,10 +212,15 @@ class Settings(QObject):
     accent = Field("matte", _values(ACCENTS))
     convertOnDrop = Field(False)
     revealWhenDone = Field(False)
+    # the 3D view: scrolling up zooms out instead of in (as in Fusion and some other CAD programs)
+    reverseZoom = Field(False)
     # 3MF projects: one STEP file per part (like "Split to parts" in a slicer)
     splitParts = Field(True)
     # STEP view: give every CAD face its own color (off = one color, like a CAD program)
     colorFaces = Field(False)
+    # STEP view: give every CAD face the color of its kind of surface (flat, cylinder, fillet, thread, ...), with a
+    # legend. One or the other: switching this on switches colorFaces off.
+    colorByType = Field(False)
     # Look for a newer version once when the app starts (installing always needs a click)
     checkUpdates = Field(True)
 
@@ -247,15 +248,15 @@ class Settings(QObject):
     @property
     def auto_quality_on(self):
         """Whether the quality comes from each file's size rather than the slider: always,
-        except with Smooth. For CAD and Auto the slider only loosened the fit
+        except with Smooth. For CAD the slider only loosened the fit
         tolerance, and a looser one sometimes gave cleaner flat faces only by luck of where
         the slider sat; the owners took it away there (2026-11-01). It stays for Smooth,
         where it sets how much surface detail an organic model keeps."""
         return self.preset != "smooth"
 
-    def quality_for(self, triangles):
-        """The quality a file with this many triangles is converted at."""
-        if self.auto_quality_on:
+    def quality_for(self, triangles, preset=None):
+        """The quality a file with this many triangles is converted at (preset: the file's own, else the chosen one)."""
+        if (preset or self.preset) != "smooth":
             return auto_quality(triangles or 1)
         return self.quality
 

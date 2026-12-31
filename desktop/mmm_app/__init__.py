@@ -7,7 +7,7 @@ and reports its progress as JSON lines.
 from .version import __version__
 
 APP_NAME = "Mesh Mix-S2C"
-REPO = "STL2CURVES-MMM/Mesh-Mix-S2C"
+REPO = "Mesh-Mix-S2C/Mesh-Mix-S2C"
 REPO_URL = f"https://github.com/{REPO}"
 # The repository's permanent number on GitHub. Update checks ask by it, because GitHub's
 # API answers 404 for an organization's old name after a rename (web links and git

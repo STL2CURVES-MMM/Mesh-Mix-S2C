@@ -177,6 +177,11 @@ def test_seeds_ahead_give_the_plain_loops_segmentation(shape, tiers, held, monke
         if core is None:
             pytest.skip("the workers can't be put on this process's BLAS kernel")
         monkeypatch.setenv("OPENBLAS_CORETYPE", core)
+    if workers.WORKERS < 2:
+        # (a machine of two or three cores keeps one worker, and workers.start starts no pool for one: GitHub's
+        # Linux machine for private repositories is such a machine, and these tests failed there as "the workers
+        # never took part", 2026-12-01, with or without the change under test)
+        pytest.skip("this machine has too few cores for a worker pool (workers.WORKERS is 1)")
     _fresh_workers()
     monkeypatch.setattr(cad, "SEEDS_AHEAD_MIN", 8)
     monkeypatch.setattr(cad, "CLAIM_POOL_SEEDS", 8)

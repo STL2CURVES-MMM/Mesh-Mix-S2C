@@ -7,19 +7,19 @@ struct UpdateView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var settings: Settings
 
-    @State private var showCredits = false
+    @LocalState private var showCredits = false
 
     private var state: Updater.State { updater.state }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
+        VStack(alignment: .leading, spacing: Theme.edge) {
+            HStack(alignment: .top, spacing: Theme.edge) {
                 Image(systemName: state == .failed ? "exclamationmark.triangle" : "arrow.down.circle")
                     .font(.system(size: 28, weight: .light))
                     .foregroundStyle(state == .failed ? Theme.warn : settings.accent.color)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .fixedSize(horizontal: false, vertical: true)
                     Text(text)
                         .font(.system(size: 12))
@@ -31,12 +31,12 @@ struct UpdateView: View {
                [.available, .downloading, .ready, .failed].contains(state) {
                 ScrollView {
                     Text(Self.formatted(r.notes))
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(height: 140)
-                .card(padding: 10)
+                .card()
             }
             if state == .downloading {
                 ProgressView(value: updater.progress)
@@ -76,7 +76,7 @@ struct UpdateView: View {
                 }
             }
         }
-        .padding(20)
+        .padding(Theme.edge)
         .frame(width: 480)
         .background(Theme.panel)
         .foregroundStyle(Theme.text)
@@ -119,17 +119,10 @@ struct UpdateView: View {
         }
     }
 
-    /// Asks about converted files that weren't exported, then installs and quits.
+    /// Asks about running conversions and converted files that weren't exported (the app restarts for the update), then installs
+    /// and quits.
     private func installNow() {
-        let n = model.unexportedJobs.count
-        if n > 0 && !SelfTest.isActive {
-            let a = NSAlert()
-            a.messageText = n == 1 ? "Install the update without exporting?" : "Install the update without exporting \(n) files?"
-            a.informativeText = "\(n == 1 ? "A converted file hasn't" : "\(n) converted files haven't") been exported yet. The app restarts to install the update, so you'd have to convert \(n == 1 ? "it" : "them") again."
-            a.addButton(withTitle: "Not Now")
-            a.addButton(withTitle: "Install Anyway")
-            if a.runModal() != .alertSecondButtonReturn { return }
-        }
+        if !model.confirmLeaving("Install the update", stay: "Not Now", go: "Install Anyway") { return }
         if updater.install() {
             updater.showWindow = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { NSApp.terminate(nil) }

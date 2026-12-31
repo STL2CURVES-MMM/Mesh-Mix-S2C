@@ -1,3 +1,5 @@
+# Modified 2026-12-29 (DESIGN_SMOOTH_BORDER, standing on): remesh takes align, the remesher's own option to line the quads
+# up with an open mesh's borders (smoothborder.py).
 """The quad remesher (Instant Meshes), run in a child process that is watched step by step.
 
 Written 2026-10-28 for the stl2curves merged engine (not part of Manifold Mesh Mix as
@@ -136,7 +138,7 @@ def nudged_targets(tv):
 
 def child_main(argv):
     """In the child: remesh the input file's mesh and write the quads to the output file.
-    argv: input .npz, output .npz, target, crease angle."""
+    argv: input.npz, output.npz, target, crease angle, and "align" where the quads are to follow the open borders."""
     try:
         import resource
 
@@ -147,7 +149,8 @@ def child_main(argv):
 
     src, dst, tv, crease = argv[0], argv[1], int(argv[2]), float(argv[3])
     d = np.load(src)
-    qv, qf = nim.remesh(d["V"], d["F"], tv, rosy=4, posy=4, creaseAngle=crease, deterministic=True)
+    qv, qf = nim.remesh(d["V"], d["F"], tv, rosy=4, posy=4, creaseAngle=crease, deterministic=True,
+                        align_to_boundaries="align" in argv[4:])
     sys.stdout.write(_DONE)
     sys.stdout.flush()
     np.savez(dst, V=np.asarray(qv), F=np.asarray(qf))
@@ -274,13 +277,13 @@ def expected_step_s(step, n_in, n_out):
     return OTHER_US * n_in * 1e-6
 
 
-def run_child(V, F, tv, crease_deg=0.0, command=None):
+def run_child(V, F, tv, crease_deg=0.0, command=None, align=False):
     """Remesh in a watched child; (quad vertices, quads) or Stalled. ``command`` (tests)
     replaces the child's command line; it gets the input, output, target and crease."""
     tmp = tempfile.mkdtemp(prefix="mmm-remesh-")
     src, dst = os.path.join(tmp, "in.npz"), os.path.join(tmp, "out.npz")
     np.savez(src, V=np.ascontiguousarray(V, dtype=np.float32), F=np.ascontiguousarray(F, dtype=np.uint32))
-    args = [src, dst, str(int(tv)), repr(float(crease_deg))]
+    args = [src, dst, str(int(tv)), repr(float(crease_deg))] + (["align"] if align else [])
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1")
     p = subprocess.Popen((command or _command)(args), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     _keep_with_us(p)
@@ -371,15 +374,16 @@ def run_child(V, F, tv, crease_deg=0.0, command=None):
             pass
 
 
-def remesh(V, F, tv, crease_deg=0.0, report=NULL, budget=None, command=None):
+def remesh(V, F, tv, crease_deg=0.0, report=NULL, budget=None, command=None, align=False):
     """Quad remesh with the stall guard: (quad vertices, quads, target used). Tries the
     targets of nudged_targets(tv) in order until one finishes; Stuck when none does, the
-    child runs out of memory (a nudge can't help that) or the budget is spent."""
+    child runs out of memory (a nudge can't help that) or the budget is spent. align: the quads follow the mesh's open borders."""
     if not GUARD:
         import pynanoinstantmeshes as nim
 
         qv, qf = nim.remesh(np.ascontiguousarray(V, dtype=np.float32), np.ascontiguousarray(F, dtype=np.uint32),
-                            int(tv), rosy=4, posy=4, creaseAngle=float(crease_deg), deterministic=True)
+                            int(tv), rosy=4, posy=4, creaseAngle=float(crease_deg), deterministic=True,
+                            align_to_boundaries=align)
         return qv, qf, tv
     budget = budget if budget is not None else Budget()
     targets = nudged_targets(int(tv))
@@ -388,7 +392,7 @@ def remesh(V, F, tv, crease_deg=0.0, report=NULL, budget=None, command=None):
         if budget.left <= 0:
             break
         try:
-            qv, qf = run_child(V, F, t, crease_deg, command)
+            qv, qf = run_child(V, F, t, crease_deg, command, **({"align": True} if align else {}))
             return qv, qf, t
         except Stalled as s:
             budget.left -= 1

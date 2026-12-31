@@ -64,6 +64,8 @@ def _better(new, old):
     if new.get("solids", 0) < old.get("solids", 0):
         return False
     vn, vo = new.get("volume"), old.get("volume")
+    if stepio.INSIDE_OUT and vn and vo and vo < 0 < vn:
+        vo = -vo      # (turned the right way round, which is the repair: by the sign alone it was refused as another shape, so no such file was ever mended)
     if vn and vo and abs(vn / vo - 1.0) > 0.001:
         return False  # a repair must not change the shape (or fill a cavity)
     return True
@@ -171,6 +173,8 @@ def repair(items, path, check, write, verify, tol, report=NULL):
                 part = path + ".part"
                 shutil.copyfile(cpath, part)
                 os.replace(part, path)
+                if stepio.INSIDE_OUT:
+                    cand = [(stepio.without_flakes(sh)[0], n) for sh, n in cand]        # (as it was written: what is checked and shown after this is the file's own shape)
                 items, check = cand, c
                 done.append(label)
                 report.log(f"Repair: {label} - " + (", ".join(i["code"] for i in c["issues"]) or "no problems left"))

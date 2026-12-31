@@ -114,6 +114,28 @@ struct PreviewMesh {
     }
 }
 
+/// The SceneKit view, with Settings > Controls' "Reverse scroll to zoom": a mouse wheel's scroll is handed
+/// on with its direction flipped, so SceneKit's own camera control zooms the other way at the same speed.
+/// Only a wheel's (line-stepped) scrolls are flipped. On a trackpad SceneKit zooms by pinching and moves the
+/// view with two-finger scrolls, so flipping those reversed the panning, made it jerk, and never touched the
+/// zoom; they, and other precise scrolls such as a Magic Mouse's, are passed on as they come.
+final class ZoomView: SCNView {
+    var reverseZoom = false
+
+    override func scrollWheel(with event: NSEvent) {
+        guard reverseZoom, !event.hasPreciseScrollingDeltas, let cg = event.cgEvent?.copy() else {
+            super.scrollWheel(with: event)
+            return
+        }
+        cg.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: -cg.getIntegerValueField(.scrollWheelEventDeltaAxis1))
+        cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis1,
+                                value: -cg.getIntegerValueField(.scrollWheelEventPointDeltaAxis1))
+        cg.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1,
+                               value: -cg.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1))
+        super.scrollWheel(with: NSEvent(cgEvent: cg) ?? event)
+    }
+}
+
 /// SceneKit viewport with turntable orbit, zoom and pan.
 struct Viewport: NSViewRepresentable {
     var mesh: PreviewMesh?
@@ -121,6 +143,7 @@ struct Viewport: NSViewRepresentable {
     var showEdges: Bool
     var tint: NSColor
     var resetToken: Int
+    var reverseZoom: Bool = false
     var meshID: String
 
     final class Coordinator {
@@ -132,8 +155,8 @@ struct Viewport: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> SCNView {
-        let v = SCNView(frame: .zero)
+    func makeNSView(context: Context) -> ZoomView {
+        let v = ZoomView(frame: .zero)
         let scene = SCNScene()
         v.scene = scene
         v.allowsCameraControl = true
@@ -192,7 +215,8 @@ struct Viewport: NSViewRepresentable {
         return v
     }
 
-    func updateNSView(_ v: SCNView, context: Context) {
+    func updateNSView(_ v: ZoomView, context: Context) {
+        v.reverseZoom = reverseZoom
         let c = context.coordinator
         // the mesh arrives asynchronously after the path is known, so its
         // size is part of the identity

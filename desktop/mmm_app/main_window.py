@@ -32,9 +32,19 @@ def short_name_list(groups, limit=8):
     text = "; ".join(out)
     return f"{text} and {rest} more" if rest > 0 else text
 
+
+TITLE_BAR = 32      # about the height of a window's title bar, in the screen's own scaled pixels
+
+
+def start_size(width, height):
+    """The window's size at its first start on a screen with this much room: Convert and Export lay below the edge of a small
+    laptop's (1920 x 1080 at 150% leaves 1280 x 672)."""
+    return min(1280, max(1080, width)), min(780, max(640, height - TITLE_BAR))
+
+
 class EngineMissingBanner(Card):
     def __init__(self, parent=None):
-        super().__init__(parent, padding=12, radius=theme.R_MED, vertical=False, spacing=10)
+        super().__init__(parent, radius=theme.R_MED, vertical=False, spacing=theme.PAD)
         self.border = theme.with_alpha(theme.WARN, 0.5)
         self.lay.addWidget(IconLabel("warning", theme.WARN, 14))
         self.lay.addWidget(Label(ENGINE_MISSING_MESSAGE, 12))
@@ -51,7 +61,10 @@ class MainWindow(QMainWindow):
         self.export_dialog = None
         self.setWindowTitle(APP_NAME)
         self.setMinimumSize(1080, 640)
-        self.resize(1280, 780)
+        room = self.screen().availableGeometry()
+        self.resize(*start_size(room.width(), room.height()))
+        if self.height() < 780:
+            self.move(room.x() + max(0, (room.width() - self.width()) // 2), room.y())
         self.setAcceptDrops(True)
 
         self.sidebar = Sidebar(self.model)
@@ -74,6 +87,7 @@ class MainWindow(QMainWindow):
         self.engine_banner.setVisible(self.model.engine_missing)
 
         self.sidebar.add_clicked.connect(self.open_files)
+        self.preview.empty.add.clicked.connect(self.open_files)
         self.sidebar.header.update_clicked.connect(self.check_for_updates)
         self.sidebar.header.settings_clicked.connect(self.show_preferences)
         self.sidebar.update_banner.clicked.connect(self.check_for_updates)
@@ -103,7 +117,7 @@ class MainWindow(QMainWindow):
             self.menu_entry = self._action(m, "Add to Applications Menu", self._toggle_menu_entry)
             m.aboutToShow.connect(self._refresh_menu_entry)
             self._refresh_menu_entry()
-        self._action(m, "Preferences…", self.show_preferences, "Ctrl+,")
+        self._action(m, "Settings…", self.show_preferences, "Ctrl+,")
         m.addSeparator()
         self._action(m, "Quit", self.close, QKeySequence.StandardKey.Quit)
 
@@ -114,6 +128,7 @@ class MainWindow(QMainWindow):
         self.stop_all = self._action(c, "Stop All", self.model.cancel_all, "Ctrl+.")
         c.addSeparator()
         self._action(c, "Clear Finished", self.model.clear_finished)
+        self.report_selected = self._action(c, "Save Report on Selected File…", self._report_selected)
         c.addSeparator()
         pm = c.addMenu("Preset")
         self.preset_group = QActionGroup(self)
@@ -124,7 +139,9 @@ class MainWindow(QMainWindow):
             self.preset_group.addAction(a)
             pm.addAction(a)
             self.preset_actions[p.value] = a
-        c.aboutToShow.connect(self._refresh_menu)
+        # (a greyed entry's shortcut is dead: when these were only looked at as the menu opened, Ctrl+E did nothing until then)
+        for sig in (c.aboutToShow, self.model.state_changed, self.model.selection_changed, self.model.jobs_changed):
+            sig.connect(self._refresh_menu)
 
         h = mb.addMenu("&Help")
         self._action(h, "Check for Updates…", self.check_for_updates)
@@ -151,6 +168,7 @@ class MainWindow(QMainWindow):
         j = self.model.selected_job
         self.export_selected.setEnabled(bool(j and j.can_export))
         self.export_all.setEnabled(bool(self.model.exportable_jobs))
+        self.report_selected.setEnabled(j is not None and j.status != JobStatus.INSPECTING)
         self.stop_all.setEnabled(any(x.status in (JobStatus.QUEUED, JobStatus.CONVERTING) for x in self.model.jobs))
         a = self.preset_actions.get(self.settings.preset)
         if a:
@@ -175,6 +193,12 @@ class MainWindow(QMainWindow):
         j = self.model.selected_job
         if j is not None:
             self.model.request_export([j])
+
+    def _report_selected(self):
+        """A report on any file: the button beside the result is there only when the app saw a problem itself."""
+        j = self.model.selected_job
+        if j is not None:
+            self.save_report(j)
 
     def _export_all(self):
         m = self.model
@@ -203,6 +227,56 @@ class MainWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is go
 
+    def exported_gone(self, files):
+        """"Show in Explorer" for a file that was moved or deleted since: nothing happened, and it still said "Exported"."""
+        name, folder = os.path.basename(files[0]), os.path.basename(os.path.dirname(files[0])) or os.path.dirname(files[0])
+        one = len(files) == 1
+        QMessageBox.information(
+            self, APP_NAME, (f"“{name}” isn't in “{folder}” any more." if one else f"The {len(files)} exported files can't be found any more.")
+            + f" {'It was' if one else 'They were'} moved, renamed or deleted, or the drive isn't connected.\n\nThe converted "
+            f"{'file is' if one else 'files are'} still in the app, so you can export {'it' if one else 'them'} again.")
+
+    def confirm_stop(self, job):
+        """Taking a file off the list while it converts: the Delete key did it at once, however long the file had worked."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(APP_NAME)
+        box.setText("This file is still being converted")
+        box.setInformativeText(f"If you remove “{job.file_name}”, its conversion stops and you would have to start it again.")
+        keep = box.addButton("Keep Converting", QMessageBox.ButtonRole.RejectRole)
+        go = box.addButton("Stop and Remove", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(keep)
+        box.exec()
+        return box.clickedButton() is go
+
+    def _confirm_leaving(self, doing, stay, go):
+        """Closing the app or installing an update ends what is being converted and deletes what isn't exported: asks, when
+        there is any. ``doing`` begins the question ("Quit"), ``stay`` and ``go`` are its buttons."""
+        n = len(self.model.unexported_jobs)
+        busy = sum(1 for j in self.model.jobs if j.status in (JobStatus.CONVERTING, JobStatus.QUEUED))
+        if not n and not busy or os.environ.get("MMM_SELFTEST"):
+            return True
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(APP_NAME)
+        if busy:
+            box.setText(f"{doing} while {'a file is' if busy == 1 else f'{busy} files are'} still converting?")
+        else:
+            box.setText(f"{doing} without exporting?" if n == 1 else f"{doing} without exporting {n} files?")
+        lost = []
+        if busy:
+            lost.append(f"{'The conversion stops' if busy == 1 else 'The conversions stop'}, and nothing of "
+                        f"{'it' if busy == 1 else 'them'} is kept.")
+        if n:
+            lost.append(f"{'A converted file hasn' if n == 1 else f'{n} converted files haven'}'t been exported yet"
+                        f" and would be deleted: you'd have to convert {'it' if n == 1 else 'them'} again.")
+        box.setInformativeText(" ".join(lost))
+        no = box.addButton(stay, QMessageBox.ButtonRole.RejectRole)
+        yes = box.addButton(go, QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(no)
+        box.exec()
+        return box.clickedButton() is yes
+
     def choose_output_folder(self):
         start = self.settings.outputFolder or os.path.expanduser("~")
         d = QFileDialog.getExistingDirectory(self.export_dialog or self, "Choose the folder to export STEP files to", start)
@@ -218,7 +292,7 @@ class MainWindow(QMainWindow):
         box.setWindowTitle(APP_NAME)
         box.setText("Parts that touch")
         box.setInformativeText(f"In “{job.file_name}”, these parts touch each other: {groups}.\n\n"
-                               f"Keep them as separate parts ({separate}), or merge them into one solid? "
+                               f"Keep them as separate parts ({separate}), or merge them into one solid?\n\n"
                                "You can change this later in the Mesh view.")
         merge = box.addButton("Merge Into One", QMessageBox.ButtonRole.AcceptRole)
         split = box.addButton("Split to Parts", QMessageBox.ButtonRole.RejectRole)
@@ -226,6 +300,28 @@ class MainWindow(QMainWindow):
         box.setEscapeButton(split)
         box.exec()
         return "merge" if box.clickedButton() is merge else "split"
+
+    def ask_unit(self, jobs):
+        """Models so small that millimeters are unlikely: which unit were they made in? One answer for all that were added
+        together. Returns "mm", "in" or "m"."""
+        job, more = jobs[0], len(jobs) - 1
+        size = max(job.bbox_size)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(APP_NAME)
+        box.setText(f"“{job.file_name}” is {size:.3g} units across")
+        box.setInformativeText(f"Is that {size:.3g} mm, {size:.3g} inches ({size * 25.4:.3g} mm) or {size:.3g} meters "
+                               f"({size * 1000:,.4g} mm)? The file doesn't say.\n\n"
+                               + (f"{more} more file{'s' if more > 1 else ''} just added {'are' if more > 1 else 'is'} as small: the "
+                                  "answer counts for all of them. " if more else "The answer counts for this file alone. ")
+                               + "You can change it later in the Mesh view.")
+        mm = box.addButton("Millimeters", QMessageBox.ButtonRole.RejectRole)
+        inch = box.addButton("Inches", QMessageBox.ButtonRole.AcceptRole)
+        meter = box.addButton("Meters", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(mm)
+        box.setEscapeButton(mm)
+        box.exec()
+        return {inch: "in", meter: "m"}.get(box.clickedButton(), "mm")
 
     def save_fixed_mesh(self, job, done=None):
         """Asks where to save the checked and fixed copy of the mesh, then
@@ -336,25 +432,14 @@ class MainWindow(QMainWindow):
 
     def _updates_changed(self):
         v = self.updates.available_version
-        self.sidebar.header.set_update_available(v)
-        self.sidebar.update_banner.set_version(v)
+        can = self.updates.can_install()[0]
+        self.sidebar.header.set_update_available(v, can)
+        self.sidebar.update_banner.set_version(v, can)
 
     def _install_update(self):
-        n = len(self.model.unexported_jobs)
-        if n and not os.environ.get("MMM_SELFTEST"):
-            box = QMessageBox(self)
-            box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle(APP_NAME)
-            box.setText("Install the update without exporting?" if n == 1 else f"Install the update without exporting {n} files?")
-            box.setInformativeText(f"{'A converted file hasn' if n == 1 else f'{n} converted files haven'}'t been exported yet. "
-                                   "The app restarts to install the update, so you'd have to convert "
-                                   f"{'it' if n == 1 else 'them'} again.")
-            cancel = box.addButton("Not Now", QMessageBox.ButtonRole.RejectRole)
-            go = box.addButton("Install Anyway", QMessageBox.ButtonRole.DestructiveRole)
-            box.setDefaultButton(cancel)
-            box.exec()
-            if box.clickedButton() is not go:
-                return
+        # (the app restarts for it)
+        if not self._confirm_leaving("Install the update", "Not Now", "Install Anyway"):
+            return
         if self.updates.install():
             self.updating = True
             QTimer.singleShot(200, self._quit_for_update)
@@ -383,7 +468,7 @@ class MainWindow(QMainWindow):
                 w.retheme()
         self.sidebar.refresh_theme()
         self.settings_panel.refresh_theme()
-        self.preview.preview.refresh()
+        self.preview.preview.build_anew()
         for w in app.allWidgets():
             w.update()
 
@@ -443,23 +528,11 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def closeEvent(self, e):
-        if not self.updating and not os.environ.get("MMM_SELFTEST"):
-            n = len(self.model.unexported_jobs)
-            if n:
-                box = QMessageBox(self)
-                box.setIcon(QMessageBox.Icon.Warning)
-                box.setWindowTitle(APP_NAME)
-                box.setText("Quit without exporting?" if n == 1 else f"Quit without exporting {n} files?")
-                box.setInformativeText(f"{'A converted file hasn' if n == 1 else f'{n} converted files haven'}'t been "
-                                       f"exported yet. If you quit now, you'll have to convert {'it' if n == 1 else 'them'} again.")
-                cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-                go = box.addButton("Quit Anyway", QMessageBox.ButtonRole.DestructiveRole)
-                box.setDefaultButton(cancel)
-                box.exec()
-                if box.clickedButton() is not go:
-                    e.ignore()
-                    return
+        if not self.updating and not self._confirm_leaving("Quit", "Cancel", "Quit Anyway"):
+            e.ignore()
+            return
         self.preview.viewport.cleanup()
+        self.updates.shut()
         self.model.shutdown()
         self.settings.sync()
         e.accept()

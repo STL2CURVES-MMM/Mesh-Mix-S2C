@@ -1,3 +1,27 @@
+# Modified 2026-12-30 (with DESIGN_THREAD_PLACED=1, standing on): _prepare_rest tells placed.py what the file holds (placed.front).
+# Modified 2026-12-28 (the same output): prepare(mesh_only=True) hands on the corners as read (Meshed.read), so merged._mended needn't read the file again.
+# Modified 2026-12-27 (with DESIGN_OPEN_CHOICE=1, standing on): the walls the repair took out go along in the mesh stage's
+# info (repair_walls), for merged._mended's choice between the two repairs.
+# Modified 2026-12-26 (with DESIGN_OFFRAMP=1): what a part's front made is kept for a run started again (_analyzed), and its rims are told (_snap_bodies).
+# Modified 2026-12-26 (with DESIGN_PARTS_FRONTS_FIRST=1): a split project's part can be read up to its rims,
+# kept on disk and taken up again (_analyzed, stages.Ahead).
+# Modified 2026-12-25 (with DESIGN_GRID_STEP=1, standing on): each part of a plate is mended and
+# split at the precision of the object it is (mmm/precision.on_part).
+# Modified 2026-12-23: each body's snap, flat net and blends run with its own corner
+# tolerance and tools (features.adopt_body, _blended, _netted); they ran with the last analysed body's.
+# Modified 2026-12-23 (a development aid, nothing changes with MM_S2C_CACHE unset): the saved analysis and blends
+# stages keep each body's thread answer (features._thread_answer writes it into the content reading of the body's tray while
+# analyze runs) and put it back into this run's tray when they are taken up. Taken up without it, a run's report lacked the
+# answer, and the segment stage's key, which holds the tray, never matched (cause 2). A stage saved
+# before this keeps no answer and is made again.
+# Modified 2026-12-16 (with DESIGN_TOUCH_BODIES=1, off by default): prepare mends and builds apart closed bodies
+# touching along a wall written once each way (bodies.touching), as a 3MF object's parts.
+# Modified 2026-12-14 (report-only): an analyze hook with a `labels` slot gets each body's part label (a 3MF
+# plate's object), and each body is analysed working from the tray the hook made for it (route.working_from); its Mesh
+# keeps the tray as plain data. Nothing reads the tray yet.
+# Modified 2026-12-06 (with DESIGN_RIM_BRIDGED=1 and DESIGN_RIM_SIGFIG=1, off by default): prepare reads every body's rims before any body's radii are set, so each body's picks weigh the whole file's witnesses (_snap_bodies); the analysis cache keeps that evidence.
+# Modified 2026-12-04: stl_to_solid and prepare first refuse to run in a worker re-importing an unguarded script (faults.refuse_unguarded).
+# Modified 2026-12-03 (with DESIGN_FLATNET=1): the flat net asks each feature as the passes and the blends hand them over, and its FLATNET notes go to the progress report at the front end's end.
 """
 stl2curves - convert STL mesh files into solid STEP files for Fusion / any CAD.
 
@@ -77,11 +101,12 @@ from .sizing import guess_size
 from .build import build_faces, sew, features_near, point_facet_distance, settle_blends, TRYING
 from . import workers
 from .bodies import split_bodies
+from . import bodies as bodies_mod
 from .threads import carve as thread_carve
 from .features import carve_exact
 from .blends import add_blends, split as split_blend, _blend as as_blend, fallback as blend_fallback, carve, pipe_fallback
-from .repair import repair, leftovers
-from . import accuracy, progress, stages
+from .repair import OPEN_CHOICE, repair, leftovers
+from . import accuracy, placed, progress, restart, stages
 from .simplify import simplify
 from .read3mf import read_3mf
 
@@ -1349,6 +1374,7 @@ def stl_to_solid(*args, time_limit=TIME_LIMIT, **kwargs):
     none, counted from the end of the analysis, see finish): fitting blends and hunting
     down troublemakers stop at their share of it, and whatever has checked out by then is
     handed over."""
+    faults.refuse_unguarded()        # (a worker re-importing a script without the __main__ guard stops here)
     features_mod._budget = time_limit
     features_mod._deadline = time.time() + time_limit if time_limit else None
 
@@ -1374,8 +1400,10 @@ class Meshed:
     prepare(..., meshed=it) goes on from it. merged._mended tests the mended mesh before any feature is looked for in it,
     since the test reads only the mesh, and a mesh it throws away is then never analysed (efficiency review P9)."""
 
-    def __init__(self, pts, tris, part, groups, info, cache):
-        self.pts, self.tris, self.part, self.groups, self.info, self.cache = pts, tris, part, groups, info, cache
+    def __init__(self, pts, tris, part, groups, info, cache, read=None):
+        """read: the corners and triangles as load_stl gave them, where a file was read just now: merged._mended holds the mended mesh against them, and read the file
+        again for it."""
+        self.pts, self.tris, self.part, self.groups, self.info, self.cache, self.read = pts, tris, part, groups, info, cache, read
 
 
 def prepare(path, tol, fuse=True, curves=True, true_size=False, blends=True, mend=True,
@@ -1389,14 +1417,15 @@ def prepare(path, tol, fuse=True, curves=True, true_size=False, blends=True, men
     stages aren't saved or taken up). mesh_only: return a Meshed after the mesh stage;
     meshed: one from a call with the same arguments, to go on from (path is then unused:
     the two calls do exactly what one does)."""
+    faults.refuse_unguarded()        # (a worker re-importing a script without the __main__ guard stops here)
     if meshed is None:
-        meshed = _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to)
+        meshed = _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to, keep=mesh_only)
         if mesh_only:
             return meshed
     return _prepare_rest(meshed, curves, true_size, blends, analyze)
 
 
-def _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to):
+def _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to, keep=False):
     # (a mesh file, or (points, triangles) or (points, triangles, part of each triangle):
     # a 3MF object's parts can overlap, and are each mended and built on their own, then
     # joined by a boolean union)
@@ -1405,7 +1434,20 @@ def _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to):
     # next run of the same file if their code hasn't changed: see stages.py)
     # (blends isn't part of the key: the mesh and analysis stages don't depend on it, and the
     # blends stage is saved only when they ran, so a run without them leaves stages for one with)
-    cache = stages.Cache(path, (tol, fuse, curves, true_size, mend, simplify_to, accuracy.mm()) + ((tuple(sorted(accuracy.of().items())),) if accuracy.of() else ()))
+    read = None
+    options = ((tol, fuse, curves, true_size, mend, simplify_to, accuracy.mm()) + ((tuple(sorted(accuracy.of().items())),) if accuracy.of() else ())
+               + (("touching bodies",) if bodies_mod.TOUCH else ()))
+    cache = stages.Cache(path, options)
+    ahead = stages.AHEAD[0]
+    if ahead is not None:
+        # (a split project's part)
+        what = (Path(path).read_bytes() if isinstance(path, (str, os.PathLike)) else path, options)
+        found = ahead.load("mesh", *what)
+        if found is not None:
+            pts, tris, part, groups, info = found
+            if info["triangles"] >= WORKERS_FROM:
+                workers.start(info["triangles"])
+            return Meshed(pts, tris, part, groups, info, cache)
     saved = cache.load("mesh")
     if saved is not None:
         pts, tris, part, groups, kept = saved
@@ -1416,10 +1458,19 @@ def _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to):
         progress.step("reading the mesh")
         if isinstance(path, (str, os.PathLike)):
             pts, tris = load_stl(path)
+            if keep:
+                read = pts.copy(), tris.copy()       # (copies: mending may work in place)
         else:
             pts, tris = path[0], path[1]
             if len(path) > 2 and len(np.unique(path[2])) > 1:
                 part = np.asarray(path[2])
+        if part is None and bodies_mod.TOUCH and mend:
+            # (DESIGN_TOUCH_BODIES, closed bodies touching along a wall written once each way are mended and built
+            # apart, as a 3MF object's parts are, so the wall isn't cut out as one of no thickness and the bodies welded into one)
+            apart = bodies_mod.touching(pts, tris)
+            if apart is not None:
+                part = apart
+                progress.step(f"keeping {int(apart.max()) + 1} bodies that touch along a wall apart")
         if len(tris) >= WORKERS_FROM:
             workers.start(len(tris))    # (worker processes, started while the mesh is repaired)
         info = {"triangles": len(tris), "restored": [], "skipped": [], "size": None, "snapped": 0,
@@ -1430,9 +1481,19 @@ def _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to):
                 pts, tris, info["repairs"] = repair(pts, tris)
                 info["mesh_left"] = leftovers()
                 info["repair_moved"] = list(getattr(repair, "moved", []))
+                loose = getattr(repair, "loose", None)
+                if OPEN_CHOICE:
+                    info["repair_walls"] = list(repair.walls)
             else:
                 pts, tris, part, info["repairs"], info["mesh_left"] = _repair_parts(pts, tris, part)
                 info["repair_moved"] = list(_repair_parts.moved)
+                loose = _repair_parts.loose
+                if OPEN_CHOICE:
+                    info["repair_walls"] = list(_repair_parts.walls)
+            if loose is not None:
+                # (DESIGN_LOOSE_SAVED, the loose open surfaces repair set aside, on these points; they are
+                # in no body, and merged.front hands each on as an open surface of its own. Our own front end leaves them out)
+                info["loose"] = loose
         if simplify_to is None:
             simplify_to = SIMPLIFY_ERROR if len(tris) > AUTO_SIMPLIFY else 0
         if simplify_to:
@@ -1449,69 +1510,214 @@ def _prepare_mesh(path, tol, fuse, curves, true_size, mend, simplify_to):
         # bodies touching at an edge are built apart (and so are a 3MF object's parts)
         progress.step("separating the bodies")
         groups = (split_bodies(pts, tris) if part is None
-                  else [g for p in np.unique(part) for g in split_bodies(pts, tris[part == p])])
+                  else [g for p in np.unique(part) for g in _split_part(pts, tris[part == p], p)])
         cache.save("mesh", (pts, tris, part, groups,
-                            {k: info[k] for k in ("triangles", "repairs", "simplified", "mesh_left")}))
-    return Meshed(pts, tris, part, groups, info, cache)
+                            {k: info[k] for k in ("triangles", "repairs", "simplified", "mesh_left", "repair_walls", "loose") if k in info}))
+    if ahead is not None:
+        ahead.save("mesh", (pts, tris, part, groups, info), *what)
+    return Meshed(pts, tris, part, groups, info, cache, read)
+
+
+def _rims_read(parts, round_unit, index, n_bodies):
+    """Every body's rims read and clustered, no radius set (features.snap_read): (the bodies' labels, their states)."""
+    states = []
+    for mesh, features, t in parts:
+        features_mod.adopt_body(mesh, t)
+        states.append(features_mod.snap_read(mesh, features, round_unit))
+    return [f"body {i + 1}" if n_bodies > 1 else "" for i in index], states
+
+
+def _analyzed(pts, groups, want, analyze, ahead):
+    """Each body's (mesh, features, tolerance), bodies not wanted with no features. With ahead (a split project's part in
+    two rounds, stages.Ahead): in the first, what was found is saved, the rims are read for what they
+    say of the file's units, and the conversion stops there; in the second it is taken up."""
+    want = [bool(w) for w in want]
+    saved = ahead.load("features", pts, groups, want) if ahead is not None else None
+    if saved is not None:
+        parts, said, found = saved
+        _threads_put(analyze, said)
+        faults.put_back(found)
+        return parts
+    parts = [_analyze_body(pts, g, i, len(groups), _tray_of(analyze, i)) if w else (Mesh(pts, g), [], TOL)
+             for i, (g, w) in enumerate(zip(groups, want))]
+    if ahead is not None:
+        # (saved before the rims are read: that makes the axes exact, in place, and is done again in the second round,
+        # with the same result and in hundredths of a second)
+        ahead.save("features", (parts, _threads_said(analyze, len(groups)), faults.collected()), pts, groups, want,
+                   meshes=[p[0] for p in parts])
+    if ahead is not None and ahead.reading:
+        labels, states = _rims_read([p for p, w in zip(parts, want) if w], None, [i for i, w in enumerate(want) if w],
+                                    len(groups))
+        ahead.rows = [(label, st.rows) for label, st in zip(labels, states) if st.rows is not None]
+        raise stages.Halt
+    return parts
+
+
+def _snap_bodies(parts, round_unit, index, n_bodies, info):
+    """snap() on each body. With DESIGN_RIM_BRIDGED (features._bridging), in two passes: every body's rims and clusters
+    read first (snap_read), the file's evidence gathered from all of them (file_evidence), then each body's radii set
+    with it (snap_set), so a body's picks weigh the witnesses of every body of the file. The rims are
+    read once either way: the passes only move the reading. info["rim_evidence"] keeps the evidence for a body
+    analysed later (merged.later). Returns the number of features changed."""
+    if not parts:
+        return 0
+    # (each body with its own tolerance and tools: every body was analysed before, the last one's are set)
+    if not features_mod._bridging(round_unit):
+        info["rim_evidence"] = None
+        changed = 0
+        for mesh, features, t in parts:
+            features_mod.adopt_body(mesh, t)
+            changed += snap(mesh, features, round_unit)
+        return changed
+    labels, states = _rims_read(parts, round_unit, index, n_bodies)
+    evidence = features_mod.file_evidence(states, labels)
+    info["rim_evidence"] = evidence
+    changed = 0
+    for (mesh, _, t), st, label in zip(parts, states, labels):
+        features_mod.adopt_body(mesh, t)
+        changed += features_mod.snap_set(st, evidence, label)
+    restart.tell("units", list(features_mod._bridge_seen))      # (the other parts in work may need it: merged._units_rule)
+    return changed
+
+
+def _blended(mesh, features, t):
+    """add_blends on one body, with its own tolerance and tools (features.adopt_body)."""
+    features_mod.adopt_body(mesh, t)
+    return add_blends(mesh, features)
+
+
+def _netted(mesh, features, t, stage):
+    """features.flat_net_filter on one body, with its own tolerance and tools (features.adopt_body)."""
+    features_mod.adopt_body(mesh, t)
+    return features_mod.flat_net_filter(mesh, features, stage)
+
+
+def _group_labels(tris, part, groups):
+    """The part label of each body (its first triangle's), or None for a mesh of one part. A 3MF plate's objects are
+    its parts (merged._plate), so this tells each body's object."""
+    if part is None or not len(groups):
+        return None
+    T = np.ascontiguousarray(np.asarray(tris, dtype=np.int64)).view([("", np.int64)] * 3).ravel()
+    order = np.argsort(T, kind="stable")
+    first = np.ascontiguousarray(np.array([np.asarray(g)[0] for g in groups], dtype=np.int64)).view(
+        [("", np.int64)] * 3).ravel()
+    pos = np.minimum(np.searchsorted(T[order], first), len(T) - 1)
+    return [int(part[order[p]]) if T[order[p]] == f else None for p, f in zip(pos, first)]
+
+
+def _tray_of(analyze, i):
+    trays = getattr(analyze, "trays", None)
+    return trays[i] if trays is not None and i < len(trays) else None
+
+
+def _threads_said(analyze, n):
+    """Each body's thread answer as analyze left it in its tray (the content reading's "threads"), or None: what a saved
+    analysis must give back when it is taken up (features._thread_answer)."""
+    out = []
+    for i in range(n):
+        t = _tray_of(analyze, i)
+        data = t.case.reading("content").data if t is not None else None
+        out.append(data.get("threads") if isinstance(data, dict) else None)
+    return out
+
+
+def _threads_put(analyze, said):
+    """Put saved thread answers back into this run's trays, as features._thread_answer wrote them."""
+    from dataclasses import replace
+    for i, th in enumerate(said or ()):
+        t = _tray_of(analyze, i)
+        if t is None or th is None:
+            continue
+        content = t.case.reading("content")
+        data = dict(content.data) if isinstance(content.data, dict) else ({} if content.data is None else
+                                                                           {"reading": content.data})
+        data["threads"] = th
+        t.case = t.case.amended("", content=replace(content, data=data))
 
 
 def _prepare_rest(meshed, curves, true_size, blends, analyze):
     pts, part, groups, info, cache = meshed.pts, meshed.part, meshed.groups, meshed.info, meshed.cache
+    if placed.ON:
+        placed.front(part, groups, info, analyze)       # (what the file holds, should a thread be found in it)
+    if curves and analyze is not None and hasattr(analyze, "labels"):
+        analyze.labels = _group_labels(meshed.tris, part, groups)     # (a hook that keeps them: each body's object)
+    ahead = stages.AHEAD[0] if curves and not true_size else None
     want = list(analyze(pts, groups)) if curves and analyze is not None else [True] * len(groups)
     if curves and not all(want):
-        parts = [_analyze_body(pts, g, i, len(groups)) if w else (Mesh(pts, g), [], TOL)
-                 for i, (g, w) in enumerate(zip(groups, want))]
+        parts = _analyzed(pts, groups, want, analyze, ahead)
         info["size"] = guess_size([p[:2] for p, w in zip(parts, want) if w]) if any(want) else None
-        for (mesh, features, _), w in zip(parts, want):
-            if w:
-                info["snapped"] += snap(mesh, features, None)
+        info["snapped"] += _snap_bodies([p for p, w in zip(parts, want) if w], None,
+                                        [i for i, w in enumerate(want) if w], len(groups), info)
         if blends and any(want):
             progress.step("fitting smooth blends and freeform surfaces")
-            parts = [(mesh, add_blends(mesh, features), t) if w else (mesh, features, t)
+            parts = [(mesh, _blended(mesh, features, t), t) if w else (mesh, features, t)
                      for (mesh, features, t), w in zip(parts, want)]
     elif curves:
         saved = cache.load("blends" if blends else "analysis")
+        if saved is not None and ahead is not None and ahead.reading:
+            raise stages.Halt       # (a stage saved by hand, MM_S2C_CACHE, is past the rims: nothing to read ahead)
+        if saved is not None and len(saved) < 5:
+            saved = None        # (saved before the thread answers were kept: made again)
         if saved is None and blends:
             saved = cache.load("analysis")
+            if saved is not None and len(saved) < 5:
+                saved = None
             done = "analysis"
         else:
             done = "blends" if blends else "analysis"
         if saved is not None:
-            parts, info["size"], info["snapped"] = saved
+            parts, info["size"], info["snapped"], *more = saved
+            info["rim_evidence"] = more[0] if more else None
+            _threads_put(analyze, more[1])
             info.setdefault("cached", []).append(done)
             # (the tolerance analyze() leaves set for the stages after it: the last body's)
             if parts:
                 features_mod._mesh_tol = parts[-1][2]
         else:
-            parts = [_analyze_body(pts, g, i, len(groups)) for i, g in enumerate(groups)]
+            parts = _analyzed(pts, groups, want, analyze, ahead)
             progress.step("guessing the design size")
             info["size"] = guess = guess_size([p[:2] for p in parts])
             round_unit = None
             if true_size and guess is not None:
                 round_unit = guess.unit
                 if guess.factor != 1.0:
-                    parts = [_analyze_body(pts * guess.factor, g, i, len(groups)) for i, g in enumerate(groups)]
-            for mesh, features, _ in parts:
-                info["snapped"] += snap(mesh, features, round_unit)
-            cache.save("analysis", (parts, info["size"], info["snapped"]), [p[0] for p in parts])
+                    parts = [_analyze_body(pts * guess.factor, g, i, len(groups), _tray_of(analyze, i))
+                             for i, g in enumerate(groups)]
+            info["snapped"] += _snap_bodies(parts, round_unit, range(len(parts)), len(groups), info)
+            if features_mod.FLATNET:
+                parts = [(m_, _netted(m_, f_, t_, "the feature passes"), t_) for m_, f_, t_ in parts]
+            said = _threads_said(analyze, len(groups))
+            cache.save("analysis", (parts, info["size"], info["snapped"], info.get("rim_evidence"), said),
+                       [p[0] for p in parts])
             done = "analysis"
         if blends and done == "analysis":
             progress.step("fitting smooth blends and freeform surfaces")
-            parts = [(mesh, add_blends(mesh, features), t) for mesh, features, t in parts]
-            cache.save("blends", (parts, info["size"], info["snapped"]), [p[0] for p in parts])
+            parts = [(mesh, _blended(mesh, features, t), t) for mesh, features, t in parts]
+            if features_mod.FLATNET:
+                parts = [(m_, _netted(m_, f_, t_, "the blends"), t_) for m_, f_, t_ in parts]
+            cache.save("blends", (parts, info["size"], info["snapped"], info.get("rim_evidence"),
+                                  _threads_said(analyze, len(groups))), [p[0] for p in parts])
     else:
         parts = [(Mesh(pts, g), [], TOL) for g in groups]
     # (each body's triangles as split, zero-area ones included, which Mesh drops: the
     # merged engine hands the whole body to MMM, see merged.py)
-    for (mesh, _, _), g in zip(parts, groups):
+    for i, ((mesh, _, _), g) in enumerate(zip(parts, groups)):
         mesh.body_tris = g
+        t = _tray_of(analyze, i)
+        mesh.tray = t.state() if t is not None else None     # (plain data: a cached analysis gets this run's)
+    if features_mod.FLATNET:
+        features_mod.flatnet_report()
     return parts, info, part
 
 
-def _analyze_body(pts, tris, i, n):
+def _analyze_body(pts, tris, i, n, tray=None):
     progress.within(f"body {i + 1} of {n}" if n > 1 else "")
     try:
-        return analyze(pts, tris)
+        if tray is None:
+            return analyze(pts, tris)
+        from . import route
+        with route.working_from(tray):
+            return analyze(pts, tris)
     finally:
         progress.within("")
 
@@ -1713,17 +1919,31 @@ def _bad_merges(checked, unify):
     return out
 
 
+def _split_part(pts, tris, p):
+    """split_bodies on one part of a 3MF object, at that part's precision."""
+    from mmm import precision
+    with precision.on_part(p):
+        return split_bodies(pts, tris)
+
+
 def _repair_parts(pts, tris, part):
     """repair() on each part of a 3MF object on its own (two parts pressed together are
     no wall of zero thickness to cut out, nor overlapping ones a mesh crossing itself):
     (points, triangles, part of each triangle, what was done, what is still wrong)."""
+    from mmm import precision
     P, T, L, done, left = [], [], [], {}, {}
     base = 0
     _repair_parts.moved = []        # (each part's kept speck patches, as repair.moved: recorded only)
+    aside = []                      # (DESIGN_LOOSE_SAVED: each part's loose open surfaces, as repair.loose, on the joined points)
+    _repair_parts.walls = []        # (each part's walls taken out)
     for p in np.unique(part):
         used, inv = np.unique(tris[part == p], return_inverse=True)
-        q, t, notes = repair(pts[used], inv.reshape(-1, 3))
+        with precision.on_part(p):
+            q, t, notes = repair(pts[used], inv.reshape(-1, 3))
         _repair_parts.moved += list(getattr(repair, "moved", []))
+        if getattr(repair, "loose", None) is not None:
+            aside.append({**repair.loose, "tris": repair.loose["tris"] + base})
+        _repair_parts.walls += list(getattr(repair, "walls", []))
         P.append(q)
         T.append(t + base)
         L.append(np.full(len(t), p))
@@ -1736,6 +1956,11 @@ def _repair_parts(pts, tris, part):
             else:
                 said[note] = None
     notes, left = ([note if n is None else f"{n} {note}" for note, n in said.items()] for said in (done, left))
+    _repair_parts.loose = None
+    if aside:
+        first = np.cumsum([0] + [int(a["piece"].max()) + 1 for a in aside])
+        _repair_parts.loose = {"tris": np.vstack([a["tris"] for a in aside]), "volume": sum(a["volume"] for a in aside),
+                               "piece": np.concatenate([a["piece"] + f for a, f in zip(aside, first)])}
     return np.vstack(P), np.vstack(T), np.concatenate(L), notes, left
 
 
@@ -1825,6 +2050,10 @@ def main():
     for label, source, f, stem in jobs:
         t = time.time()
         print(f"{label}: converting...", flush=True)
+        # (no writer reading carried over from the last file: a mesh file's loader reads its own; a 3MF object, given as
+        # arrays, keeps the reading of its values as before)
+        from mmm import precision
+        precision.set_file(None)
         try:
             shape, info = stl_to_solid(source, args.tol, not args.no_fuse, not args.no_curves, args.true_size,
                                        not args.no_blends, not args.no_repair, args.simplify,

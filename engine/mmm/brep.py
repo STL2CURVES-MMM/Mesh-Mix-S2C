@@ -1,3 +1,5 @@
+# Modified 2026-12-09: make_solid_checked's two solid checks go through meshguard.valid (watched with DESIGN_CHECK_GUARD=1).
+# Modified 2026-12-09: compute_vertex_tolerances fails a face whose surface answers infinity at one of its corners, in place of an infinite corner tolerance (DESIGN_INF_FAILS, on).
 """Assemble OpenCASCADE B-rep shapes from a segmented mesh.
 
 Regions -> faces, chains -> edges, corners -> vertices. Edges are shared
@@ -45,6 +47,8 @@ def signed_area_2d(P2):
     return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(np.roll(x, -1), y))
 
 
+INF_FAILS = __import__("os").environ.get("DESIGN_INF_FAILS", "1") == "1"   # (12-09) a face whose surface can't reach one of its corners (distance inf) fails, never widens the corner
+
 class PlanarSurface:
     kind = "plane"
 
@@ -87,6 +91,16 @@ class BRepAssembler:
                 if not vs:
                     continue
                 d = s.distance(self.V[vs])
+                far = ~np.isfinite(d)
+                if far.any() and INF_FAILS:
+                    # (a surface answers infinity for a point beyond its domain, as merged.OurSurface does on purpose:
+                    # the face can't reach that corner, so it fails, like a face whose border can't be made, and the
+                    # rounds rebuild it with another surface. Taken as a tolerance it widened the corner to infinity,
+                    # which a.brep write turns into a NaN position: test part 14's corner 34341)
+                    if r not in self.broken_borders:
+                        self.broken_borders.add(r)
+                        self.failed_regions.append((r, f"its surface doesn't reach {int(far.sum())} of its corners"))
+                    vs, d = np.asarray(vs)[~far], d[~far]
                 np.maximum.at(self.vtol, vs, d)
 
     def vertex(self, vi):
@@ -313,10 +327,10 @@ def make_solid_checked(B, shells, report=None, max_void_fraction=1e-3):
     outer surface or each other (sculpting artefacts) make the solid
     invalid; they are dropped when they hold less than
     ``max_void_fraction`` of the volume."""
-    from OCP.BRepCheck import BRepCheck_Analyzer
+    from .meshguard import valid
 
     solid = make_solid(B, shells)
-    if len(shells) < 2 or BRepCheck_Analyzer(solid).IsValid():
+    if len(shells) < 2 or valid(solid):
         return solid
     from . import stepio
 
@@ -328,7 +342,7 @@ def make_solid_checked(B, shells, report=None, max_void_fraction=1e-3):
     dropped = 0
     for v, sh in cav:
         trial = make_solid(B, keep + [sh])
-        if BRepCheck_Analyzer(trial).IsValid() or v > max_void_fraction * vol_outer:
+        if valid(trial) or v > max_void_fraction * vol_outer:
             keep.append(sh)
         else:
             dropped += 1

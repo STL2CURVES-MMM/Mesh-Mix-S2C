@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QDialog, QVBoxLayout
 
 from . import SUPPORT_URL, system, theme
 from .theme import BOLD, SEMIBOLD
-from .widgets import AccentButton, Card, GhostButton, IconLabel, Label, SectionLabel, hbox, vbox
+from .widgets import AccentButton, Card, GhostButton, IconLabel, Label, SectionLabel, fit_height, hbox, vbox
 
 # Each supporter's name as they asked for it to appear, or None for an anonymous one
 SUPPORTERS = [None, None, None]
@@ -35,26 +35,26 @@ class CreditsDialog(QDialog):
         self.setWindowTitle("Credits")
         self.setFixedWidth(440)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 20, 20, 20)
-        lay.setSpacing(14)
+        lay.setContentsMargins(*theme.EDGES)
+        lay.setSpacing(theme.EDGE)
         head = hbox(IconLabel("heart", theme.accent(), 28, weight=1.8),
-                    vbox(Label("Credits", 15, BOLD),
+                    vbox(Label("Credits", 16, BOLD),
                          Label("Thank you to everyone who makes Mesh Mix-S2C possible.", 12,
-                               color=theme.TEXT_DIM, wrap=True), spacing=4), spacing=14)
+                               color=theme.TEXT_DIM, wrap=True), spacing=theme.TIGHT), spacing=theme.EDGE)
         lay.addLayout(head)
 
         lay.addWidget(SectionLabel("Made by"))
-        makers = Card(padding=12, radius=theme.R_BIG, spacing=10)
+        makers = Card(radius=theme.R_BIG, spacing=theme.PAD)
         for name, what in MAKERS:
-            makers.lay.addLayout(vbox(Label(name, 12.5, SEMIBOLD), Label(what, 11, color=theme.TEXT_DIM, wrap=True), spacing=2))
+            makers.lay.addLayout(vbox(Label(name, 13, SEMIBOLD), Label(what, 11, color=theme.TEXT_DIM, wrap=True), spacing=2))
         lay.addWidget(makers)
 
         lay.addWidget(SectionLabel("Supporters"))
-        people = Card(padding=12, radius=theme.R_BIG)
+        people = Card(radius=theme.R_BIG)
         for name in supporter_names():
             people.lay.addLayout(hbox(IconLabel("heart", theme.accent(), 14, weight=2.0),
                                       Label(name, 12, color=theme.TEXT_DIM if name == ANONYMOUS else theme.TEXT),
-                                      None, spacing=8))
+                                      None))
         lay.addWidget(people)
         lay.addWidget(Label(NAME_NOTE, 11, color=theme.TEXT_DIM, wrap=True))
 
@@ -64,4 +64,5 @@ class CreditsDialog(QDialog):
         close.clicked.connect(self.accept)
         close.setDefault(True)
         lay.addLayout(hbox(None, close, support))
-        self.layout().setAlignment(Qt.AlignmentFlag.AlignTop)
+        lay.setAlignment(Qt.AlignmentFlag.AlignTop)
+        fit_height(self)

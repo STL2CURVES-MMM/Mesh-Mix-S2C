@@ -22,11 +22,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import REPO, REPO_ID, REPO_URL, __version__, system
+from . import REPO_ID, REPO_URL, __version__, system
 
-# by the repository's number first (no rename breaks it), then by its name
+# by the repository's number, which no rename changes, and never by its name
 API_LATEST = f"https://api.github.com/repositories/{REPO_ID}/releases/latest"
-API_LATEST_BY_NAME = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"{REPO_URL}/releases/latest"
 SUMS_NAME = "SHA256SUMS.txt"
 WINDOWS_MUTEX = "ManifoldMeshMixRunning"
@@ -96,10 +95,10 @@ def _allowed(url):
     return url.startswith("https://") or (url.startswith("http://") and _is_local(url))
 
 
-def _api_urls():
+def _api_url():
     # MMM_UPDATE_URL is for tests against a server on this computer only
     url = os.environ.get("MMM_UPDATE_URL")
-    return [url] if url and _is_local(url) else [API_LATEST, API_LATEST_BY_NAME]
+    return url if url and _is_local(url) else API_LATEST
 
 
 def _ssl_context():
@@ -135,19 +134,12 @@ def _open(url, timeout=30):
 
 
 def _latest():
-    """The newest release's details: asked by the repository's number, then by its
-    name if that fails (the first error is the one reported if both do)."""
-    first = None
-    for url in _api_urls():
+    """The newest release's details."""
+    with _open(_api_url()) as r:
         try:
-            with _open(url) as r:
-                try:
-                    return json.loads(r.read().decode("utf-8"))
-                except ValueError as e:
-                    raise UpdateError("GitHub sent an answer the app doesn't understand. Try again later.") from e
-        except UpdateError as e:
-            first = first or e
-    raise first
+            return json.loads(r.read().decode("utf-8"))
+        except ValueError as e:
+            raise UpdateError("GitHub sent an answer the app doesn't understand. Try again later.") from e
 
 
 def check():

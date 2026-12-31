@@ -71,7 +71,24 @@ def test_a_face_far_off_its_mesh_makes_the_result_poor(monkeypatch):
 
 
 def test_a_face_nearer_than_the_limit_does_not(monkeypatch):
+    # (the fixed 0.25 mm rule of 3.0.0, FACE_OFF_LIMIT, the way back with D4 and D4a off; standing since 2026-12-18, D4
+    # judges against the part's own tolerance instead: see the test below)
+    monkeypatch.setattr(fidelity, "FACE_D4", False)
+    monkeypatch.setattr(fidelity, "D4A", False)
     shape, V, F = _box(0.2)
+    v = _face_verdict(shape, V, F, 0.02, monkeypatch)
+    assert not v.face_poor and v.face_words() == ""
+
+
+def test_the_face_rule_judges_against_the_parts_own_tolerance(monkeypatch):
+    """D4 with D4a: the top 0.2 off (10 x tol 0.02, under the old 0.25 mm) is
+    marked; a top 0.01 off (half tol) is not."""
+    monkeypatch.setattr(fidelity, "FACE_D4", True)
+    monkeypatch.setattr(fidelity, "D4A", True)
+    shape, V, F = _box(0.2)
+    v = _face_verdict(shape, V, F, 0.02, monkeypatch)
+    assert v.face_poor and "plane face" in v.face_words()
+    shape, V, F = _box(0.01)
     v = _face_verdict(shape, V, F, 0.02, monkeypatch)
     assert not v.face_poor and v.face_words() == ""
 

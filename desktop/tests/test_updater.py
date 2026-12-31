@@ -3,6 +3,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import threading
 
 import pytest
@@ -195,9 +196,9 @@ def test_update_addresses_are_restricted(monkeypatch):
     """The test override only works for a server on this computer, and
     downloads must use HTTPS (plain HTTP only from such a test server)."""
     monkeypatch.setenv("MMM_UPDATE_URL", "http://example.com/latest")
-    assert updater._api_urls() == [updater.API_LATEST, updater.API_LATEST_BY_NAME]
+    assert updater._api_url() == updater.API_LATEST
     monkeypatch.setenv("MMM_UPDATE_URL", "http://127.0.0.1:8000/latest")
-    assert updater._api_urls() == ["http://127.0.0.1:8000/latest"]
+    assert updater._api_url() == "http://127.0.0.1:8000/latest"
     assert updater._allowed("https://github.com/x/y.exe")
     assert updater._allowed("http://localhost:9/a")
     assert not updater._allowed("http://github.com/x/y.exe")
@@ -206,26 +207,42 @@ def test_update_addresses_are_restricted(monkeypatch):
         updater._open("http://github.com/x/y.exe")
 
 
-def test_update_check_asks_by_repository_number_first(monkeypatch):
-    """GitHub's API answers 404 for an organization's old name after a rename, so the
-    check asks by the repository's permanent number, and by name only if that fails."""
-    import io
-    from mmm_app import REPO, REPO_ID
+def test_update_check_asks_by_repository_number_alone(monkeypatch):
+    """The check asks by the repository's permanent number, once: when that fails, it says so and the next check asks again."""
+    from mmm_app import REPO_ID
     assert updater.API_LATEST == f"https://api.github.com/repositories/{REPO_ID}/releases/latest"
-    assert REPO in updater.API_LATEST_BY_NAME
     monkeypatch.delenv("MMM_UPDATE_URL", raising=False)
     asked = []
 
-    def fake_open(url, timeout=30):
+    def fails(url, timeout=30):
         asked.append(url)
-        if url == updater.API_LATEST:
-            raise updater.UpdateError("No release has been published yet.")
-        return io.BytesIO(b'{"tag_name": "v0.0.1", "assets": []}')
-    monkeypatch.setattr(updater, "_open", fake_open)
-    assert updater.check() is None          # (older than this version: nothing to offer)
-    assert asked == [updater.API_LATEST, updater.API_LATEST_BY_NAME]
+        raise updater.UpdateError("Couldn't reach GitHub.")
+    monkeypatch.setattr(updater, "_open", fails)
+    with pytest.raises(updater.UpdateError, match="Couldn't reach GitHub"):
+        updater.check()
+    assert asked == [updater.API_LATEST]
 
-    asked.clear()
-    monkeypatch.setattr(updater, "_open", lambda url, timeout=30: asked.append(url) or io.BytesIO(b'{"tag_name": "v0.0.1"}'))
-    updater.check()
-    assert asked == [updater.API_LATEST]    # (the number answered: the name isn't asked)
+
+@pytest.mark.parametrize("source", ["desktop/mmm_app/updater.py", "app/Sources/Updater.swift"])
+def test_no_app_asks_for_updates_by_name(source):
+    """Neither app holds an address of GitHub's API that names the repository."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    with open(os.path.join(root, *source.split("/")), encoding="utf-8") as fh:
+        text = fh.read()
+    addresses = re.findall(r"api\.github\.com/[^\"\s]*", text)
+    assert addresses and all(a.startswith("api.github.com/repositories/") for a in addresses)
+
+
+def test_the_update_tests_offer_a_build_as_its_release():
+    """(tests/published.py) No app takes "5.0.0-test.1" for an update, so the build is offered as 5.0.0; and as 9.9.9
+    where the published version is as new already."""
+    from published import offered_as, version_of
+
+    def setup(v):
+        return os.path.join("some folder", f"MeshMix-S2C-{v}-Windows-x64-Setup.exe")
+    assert version_of(setup("5.0.0-test.1")) == "5.0.0-test.1"
+    assert version_of("MeshMix-S2C-3.0.0-Linux-x86_64.AppImage") == "3.0.0"
+    assert offered_as(setup("5.0.0-test.1"), setup("3.0.0")) == "5.0.0"
+    assert offered_as(setup("3.10.0"), setup("3.9.0")) == "3.10.0"
+    assert offered_as(setup("5.0.0"), setup("5.0.0")) == "9.9.9" == offered_as(setup("5.0.0"))
+    assert updater.is_newer(offered_as(setup("5.0.0-test.1"), setup("3.0.0")), "3.0.0")

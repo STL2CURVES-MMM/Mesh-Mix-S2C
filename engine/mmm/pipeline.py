@@ -1,3 +1,64 @@
+# Modified 2026-12-30 (with EFF_SAVED_ONCE=1, speed only): the saved file is read once for its two checks (_save_checked), and which way round a shape is
+# isn't measured again of the very shape just measured (orient_like_mesh).
+# Modified 2026-12-30 (words only): American spelling in what the user reads.
+# Modified 2026-12-30 (data only): Options.mended_before.
+# Modified 2026-12-30 (with DESIGN_INSIDE_OUT=1): shells of a solid that enclose nothing are left out of what is written (_step_writer; stepio.without_flakes).
+# Modified 2026-12-30: fidelity_summary also puts together a verdict of parts some of which are nothing but a placed thread (they have no "exact").
+# Modified 2026-12-30 (DESIGN_NET_CORNERS, standing on): with the preset Smooth the last check is handed the mesh's corners that the body's nets leave far (its_far, _judge).
+# Modified 2026-12-30 (DESIGN_CALM_NET, standing on): only with the preset Smooth is a net with few irregular points tried first (convert_one's smooth()).
+# Modified 2026-12-29 (DESIGN_SMOOTH_SWEEP, standing on): with the preset Smooth a body is first built with its plain surfaces
+# apart (quicksweep.py); where that doesn't follow the mesh, or can't be compared with it, it is built as before too and the better one kept (convert_one).
+# Modified 2026-12-29 (nothing on the way to a file): suiting_preset asks Auto's judgement of a file that was only read (cli inspect --suits).
+# Modified 2026-12-29 (words only): the sentence on rounds of few flat sides is told only where CAD faces are kept (ask_of_rounds).
+# Modified 2026-12-29 (words only): the face that makes a result poor is told of in the file's own unit (_record).
+# Modified 2026-12-30 (with DESIGN_THREAD_PLACED=1, standing on): a part converted without its threads is held to the precision of the whole one
+# (Options.whole_size, set by placed.py alone; else 0, and nothing changes).
+# Modified 2026-12-29 (with DESIGN_THREAD_NAMES=1, which follows DESIGN_THREAD_PLACED): the saved file's thread faces get the thread's size as their name, and the result says which threads were found (threadnames.py).
+# Modified 2026-12-27 last (DESIGN_VOLUME_ROOM, standing on): the check of a saved file is handed the
+# mesh's shells, for the room its curves need (stepio.mesh_room).
+# Modified 2026-12-28 (with DESIGN_PART_NAMES=1, standing on): two parts of a 3MF project whose names differ only in
+# capitals are saved to two files (_part_output_path).
+# Modified 2026-12-27 (reached only with DESIGN_LOOSE_SAVED=1): the check of the saved file is told how many
+# named loose open surfaces were saved (info.loose_bodies, set by merged._front), and they are no parts that the mesh's holes left open.
+# Modified 2026-12-27 (with DESIGN_REDRAW_NAMED=1, standing on): before a refused solid is healed as a whole, the one
+# badly stored line the check trips on is drawn again (redraw.py): fix_shape, _save_checked.
+# Modified 2026-12-27 (with DESIGN_COMPARE_SECOND=1, standing on): a second version replaces a first one made
+# of CAD faces only if it follows the mesh at least as well (second.py): _fix_broken_parts, routed, convert_one.
+# Modified 2026-12-27 (no switch, wording only): the user is told what kind of file a body was read as (kinds.told),
+# each sentence once a file.
+# Modified 2026-12-26 later: working(bi) books every kind that is read after the features
+# (booking.after_features, from the table kinds.py): the chords and the rounding, as before.
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long product of _extruded_share summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-26 (with DESIGN_LOOSE_STEP=1, standing on): the loose-length limit is counted at the step the
+# file's corners were rounded to, as every other limit is since DESIGN_GRID_STEP. A figure of the report: no verdict and no exit code reads it.
+# Modified 2026-12-26 (with DESIGN_PART_EXACT=1, standing on): the loose-length limit of a split part's exact copy comes from the reading handed on with it.
+# Modified 2026-12-26: routed makes its second pass only where the general cart
+# would use other tools on the body (route.other_tools); else the log says so and the record keeps it ("redo_spared").
+# Modified 2026-12-25: working(bi) books the body's "rounding" reading after its chords (booking.rounding).
+# Modified 2026-12-22: every saved
+# file's read-back measures the share of its edge length whose stated tolerance is wider than 8 times the file's floor (_loose_limit,
+# stepio.loose_length); the end summary says it in plain words and the result carries it ("loose_length"). A report: no verdict, no
+# check and nothing written depends on it. The sentence stands without
+#  a closing "Reported only; it changes no verdict.", which the benchmark page keeps instead.
+# Modified 2026-12-19: DESIGN_PCURVE_AFTER, standing through
+# stl2curves.STANDING; off in the code, "0" is the way back. Carries variant (a) alone (the first cure DESIGN_PCURVE_LIMIT is not here).
+# Modified 2026-12-19 (DESIGN_PCURVE_AFTER, off by default): before the STEP is written, after every decision on which faces stand, the curves on faces are drawn again to the file's limit where the 3D curve lies within it, on a copy (cad.redraw_after), each body to its own limit (12-19).
+# Modified 2026-12-18 (with DESIGN_TRUE_UNCERTAINTY=1, off by default): _save_checked reports the file's stated
+# uncertainty and which faces handed to the save read back with another area (readback.faces_as_read, matched by outline, open 2D loops reported; a report only); its seconds go to print, not the log.
+# Modified 2026-12-18 (DESIGN_MAX_BOUND, off by default): fidelity_summary keeps "max_under" when the body giving the largest distance measured only a bound.
+# Modified 2026-12-15: a body built on a special cart that fails the
+# final check (nothing made, not a valid solid, not following the mesh) is redone once on the general cart (routed); the log
+# says why, the record keeps both runs and the second run's time ("redo"). With the route off no special cart is laid.
+# Modified 2026-12-15: working(bi) books the body's "chords" reading after the features
+# (booking.chords, route.Tray.later) and converts the body from that tray; the record carries it ("later").
+# Modified 2026-12-14 (report-only): each body is converted working from the tray the
+# merged front booked for it (booking.taken, route.working_from), and the result carries the record ("route").
+# Modified 2026-12-10 (with DESIGN_EDGE_REPORT=1, off by default): the result names the saved file's edges that stand further from their own faces than the tolerance (_loose_edges, "loose_edges"); a report only.
+# Modified 2026-12-09: fidelity_summary keeps the verdicts' "buried" share (mesh left out as buried in the part).
+# Modified 2026-12-04: convert first refuses to run in a worker re-importing an unguarded script (faults.refuse_unguarded).
+# Modified 2026-12-01 (with EFF_EXACT_SEEDED=1): fidelity_summary keeps the verdict's "exact" mark (which exact pass
+# judged it), which it dropped when merging the bodies' verdicts.
 """Conversion pipeline and presets."""
 # Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
 # Modified 2026-11-26 (Profile Surfaces; with DESIGN_VERDICT_FACE=1): a face standing off the mesh past fidelity.FACE_OFF_LIMIT, chords apart, makes the saved result poor (fidelity ok false, exit 3) and the user is told which face; the method chosen is not changed.
@@ -50,10 +111,16 @@
 # (_final_word): "valid" false, "sound", an error and a warning for the user, its solids as they
 # read back, and what doesn't close saved as OPEN_SHELL. It runs after every repair choice,
 # so no conversion's choices change.
+# Modified 2026-12-29 (with DESIGN_SMOOTH_STOPS=1, off by default): with the preset Smooth a result that passes,
+# even only just, is kept and the user is told how close it is; no other method is tried after it (SMOOTH_STOPS).
+import contextlib
 import errno
 from . import faults
 from . import faultlog
+from . import keptcheck
 from . import meshguard
+from mms2c import threadnames
+from mms2c.longsum import product
 import os
 import time
 
@@ -188,6 +255,10 @@ class Options:
         self.merge_overlaps = bool(kw.get("merge_overlaps", False))
         # 3MF parts that touch each other: "ask" / "split" (keep separate) / "merge"
         self.touching_parts = kw.get("touching_parts") or "ask"
+        # (merged._convert_joined) what was mended in the file's mesh before this copy of it was written, in the mesh repair's words
+        self.mended_before = list(kw.get("mended_before") or [])
+        # (and how many of its bodies were open when it was written: more than that after our own mending, and the copy is given up. None: no such copy)
+        self.open_before = kw.get("open_before")
         # (stl2curves merged engine) the fit check's tolerance never below this (model
         # units; 0 = MMM's own, from the body's size), and of the CAD results that pass,
         # the one with the fewest faces kept (see _fewest)
@@ -196,6 +267,11 @@ class Options:
         # found on it, by the id of its first shell: faces are fitted as tightly as that allows (body_tol)
         self.mesh_accuracy = dict(kw.get("mesh_accuracy") or {})
         self.fewest_faces = bool(kw.get("fewest_faces", False))
+        # (placed.py: how large the part is that this one is a piece of. A bolt's head alone is smaller than the bolt, and was asked to follow its mesh more closely)
+        self.whole_size = float(kw.get("whole_size") or 0.0)
+        # (DESIGN_THREAD_NAMES) what the user wants a thread to be, "real" or "plain", and the threads the front found (threadnames.Thread)
+        self.threads = kw.get("threads") or "real"
+        self.found_threads = []
 
 
 # ----------------------------------------------------------------------------
@@ -244,9 +320,15 @@ def fix_shape(shape, tol, mesh_volume=None):
     """OpenCASCADE's general shape healing. Returns the input unchanged if
     healing would lose solids (it can turn a nearly valid solid into a
     "valid" open shell, which is worse for CAD use), or if the healed shape
-    isn't better (see fix_acceptable)."""
+    isn't better (see fix_acceptable). (DESIGN_REDRAW_NAMED) First only the badly stored line the check names is drawn again."""
     from OCP.TopAbs import TopAbs_SOLID
 
+    from . import redraw
+    _RIGHT_WAY[0] = None        # (healing may touch the shape itself, also where its answer is refused)
+    if redraw.ON:
+        got = redraw.mended(shape)
+        if got is not None:
+            return got[0]
     sf = ShapeFix_Shape(shape)
     sf.SetPrecision(tol)
     sf.SetMaxTolerance(max(tol * 10, 1e-3))
@@ -315,6 +397,9 @@ def _rebuilt_solid(so, flip=False):
     return new
 
 
+_RIGHT_WAY = [None]     # (EFF_SAVED_ONCE) the shape last measured to be the right way round: _judge asks it of the very shape convert_body_cad has just asked it of
+
+
 def orient_like_mesh(shape, mesh_volume):
     """The shape turned the right way round when its volume is negative while the mesh's
     is positive (each solid rebuilt from its shells reversed); otherwise as it is."""
@@ -322,8 +407,16 @@ def orient_like_mesh(shape, mesh_volume):
 
     if not mesh_volume or mesh_volume <= 0 or not stepio.count(shape, TopAbs_SOLID):
         return shape
+    known, _RIGHT_WAY[0] = _RIGHT_WAY[0], None          # (used once: what comes later may have been changed in place)
+    known = known is not None and shape.IsEqual(known)
+    if known and not keptcheck.ON:
+        return shape
     try:
-        if stepio.volume(shape) >= 0:
+        right = stepio.volume(shape) >= 0
+        if known:
+            keptcheck.same("which way round a shape is", True, right)
+        if right:
+            _RIGHT_WAY[0] = shape if stepio.SAVED_ONCE and not known else None
             return shape
     except Exception as fault:
         faults.caught(fault)
@@ -487,8 +580,9 @@ KIND_WORDS = {"smooth": "smooth surfaces", "cad": "CAD faces",
               "faceted": "flat faces (exactly like the mesh)", "stl2curves": "sewn CAD faces"}
 
 
-def _judge(shape, body, tol, kind, report):
-    """Validity (after general healing if needed) and closeness to the mesh."""
+def _judge(shape, body, tol, kind, report, far=()):
+    """Validity (after general healing if needed) and closeness to the mesh. far (DESIGN_NET_CORNERS): [the mesh's corners each of the shape's nets leaves far by its own
+    reading]; the check measures them too."""
     from .fidelity import Verdict, judge
 
     mesh_vol = _closed_volume(body)
@@ -506,7 +600,12 @@ def _judge(shape, body, tol, kind, report):
                    "so it is checked again with more points and finer detail.")
 
     try:
-        verdict = judge(shape, body, tol, on_recheck=again)
+        far = [x for x in far or () if len(x)]
+        verdict = judge(shape, body, tol, on_recheck=again, **({"corners": np.vstack(far)} if far else {}))
+        got = getattr(verdict, "r", {}).get("corners")
+        if got:
+            report.log(f"{got['n']} corner{'s' if got['n'] != 1 else ''} of the mesh that the net itself reads as far off {'were' if got['n'] != 1 else 'was'} measured on the finished "
+                       f"shape: the worst is {got['distance']:.3g} off ({got['seconds']:.1f} s)")
     except MemoryError:
         raise
     except Exception as e:  # the check itself must never stop a conversion
@@ -529,6 +628,8 @@ def fidelity_summary(items):
         "within2": min(v["within2"] for v in items),
         "p99": max(v["p99"] for v in items),
         "max": max(v["max"] for v in items),
+        # (DESIGN_MAX_BOUND: the largest is a bound when the body that gives it measured only a bound)
+        **({"max_under": True} if max(items, key=lambda v: v["max"]).get("max_under") else {}),
         "wrong_way": max(v["wrong_way"] for v in items),
         "mesh_kind": "scan" if any(v.get("mesh_kind") == "scan" for v in items) else items[0].get("mesh_kind", "clean"),
         "certainty": min(v.get("certainty", 1.0) for v in items),
@@ -537,6 +638,11 @@ def fidelity_summary(items):
         **({"face_poor": any(v.get("face_poor") for v in items),
             "face_words": [v["face_words"] for v in items if v.get("face_words")]}
            if any("face_poor" in v for v in items) else {}),
+        # (EFF_EXACT_SEEDED: which exact pass judged it, so results judged so aren't set beside results judged the old way)
+        # (a part that is nothing but a placed thread was measured another way, and has none)
+        **({"exact": next(v["exact"] for v in items if "exact" in v)} if any("exact" in v for v in items) else {}),
+        # (DESIGN_JUDGE_BURIED: the largest share of a body's mesh left out as buried in the part)
+        **({"buried": max(v.get("buried", 0.0) for v in items)} if any("buried" in v for v in items) else {}),
     }
 
 
@@ -607,7 +713,7 @@ def _check_shape(shape, body, report):
     try:
         stepio.write_step(shape, p)
         return stepio.verify_step(p, expected_solids=1 if closed else 0,
-                                  mesh_volume=sum(sh.volume for sh in body if sh.closed), open_parts=0 if closed else 1)
+                                  mesh_volume=sum(sh.volume for sh in body if sh.closed), open_parts=0 if closed else 1, shells=body)
     finally:
         try:
             os.remove(p)
@@ -616,7 +722,7 @@ def _check_shape(shape, body, report):
 
 
 def _fix_broken_parts(items, item_bodies, item_presets, bodies, path, check, write, verify, convert_alt, tol, report, stage,
-                      on_swap=None):
+                      on_swap=None, as_well=None):
     """Last resort, when the saved file still has problems after repairing:
     convert the broken parts again with another method (see convert_alt)
     and keep a part's new version only if it checks out clean on its own.
@@ -627,13 +733,16 @@ def _fix_broken_parts(items, item_bodies, item_presets, bodies, path, check, wri
     new_items, new_presets, changed = list(items), list(item_presets), False
     for k, ((shape, name), bi, pr) in enumerate(zip(items, item_bodies, item_presets)):
         body = bodies[bi]
-        if len(items) > 1 and not _broken(_check_shape(shape, body, report)):
+        own = check if len(items) == 1 else _check_shape(shape, body, report)
+        if len(items) > 1 and not _broken(own):
             continue
         alt, alt_preset, how = convert_alt(bi, pr)
         if alt is None:
             continue
         if _broken(_check_shape(alt, body, report)):
             report.log("The other method had problems too, so the first version was kept.")
+            continue
+        if as_well is not None and pr in CAD_KINDS and not as_well(bi, shape, alt, alt_preset, "the saved file", own):
             continue
         new_items[k] = (alt, name)
         new_presets[k] = alt_preset
@@ -647,6 +756,69 @@ def _fix_broken_parts(items, item_bodies, item_presets, bodies, path, check, wri
         return items, item_presets, check, []
     new_items, check, done = _save_checked(new_items, path, write, verify, tol, report, stage)
     return new_items, new_presets, check, [RECONVERTED] + done
+
+
+def _loose_edges(check, tol, report):
+    """(DESIGN_EDGE_REPORT) The edges of the saved file that stand further from their own faces than the tolerance the
+    part was built to, from the read-back (stepio._edges_as_read): how many, the worst, and the loosest named by their
+    faces. A report: it fails nothing. None when the read-back didn't measure them."""
+    got = check.get("edges_as_read")
+    if not got:
+        return None
+    over = [t for t in got["tolerances"] if t > tol]
+    out = {"limit": tol, "edges": len(got["tolerances"]), "over": len(over),
+           "worst": got["tolerances"][0] if got["tolerances"] else 0.0,
+           "named": [n for n in got["named"] if n["tolerance"] > tol]}
+    if over:
+        n = out["named"][0]
+        report.log(f"{len(over)} edge(s) of the saved file stand further from their own faces than the tolerance "
+                   f"({tol:.3g}): the worst {n['tolerance']:.3g} ({n['tolerance'] / tol:.1f} times), between a "
+                   f"{' and a '.join(n['faces'])} at ({n['at'][0]:.3f}, {n['at'][1]:.3f}, {n['at'][2]:.3f})")
+    return out
+
+
+LOOSE_FLOORS = 8.0     # the loose-length figure's limit, in the file's floors: J, the judge's strict limit (its rule 1)
+LOOSE_STEP = os.environ.get("DESIGN_LOOSE_STEP") == "1"     # (2026-12-26, standing on) _loose_limit asks gridstep.read for the file's step
+
+
+def _loose_limit(input_path):
+    """The loose-length figure's limit for this file, in file units: LOOSE_FLOORS times its floor, measured on the file's own
+    corners as written with their writer read from them (precision.of_mesh with read_writer). None for a 3MF project (several objects, each with its own writer: not measured yet) or when the corners
+    can't be read. (DESIGN_LOOSE_STEP) The floor counts the step the values were rounded to (gridstep.read), whatever the step
+    is: without it a file rounded to thousandths of an inch is held to float32's spacing, hundreds of times too fine."""
+    if str(input_path).lower().endswith(".3mf"):
+        return None
+    try:
+        from . import precision
+        from .meshio import is_exact, read_any
+        T = np.asarray(read_any(str(input_path)), dtype=float).reshape(-1, 3)
+        if not len(T) or not np.isfinite(T).all():
+            return None
+        F = np.arange(len(T)).reshape(-1, 3)
+        # (a split part's exact copy holds placed doubles: its reading is the one handed on with it)
+        w = precision.file_writer() if is_exact(input_path) else None
+        if w is None:
+            w = precision.read_writer(T)
+            if LOOSE_STEP and precision.GRID_STEP and w is not None:
+                from . import gridstep
+                w.step = gridstep.read(T, F, writer=w)
+        p = precision.of_mesh(T, F, [], name="the file's corners", writer=w)
+        return LOOSE_FLOORS * p.floor()
+    except Exception as e:
+        faults.caught(e)
+        return None
+
+
+def _say_loose_length(got, report, name=None):
+    """The loose-length figure in the end summary, in plain words (stepio.loose_length). A report, never a verdict."""
+    if not got:
+        return
+    of = f" of {name}" if name else ""
+    pct = got["share"] * 100
+    share = f"{pct:.1f}%" if pct >= 0.05 or not got["past"] else "under 0.1%"    # (one loose edge never reads as 0.0%)
+    report.log(f"Edges looser than the file's precision{of}: {share} of the saved file's edge length is allowed "
+               f"a gap to its faces wider than {got['limit']:.3g} file units, 8 times the file's precision ({got['past']} of "
+               f"{got['edges']} edges).")
 
 
 def _final_word(items, path, check, write, verify, open_parts, report):
@@ -690,6 +862,12 @@ def _step_writer(name, unit, report):
     each (several make an assembly), or a single unnamed shape."""
 
     def write(items, path):
+        if stepio.INSIDE_OUT:
+            bare = [stepio.without_flakes(sh) for sh, _ in items]
+            if any(gone for _, gone in bare):
+                report.log(f"{sum(gone for _, gone in bare)} face(s) that lie on each other with nothing between them are left out of the file: they enclose no "
+                           "room, and beside them a CAD program can take the whole solid to be inside out.")
+                items = [(sh, n) for (sh, _), (_, n) in zip(bare, items)]
         items = [(outward_solids(sh), n) for sh, n in items]
         if len(items) > 1:
             try:
@@ -722,12 +900,55 @@ def _save_checked(items, path, write, verify, tol, report, stage):
         report.log("Reading the STEP file back found problems, so it is being repaired "
                    "(the way CAD programs repair files when they import them).")
         faultlog.save_problems(check, items)
-        items, check, done = repair(items, path, check, write, verify, tol, report)
+        from . import redraw
+        got = None
+        if redraw.ON:
+            from .repair import _reread
+            got = redraw.mended_file(items, path, write, verify, lambda its: _reread(its, path, tol), lambda c: not needs_repair(c))
+            if got is None:
+                write(items, path)      # (the file as it was, for the repairs below)
+        if got is not None:
+            items, check, n_lines, moved = got
+            done = [redraw.STEP]
+            report.log(f"The check tripped on {'a line' if n_lines == 1 else f'{n_lines} lines'} stored in a form it has no digits for (a flat all but "
+                       f"parallel to a cone's side). Only {'that line was' if n_lines == 1 else 'those lines were'} drawn again, moved by at most {moved:.1g}.")
+        else:
+            items, check, done = repair(items, path, check, write, verify, tol, report)
         faultlog.repaired(check)
         if done and not needs_repair(check):
             report.log("The STEP file was repaired and now reads back without problems.")
         elif needs_repair(check):
             report.log("Some problems couldn't be repaired automatically.")
+    from . import readback
+    if readback.ON:
+        check = dict(check)
+        t0 = time.time()
+        try:
+            st = dict(stepio.STATED)
+            got = readback.faces_as_read([sh for sh, _ in items], path, stepio.read_again if stepio.SAVED_ONCE else stepio.read_step, st.get("after"))
+            if stepio.SAVED_ONCE and keptcheck.ON:
+                keptcheck.same("the saved file read back", got, readback.faces_as_read([sh for sh, _ in items], path, stepio.read_step, st.get("after")))
+            got["stated"] = st
+            got["seconds"] = round(time.time() - t0, 2)
+            check["faces_as_read"] = got
+            said = (f"The file states its precision as {st['after']:.3g} (the writer's average was {st['before']:.3g}); "
+                    if st else "")
+            found = (f"read back, {got['unmatched']} of {got['faces']} faces weren't found by their outline"
+                     if got["unmatched"] else f"read back, all {got['faces']} faces are found by their outline")
+            if got["open"]:
+                report.log(said + found + f"; {got['open']} face(s) have a loop that doesn't close (the widest gap "
+                           f"{got['worst_gap']:.3g} at {tuple(got['worst_at'])}"
+                           + (f", {got['open_past']} past the stated precision" if got["open_past"] else "") + ")")
+            else:
+                report.log(said + found + "; every face's loop closes")
+            if got.get("turned"):
+                report.log(f"Read back, {got['turned']} face(s) are inside out (their loop runs against their flag; "
+                           f"the first at {tuple(got['turned_at'][0])})")
+            # (the time to the trace output, not the app's log, which tests compare between runs)
+            print(f"faces as read: {got['seconds']} s", flush=True)
+        except Exception as e:
+            faults.caught(e)
+            report.log(f"The saved file's faces couldn't be compared with the shape saved ({e})")
     return items, check, done
 
 
@@ -755,20 +976,45 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
     the mesh instead of load_and_prepare, returning (bodies, info, seeded), seeded[k]
     (if there) making body k's segmentation, seeded with stl2curves' features, for a
     tolerance: (preset, segs) in place of choose_preset_body's."""
+    faults.refuse_unguarded()        # (a worker re-importing a script without the __main__ guard stops here)
     opts = opts or Options()
     t0 = time.time()
     check_paths(input_path, output_path)
     faultlog.begin(input_path, output_path, opts)
     meshguard.use(report)
     seeded = {}
+    from mms2c import booking, kinds, route
+    trays, route_record, told, rounds_held = None, None, set(), {}
     with report.section(0.0, 0.08):
         if front is not None:
             bodies, info, seeded = front(input_path, opts, report)
+            trays, route_record = booking.taken()
         else:
             bodies, info = load_and_prepare(
                 input_path, repair=opts.repair, remove_debris=opts.remove_debris, report=report, layout=opts.layout,
                 merge=opts.merge_overlaps, touching=opts.touching_parts,
             )
+
+    def working(bi):
+        # (the body's tray; step 5: with the body's "chords" reading booked on it, now that the
+        # features have given the mesh's accuracy (booking.chords), and the tray pulled again for what that calls.
+        # A body front booked nothing for gets a general tray of its own, so every body reads its chords the same way)
+        body = bodies[bi]
+        P = np.vstack([s.V for s in body])
+        plain = auto_tolerance(max(float(np.linalg.norm(P.max(0) - P.min(0))), opts.whole_size), "cad", q)
+        t = booking.after_features(trays[bi] if trays is not None and bi < len(trays) else None, body, body_tol(body, "cad"),
+                                   opts.tolerance or plain, opts.mesh_accuracy.get(id(body[0])), f"body {bi + 1}")
+        booking.later_record(route_record, bi, t)
+        if t.env.get(route.ROUTE_SWITCH, "off") == "on":
+            report.log(booking.later_line(t))
+            seed = seeded.get(bi)
+            if not (req == "cad" or req == "auto" and seed is not None and not getattr(seed, "later", False)):
+                rounds_held[bi] = kinds.told_of_rounds(t.case)      # (it may well get smooth surfaces, which keep flat sides: see ask_of_rounds)
+            for says in kinds.told(t.case):
+                if says not in told and says not in rounds_held.get(bi, ()):
+                    told.add(says)
+                    report.log(says)
+        return route.working_from(t)
     diag = info.diag
     if len(bodies) > MANY_BODIES:
         report.warn(f"This mesh has {len(bodies):,} separate bodies, and each is converted on its own, so this "
@@ -777,20 +1023,20 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
     # other formats have none, so their numbers are in the chosen unit
     unit = "mm" if input_path.lower().endswith(".3mf") else opts.unit
     if unit != opts.unit:
-        report.log("3MF files carry their own unit, so the STEP file is in millimetres")
+        report.log("3MF files carry their own unit, so the STEP file is in millimeters")
     stepio.set_model_unit(unit)
     q = opts.quality
     req = opts.preset
     if opts.retired_preset:
         report.warn(f"{opts.retired_preset.capitalize()} mode has been retired, so this file is converted with Auto.")
-    tol = opts.tolerance if opts.tolerance else auto_tolerance(diag, req if req != "auto" else "cad", q)
+    tol = opts.tolerance if opts.tolerance else auto_tolerance(max(diag, opts.whole_size), req if req != "auto" else "cad", q)
     report.log(f"Model size {diag:.4g} {unit} (diagonal), quality {int(round(q * 100))}%")
 
     def body_tol(body, preset, judging=False):
         if opts.tolerance:
             return opts.tolerance
         P = np.vstack([s.V for s in body])
-        d = float(np.linalg.norm(P.max(0) - P.min(0)))
+        d = max(float(np.linalg.norm(P.max(0) - P.min(0))), opts.whole_size)
         t = auto_tolerance(d, preset, q)
         # (a mesh whose corners lie on what was drawn shows it to far better than the usual
         # tolerance, and at that tolerance a chamfer's cone passes for a tilted cylinder: the fit
@@ -816,12 +1062,36 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
     # mesh (by body index; see alternative_version)
     offered = {}
 
+    # (DESIGN_NET_CORNERS, by body index) the mesh's corners the nets of the body's last smooth shape leave far, by their own reading
+    far = {}
+
+    def its_far(bi):
+        """The list convert_body_smooth fills for body bi, begun afresh; none unless the user chose Smooth."""
+        from . import fidelity
+
+        if req != "smooth" or not fidelity.NET_CORNERS:
+            return {}
+        far[bi] = []
+        return {"far": far[bi]}
+
+    def ask_of_rounds(bi, kind):
+        """The file's rounds of few flat sides are read as true rounds, and the user is asked to look at them: only where CAD faces are kept. Smooth surfaces follow the
+        flat sides as they are, so with them there is nothing to ask; but Smooth can end in CAD faces too, where its own result fails."""
+        if kind in CAD_KINDS:
+            for says in rounds_held.pop(bi, ()):
+                if says not in told:
+                    told.add(says)
+                    report.log(says)
+
     def on_swap(bi):
         """Body bi's alternative made it into the file."""
         if bi in pending:
+            ask_of_rounds(bi, pending[bi].kind)
             _record(bi, pending.pop(bi))
     body_names = info.body_names or [None] * len(bodies)
     n_bodies = len(bodies)
+    # (DESIGN_LOOSE_SAVED, the bodies that are loose open surfaces of the mesh, for the check of the saved file)
+    loose_ids = set(getattr(info, "loose_bodies", ()))
 
     def mostly_flat(body):
         """Whether most of the body is flat faces (NO_SMOOTH_FLAT), where smooth surfaces
@@ -877,7 +1147,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             preset = "smooth"
             report.log(f"Using {PRESETS[preset]['label']}" + (f" for {body_names[bi]}" if n_bodies > 1 and body_names[bi] else ""))
         elif preset == "auto":
-            report.stage("Analysing shape" + label, lo, lo + 0.2 * (hi - lo))
+            report.stage("Analyzing the shape" + label, lo, lo + 0.2 * (hi - lo))
             kind, segs = choose_preset_body(body, body_tol(body, "cad"), q, report)
             preset = kind
             report.log(f"Using {PRESETS[preset]['label']}" + (f" for {body_names[bi]}" if n_bodies > 1 and body_names[bi] else ""))
@@ -902,7 +1172,8 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             if shape is None:
                 faultlog.attempt_end(None)
                 return None
-            c = (_judge(shape, body, max(body_tol(body, preset, judging=True), opts.judge_floor), kind, report) if opts.validate
+            c = (_judge(shape, body, max(body_tol(body, preset, judging=True), opts.judge_floor), kind, report,
+                        far.get(bi) if kind == "smooth" else None) if opts.validate
                  else _Candidate(shape, kind, True, None))
             tried.append(c)
             faultlog.attempt_end(c)
@@ -923,10 +1194,10 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
                 use = seed(body_tol(body, "cad"))[1]
             return convert_body_cad(B, body, body_tol(body, tol_kind), body_opts, report, segs=use, tidied=tidied)
 
-        def smooth(o=None):
+        def smooth(o=None, swept=None):
             from .smooth import convert_body_smooth
 
-            return convert_body_smooth(B, body, btol, o or body_opts, report)
+            return convert_body_smooth(B, body, btol, o or body_opts, report, swept, ask_calm=req == "smooth", **its_far(bi))
 
         held_back = []
 
@@ -948,7 +1219,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
                 return out + [("smooth", "Fitting smooth surfaces", lambda: smooth())]
             out = []
             if looks_mechanical(body):
-                out.append(("cad", "Recognising CAD features", lambda: cad("cad")))
+                out.append(("cad", "Recognizing CAD features", lambda: cad("cad")))
             denser = min(1.0, body_opts.quality + 0.2)
             # (on very big meshes a second, denser fit takes far too long)
             if denser > body_opts.quality and sum(len(s.F) for s in body) <= DENSER_MAX_TRIANGLES:
@@ -958,11 +1229,22 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             return out
 
         if preset == "cad":
-            report.stage("Recognising CAD features" + label, lo, hi)
+            report.stage("Recognizing CAD features" + label, lo, hi)
             first = attempt(preset, lambda: cad(preset))
         elif preset == "smooth":
             report.stage("Fitting smooth surfaces" + label, lo, hi)
-            first = attempt("smooth", lambda: smooth())
+            # (DESIGN_SMOOTH_SWEEP: filled where plain surfaces were built apart. Only where the user chose Smooth: a body that Auto sends this way gets one closed net,
+            # as before)
+            swept = [] if req == "smooth" else None
+            first = attempt("smooth", lambda: smooth(swept=swept))
+            # (one that passes is kept, even only just, as DESIGN_SMOOTH_STOPS keeps the net's: true flats are worth more than a
+            # net that lies a hair closer)
+            if swept and (first is None or not first.good or first.verdict is not None and first.verdict.r.get("unknown")):
+                report.log("With its plain surfaces apart this part doesn't follow the mesh, so smooth surfaces throughout are "
+                           "tried too, and the better result is kept")
+                plain = attempt("smooth", lambda: smooth())
+                if plain is not None and (first is None or plain.rank() > first.rank()):
+                    first = plain
         else:
             raise ValueError(f"unknown preset {preset}")
         tried_by_body[bi] = tried
@@ -998,6 +1280,14 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             faultlog.chosen(first.kind, f"kept with {n_bad} broken face(s): it follows the mesh, and its only fault is "
                                         "broken faces (no other method tried)")
             kept_broken.add(bi)
+            _record(bi, first)
+            return first.shape, first.kind
+        if borderline and SMOOTH_STOPS and req == "smooth" and not first.verdict.r.get("unknown"):
+            # (where a face stands off, on a real sculpture)
+            say = report.log if getattr(first.verdict, "face_poor", False) else report.warn
+            say(("The" if name is None else f"“{name}”: the") + f" smooth surfaces follow the mesh, but only just: {first.verdict.summary(unit)}. "
+                "They are kept, as Smooth was chosen. A higher quality may follow it more closely.")
+            faultlog.chosen(first.kind, "Smooth was chosen, and its result is valid and follows the mesh, if only just (no other method tried)")
             _record(bi, first)
             return first.shape, first.kind
         if borderline:
@@ -1038,7 +1328,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             if first is not None and not first.valid and tidied and preset == "cad" and n_tri <= FACETED_MAX_TRIANGLES:
                 report.log("The CAD faces have errors after surfaces were tidied to agree with each other, "
                            "so they are built once more without that, before falling back to flat faces.")
-                report.stage("Recognising CAD features again" + label, lo, hi)
+                report.stage("Recognizing CAD features again" + label, lo, hi)
                 attempt(preset, lambda: cad(preset, tidy=False), "CAD faces, untidied")
             if n_tri <= FACETED_MAX_TRIANGLES and not any(c.good for c in tried):
                 report.stage("Building flat faces" + label, lo, hi)
@@ -1056,8 +1346,11 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             # CAD faces for a mechanical part) stays, unless the other is
             # clearly closer
             best = first
+        if (as_well is not None and first is not None and best is not None and best is not first and not borderline and first.kind in CAD_KINDS
+                and first.verdict.ok and not as_well(bi, first.shape, best.shape, best.kind, "the part as built", first_check)):
+            best = first
         closest = best
-        if opts.fewest_faces:
+        if opts.fewest_faces and bi not in kept_first:
             best = _fewest(tried, best)
         if best is None:
             faultlog.chosen(None, "no method gave a result")
@@ -1090,9 +1383,57 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         if d and not d.get("empty"):
             verdicts[bi] = d
             if d.get("face_poor"):
+                d["face_words"] = c.verdict.face_words(unit)        # (as_dict doesn't know the file's unit)
                 # (DESIGN_VERDICT_FACE: the result is kept as it is, and the user told which face is off)
                 report.warn("The converted shape doesn't follow the mesh everywhere: " + d["face_words"]
                             + ". The file is saved as it is; check that face before relying on it.")
+
+    from . import second
+    second.told.clear()
+    kept_first = set()      # bodies whose CAD faces stayed against another version (DESIGN_COMPARE_SECOND)
+    second_limit = {}
+
+    def as_well(bi, first, other, kind, where, check=None):
+        """(DESIGN_COMPARE_SECOND) Whether another version of body bi may replace its first one, made of CAD faces and refused by a check for
+        its structure: only if it follows the mesh at least as well (second.py). A first version that doesn't follow the mesh by the
+        pipeline's own check is ranked as ever. When the first stays, the user is told which check refused it, where, and both figures."""
+        v = verdicts.get(bi) or {}
+        c1 = next((c for c in tried_by_body.get(bi, []) if c.shape is first), None)
+        follows = c1.verdict.ok if c1 is not None and c1.verdict is not None else v.get("ok", True) or v.get("face_poor", False)
+        if not follows:
+            return True
+        t0_ = time.time()
+        if "file" not in second_limit:
+            second_limit["file"] = _loose_limit(input_path)
+        limit = second_limit["file"]
+        if limit is None:
+            # (a project of several parts has no one writer: the precision of the body's own corners)
+            try:
+                from . import precision
+                limit = second.FLOORS * precision.of_mesh(np.vstack([s.V for s in bodies[bi]]), np.vstack(
+                    [s.F + o for s, o in zip(bodies[bi], np.cumsum([0] + [len(s.V) for s in bodies[bi]][:-1]))]), [], name="the body's corners").floor()
+            except Exception as e:
+                faults.caught(e)
+        X, whole, sharp = second.corners(bodies[bi])
+        got = second.compare(first, other, X, limit, whole, sharp, kind in CAD_KINDS)
+        got.update(body=bi, place=where, kept="second" if got["second_as_well"] else "first", other=kind, seconds=round(time.time() - t0_, 1))
+        second.told.append(got)
+        if got["second_as_well"]:
+            report.log(f"The other version follows the mesh at least as well ({got['by']}), so it may take the first one's place.")
+            return True
+        kept_first.add(bi)
+        issues = [i["message"] for i in (check or {}).get("issues", []) if i["level"] != "info" and i["code"] in ("invalid", "gaps", "inside_out", "not_solid",
+                  "missing_solids", "volume", "not_sound", "open_mesh", "bad_faces")]
+        why = issues[0].rstrip(".") if issues else "the solid as a whole was called invalid"
+        got["refused"], got["at"] = why, second.spot(first, check)
+        face = v.get("face_words") or (c1.verdict.face_words(unit) if c1 is not None and c1.verdict is not None else "")
+        who = body_names[bi] if bi < len(body_names) and body_names[bi] else None
+        text = second.words(got, KIND_WORDS.get(kind, kind).split(" (")[0], why, got["at"], face)
+        report.warn((f"“{who}”: " if who else "") + (text if who else text[0].upper() + text[1:]))
+        faultlog.note(f"part {bi}: {text}")
+        return False
+    if not second.ON:
+        as_well = None      # noqa: F811
 
     def convert_alt(bi, preset):
         """One body with another method: smooth surfaces instead of CAD
@@ -1102,6 +1443,9 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         also when the new shape doesn't follow the mesh closely enough (a
         valid but wrinkled shape is worse than one with small errors)."""
         body = bodies[bi]
+        if bi in kept_first:
+            report.log("This part keeps its CAD faces: another version of it was made already and followed the mesh less well.")
+            return None, preset, ""
         if bi in kept_broken:
             # (its CAD faces were kept with their broken faces on purpose: see convert_one)
             report.log("This part keeps its CAD faces with their broken faces: converting it another way would lose its "
@@ -1119,7 +1463,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             if shape is None or not opts.validate:
                 return shape, kind, how
             c = _judge(shape, body, max(body_tol(body, kind if kind != "faceted" else "cad", judging=True), opts.judge_floor),
-                       kind, report)
+                       kind, report, far.get(bi) if kind == "smooth" else None)
         if c.verdict is not None and not c.verdict.ok:
             report.log(f"The other method doesn't follow the mesh closely enough ({c.verdict.summary(unit)}), "
                        "so the first version was kept.")
@@ -1146,7 +1490,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
                     report.log(f"{name[0].upper() + name[1:]} is mostly flat faces, so it isn't converted again with smooth surfaces")
                     return None, preset, ""
                 report.log(f"Converting {name} again with smooth surfaces")
-                return (convert_body_smooth(B, body, body_tol(body, "smooth"), opts, report), "smooth",
+                return (convert_body_smooth(B, body, body_tol(body, "smooth"), opts, report, **its_far(bi)), "smooth",
                         "smooth surfaces instead of CAD faces")
             if looks_mechanical(body):
                 report.log(f"Converting {name} again with CAD faces")
@@ -1159,22 +1503,103 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             report.log("This part is organic, so it is fitted again with denser smooth surfaces")
             dense_opts = Options(**{**opts.__dict__, "quality": denser})
             dense_opts.max_faces = opts.max_faces
-            return (convert_body_smooth(B, body, body_tol(body, "tight"), dense_opts, report), "smooth",
+            return (convert_body_smooth(B, body, body_tol(body, "tight"), dense_opts, report, **its_far(bi)), "smooth",
                     "denser smooth surfaces")
         except Exception as e:
             faults.caught(e)
             report.log(f"That didn't work either ({e})")
             return None, preset, ""
 
+    def failed_check(bi, shape, tray):
+        """Why body bi's result fails the final check, None if it passes: nothing made, not a valid solid, or its verdict
+        says it doesn't follow the mesh (the checks convert_one already judges by). A tray holding the test-only
+        instrument test_fail_check fails it whatever was made (carts.py)."""
+        if tray is not None and tray.has("test_fail_check"):
+            return "the test cart's instrument fails it"
+        if shape is None:
+            return "nothing was made"
+        if opts.validate and not stepio.is_valid(shape):
+            return "the solid is not valid"
+        v = verdicts.get(bi)
+        if v is not None and not v.get("ok", True):
+            return "it doesn't follow the mesh"
+        return None
+
+    def routed(bi, body, lo, hi, label):
+        """One body from its tray, and the redo: a body built on a special
+        cart that fails the final check is redone once on the general cart, the engine as adopted. There is no race:
+        the second run happens only on a failed check, only where the general cart would use other tools on the body
+        (route.other_tools; the same tools give the same shape), and only once. The second run's result is kept when it passes or
+        the first made nothing; else the first stands, with its verdict and alternatives as they were. The record
+        ("redo") keeps both runs: the carts, why the first failed, each run's time and which was kept."""
+        t_start = time.time()
+        with working(bi) as tray:
+            shape, preset = convert_one(bi, body, lo, hi, label)
+        special = [c for c in tray.carts if c != route.GENERAL] if tray is not None else []
+        why = failed_check(bi, shape, tray) if special else None
+        if why is None:
+            ask_of_rounds(bi, preset)
+            return shape, preset
+        first_s = time.time() - t_start
+        who = body_names[bi] if bi < len(body_names) and body_names[bi] else f"Body {bi + 1}"
+        general = route.general(tray)
+        other = route.other_tools(tray, general)
+        if not other:
+            report.log(f"{who} failed the final check ({why}). The general cart would use the same tools on it, so it "
+                       "isn't converted again.")
+            if route_record is not None:
+                route_record.setdefault("redo_spared", []).append(
+                    {"body": bi, "carts": special, "failed": why, "seconds": round(first_s, 2)})
+            ask_of_rounds(bi, preset)
+            return shape, preset
+        report.log(f"{who} was built on the {', '.join(special)} cart{'s' if len(special) > 1 else ''} and failed the "
+                   f"final check ({why}), so it is converted once more on the general cart; this takes longer.")
+        held = {n: d.pop(bi) for n, d in (("verdicts", verdicts), ("tried", tried_by_body), ("pending", pending),
+                                          ("offered", offered)) if bi in d}
+        t_second = time.time()
+        with route.working_from(general):
+            shape2, preset2 = convert_one(bi, body, lo, hi, label)
+        second_s = time.time() - t_second
+        why2 = failed_check(bi, shape2, None)
+        second_run = why2 is None or shape is None
+        if second_run and shape is not None and as_well is not None and preset in CAD_KINDS:
+            tried2, verdict2 = tried_by_body.get(bi), verdicts.get(bi)
+            for d, n in ((tried_by_body, "tried"), (verdicts, "verdicts")):     # (asked with the first run's own verdict)
+                d.pop(bi, None)
+                if n in held:
+                    d[bi] = held[n]
+            second_run = as_well(bi, shape, shape2, preset2, "the final check")
+            for d, x in ((tried_by_body, tried2), (verdicts, verdict2)):
+                d.pop(bi, None)
+                if x is not None:
+                    d[bi] = x
+        if not second_run:
+            for n, d in (("verdicts", verdicts), ("tried", tried_by_body), ("pending", pending), ("offered", offered)):
+                d.pop(bi, None)
+                if n in held:
+                    d[bi] = held[n]
+        report.log(f"{who} on the general cart: " + ("it passes the final check, " + ("and that result is kept." if second_run else "but follows the mesh less well: the first result is kept.") if why2 is None
+                   else f"it fails too ({why2}); the {'second' if second_run else 'first'} result is kept."))
+        if route_record is not None:
+            route_record.setdefault("redo", []).append({
+                "body": bi, "carts": special, "other_tools": other, "first": {"failed": why, "seconds": round(first_s, 2), "preset": preset},
+                "second": {"failed": why2, "seconds": round(second_s, 2), "preset": preset2},
+                "kept": "second" if second_run else "first"})
+        ask_of_rounds(bi, preset2 if second_run else preset)
+        return (shape2, preset2) if second_run else (shape, preset)
+
     if opts.split and info.parts > 1 and len(info.body_part) == n_bodies:
         return _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol, convert_one, convert_alt,
-                              verdicts, on_swap, offered)
+                              verdicts, on_swap, offered, working, route_record, routed, as_well)
 
+    from . import cad as _cad_
+    _cad_.PCURVE_PRECS.clear()      # (DESIGN_PCURVE_AFTER: this conversion's bodies only)
     for bi, body in enumerate(bodies):
         lo = 0.1 + 0.75 * bi / n_bodies
         hi = 0.1 + 0.75 * (bi + 1) / n_bodies
         label = f" (body {bi + 1}/{n_bodies})" if n_bodies > 1 else ""
-        shape, preset = convert_one(bi, body, lo, hi, label)
+        _cad_.PCURVE_BODY[0] = bi    # (DESIGN_PCURVE_AFTER: each body's limit kept with it)
+        shape, preset = routed(bi, body, lo, hi, label)
         if shape is None:
             report.warn(f"{body_names[bi] or f'Body {bi + 1}'} couldn't be converted and was left out.")
         if shape is not None:
@@ -1203,11 +1628,34 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
     mesh_vol = sum(s.volume for b in bodies for s in b if s.closed)
 
     report.stage("Writing STEP", 0.9, 0.93)
+    from . import cad as _cad
+    if _cad.PCURVE_AFTER and _cad.PCURVE_PRECS:
+        # (only now are their curves drawn to the file's
+        # limit, on a copy, each body to its own (12-19: per body is the true reading). A body built in several
+        # shells takes the tightest of them; a saved shape holding several bodies (one shape repaired whole) the tightest of
+        # all, which the log says.)
+        def _own(bis):
+            got = [(p, l_) for b, p, l_ in _cad.PCURVE_PRECS if b in bis] or [(p, l_) for _, p, l_ in _cad.PCURVE_PRECS]
+            return min(p for p, _ in got), min(l_ for _, l_ in got)
+        if len(items) == len(shapes) and len(items) > 1:
+            owners = [{b} for b in shape_bodies]
+        elif len(shapes) == 1:
+            owners = [set(shape_bodies)]
+        else:
+            owners = [set(shape_bodies)] * len(items)
+            report.log("PCURVEAFTER the bodies were saved as one shape, so their curves are drawn to the tightest body's limit")
+        items = [(_cad.redraw_after(sh, *_own(ow), report), nm) for (sh, nm), ow in zip(items, owners)]
     name = opts.product_name or os.path.splitext(os.path.basename(input_path))[0]
     expected = sum(1 for b in bodies if b and all(sh.closed for sh in b))
+    loose_lim = _loose_limit(input_path)
+
+    # (DESIGN_LOOSE_SAVED, how many of the loose open surfaces were saved)
+    loose_saved = sum(1 for bi in shape_bodies if bi in loose_ids)
+    open_parts = len(bodies) - expected - len(loose_ids)
 
     def verify(path):
-        return stepio.verify_step(path, expected_solids=expected, mesh_volume=mesh_vol, open_parts=len(bodies) - expected)
+        return stepio.verify_step(path, expected_solids=expected, mesh_volume=mesh_vol, open_parts=open_parts,
+                                  loose_limit=loose_lim, loose_surfaces=loose_saved, shells=[s for b in bodies for s in b])
 
     write = _step_writer(name, unit, report)
     stages = (("Checking the STEP file", 0.93, 0.95), ("Repairing the STEP file", 0.95, 0.97))
@@ -1217,7 +1665,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         n_items = len(items)
         items, item_presets, check, more = _fix_broken_parts(
             items, shape_bodies if n_items == len(shapes) else [], used_presets, bodies, output_path, check,
-            write, verify, convert_alt, tol, report, stages, on_swap)
+            write, verify, convert_alt, tol, report, stages, on_swap, as_well)
         if more:
             repaired = more + [st_ for st_ in repaired if st_ not in more]
             preset = item_presets[0] if all(x == item_presets[0] for x in item_presets) else "mixed"
@@ -1226,7 +1674,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         result = items[0][0] if len(items) == 1 else make_compound([sh for sh, _ in items])
     as_read = None
     if opts.validate:
-        check, as_read = _final_word(items, output_path, check, write, verify, len(bodies) - expected, report)
+        check, as_read = _final_word(items, output_path, check, write, verify, open_parts, report)
         faultlog.saved(check, output_path)
     if opts.validate and "valid" in check:
         valid = check["valid"]  # what CAD programs will find in the saved file
@@ -1266,11 +1714,24 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
         "repaired": repaired,
     }
     res.update(stats_extra)
+    loose = _loose_edges(check, tol, report)
+    if loose is not None:
+        res["loose_edges"] = loose
+    if check.get("loose_length"):
+        res["loose_length"] = check["loose_length"]
+        _say_loose_length(check["loose_length"], report)
+    if threadnames.ON:
+        threadnames.finish(output_path, res, opts.found_threads, threadnames.wanted(opts), report)
     res["fidelity"] = fidelity_summary(list(verdicts.values()))
     if offered:
         item_bodies = shape_bodies if len(items) == len(shape_bodies) else []
         res["alternative"] = alternative_version(items, item_bodies, offered, verdicts, output_path, opts.preview,
                                                  write, verify, diag, report)
+    if route_record is not None:
+        res["route"] = route_record
+    from . import second as _second
+    if _second.told:
+        res["second_versions"] = list(_second.told)     # (DESIGN_COMPARE_SECOND: which version of a part was kept, and by what figures)
     faultlog.finish(res, report, output_path)
     faults.attach(res, report)
     report.result(res)
@@ -1328,13 +1789,21 @@ def _safe_name(name):
     return out[:100] or "Part"
 
 
+# A user who chose Smooth waited for a search they hadn't asked for: after a result that passed "only just" the CAD way was tried on a sculpture and gave no
+# file in 1,370 s, where a passing one had been ready after 430; denser smooth surfaces took 68 and 343 s on two more, and the first result was kept each time
+# (seven sculptures, 2026-12-29). A result that fails, or couldn't be compared at all, is still followed by the other methods.
+SMOOTH_STOPS = os.environ.get("DESIGN_SMOOTH_STOPS") == "1"
+PART_NAMES = os.environ.get("DESIGN_PART_NAMES") == "1"     # (2026-12-28, standing on) _part_output_path
+
+
 def _part_output_path(output_path, name, used):
     folder = os.path.dirname(output_path) or "."
     stem = os.path.splitext(os.path.basename(output_path))[0]
     base = f"{stem} - {_safe_name(name)}"
     path = os.path.join(folder, base + ".step")
     n = 2
-    while path in used:
+    # (DESIGN_PART_NAMES: Windows and macOS take "Lid" and "lid" for one file, so the second part was saved over the first)
+    while path in used or (PART_NAMES and path.casefold() in {u.casefold() for u in used}):
         path = os.path.join(folder, f"{base} ({n}).step")
         n += 1
     used.add(path)
@@ -1342,9 +1811,11 @@ def _part_output_path(output_path, name, used):
 
 
 def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol, convert_one, convert_alt, verdicts=None,
-                   on_swap=None, offered=None):
+                   on_swap=None, offered=None, working=None, route_record=None, routed=None, as_well=None):
     """3MF "split to parts": every slicer part becomes its own STEP file
-    (parts made of several separate solids keep them together)."""
+    (parts made of several separate solids keep them together). working(bi): the body's tray as a context
+; route_record: the booking's record, for the result."""
+    working = working or (lambda bi: contextlib.nullcontext())
     unit = "mm" if input_path.lower().endswith(".3mf") else opts.unit
     groups = {}
     for bi, p in enumerate(info.body_part):
@@ -1355,6 +1826,7 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
     done = 0
     used = set(o for o in opts.part_outputs if o)
     results = []
+    loose_lim = _loose_limit(input_path)
     for k, p in enumerate(order):
         name = info.part_names[p] if p < len(info.part_names) else f"Part {p + 1}"
         t_part = time.time()
@@ -1362,7 +1834,11 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
         for bi in groups[p]:
             lo = 0.08 + 0.87 * done / total
             hi = 0.08 + 0.87 * (done + 1) / total
-            shape, preset = convert_one(bi, bodies[bi], lo, hi, f" ({name}, part {k + 1}/{n_parts})")
+            if routed is not None:      # (the body from its tray, redone once on a failed check)
+                shape, preset = routed(bi, bodies[bi], lo, hi, f" ({name}, part {k + 1}/{n_parts})")
+            else:
+                with working(bi):
+                    shape, preset = convert_one(bi, bodies[bi], lo, hi, f" ({name}, part {k + 1}/{n_parts})")
             done += 1
             if shape is not None:
                 shapes.append(shape)
@@ -1385,8 +1861,9 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
         part_mesh_vol = sum(s.volume for bi in groups[p] for s in bodies[bi] if s.closed)
         expected = sum(1 for bi in groups[p] if all(sh.closed for sh in bodies[bi]))
 
-        def verify(path, expected=expected, part_mesh_vol=part_mesh_vol, n=len(groups[p])):
-            return stepio.verify_step(path, expected_solids=expected, mesh_volume=part_mesh_vol, open_parts=n - expected)
+        def verify(path, expected=expected, part_mesh_vol=part_mesh_vol, n=len(groups[p]), shells=[s for bi in groups[p] for s in bodies[bi]]):
+            return stepio.verify_step(path, expected_solids=expected, mesh_volume=part_mesh_vol, open_parts=n - expected,
+                                      loose_limit=loose_lim, shells=shells)
 
         at = 0.08 + 0.87 * done / total
         write = _step_writer(name, unit, report)
@@ -1395,7 +1872,7 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
         if opts.validate:
             items, presets, check, more = _fix_broken_parts(
                 items, part_bodies if len(items) == len(shapes) else [], presets, bodies, out, check,
-                write, verify, convert_alt, tol, report, stages, on_swap)
+                write, verify, convert_alt, tol, report, stages, on_swap, as_well)
             if more:
                 repaired = more + [st_ for st_ in repaired if st_ not in more]
         if repaired:
@@ -1443,6 +1920,9 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
             "checks": check["issues"],
             "repaired": repaired,
         }
+        if check.get("loose_length"):
+            r["loose_length"] = check["loose_length"]
+            _say_loose_length(check["loose_length"], report, name)
         if offered and any(bi in offered for bi in groups[p]):
             P = np.vstack([s.V for bi in groups[p] for s in bodies[bi]])
             r["alternative"] = alternative_version(
@@ -1479,6 +1959,11 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
         "repaired": repair_steps(results),
         "fidelity": fidelity_summary([r["fidelity"] for r in results if r.get("fidelity")]),
     }
+    if route_record is not None:
+        res["route"] = route_record
+    from . import second as _second
+    if _second.told:
+        res["second_versions"] = list(_second.told)     # (DESIGN_COMPARE_SECOND: which version of a part was kept, and by what figures)
     faultlog.finish(res, report, output_path)
     faults.attach(res, report)
     report.result(res)
@@ -1542,7 +2027,7 @@ def _extruded_share(C, N, A, max_deg=3.0):
     """Share of curved area whose normals are square to the one direction they are
     most square to on the whole (an extrusion: parallel tubes, a profile pulled
     straight). Checked apart from fit_motion, whose fit is drawn to turns."""
-    _, U = np.linalg.eigh((N * A[:, None]).T @ N)
+    _, U = np.linalg.eigh(product((N * A[:, None]).T, N))
     d = U[:, 0]
     return float(A[np.abs(N @ d) <= np.sin(np.radians(max_deg))].sum() / A.sum())
 
@@ -1626,6 +2111,26 @@ def choose_preset_body(body, tol, quality, report, big=400_000):
         report.log(f"{count} simple surface(s) explain {share:.0%} of it")
         return "cad", None
     return "smooth", None
+
+
+def suiting_preset(bodies):
+    """The preset that suits a file as a whole, as Auto would choose it: "smooth" when every body is a sculpted one by
+    choose_preset_body, asked as Auto asks it (loose crumbs left out, the CAD tolerance of each body, the quality of the
+    file's size), else "cad". One mechanical body is enough for "cad": Smooth would cost it its flats and holes."""
+    from mms2c import merged
+
+    q = merged.quality(sum(len(s.F) for b in bodies for s in b))
+    biggest = max((merged._area(b[0].V, b[0].F) for b in bodies), default=0.0)
+    asked = False
+    for b in bodies:
+        if merged._debris(b[0], biggest):
+            continue
+        P = np.vstack([s.V for s in b])
+        tol = auto_tolerance(float(np.linalg.norm(P.max(0) - P.min(0))), "cad", q)
+        if choose_preset_body(b, tol, q, NULL)[0] != "smooth":
+            return "cad"
+        asked = True
+    return "smooth" if asked else "cad"
 
 
 def few_surfaces(body, tol):

@@ -2,12 +2,13 @@
 import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QTextCharFormat, QTextCursor, QTextFormat
 from PySide6.QtWidgets import QDialog, QProgressBar, QTextBrowser, QVBoxLayout
 
 from . import __version__, system, theme, updater
 from .credits import CreditsDialog
 from .theme import BOLD
-from .widgets import AccentButton, GhostButton, IconLabel, Label, hbox, vbox
+from .widgets import AccentButton, GhostButton, IconLabel, Label, fit_height, hbox, vbox
 
 
 class UpdateController(QObject):
@@ -28,6 +29,8 @@ class UpdateController(QObject):
         self.quiet = False
         self._cancel = False
         self._relay.connect(self._apply, Qt.ConnectionType.QueuedConnection)
+        self._telling = threading.Lock()
+        self._closed = False
 
     @property
     def available_version(self):
@@ -35,6 +38,19 @@ class UpdateController(QObject):
 
     def can_install(self):
         return updater.install_target()
+
+    def _tell(self, fn):
+        """From the background: have fn run on the window's thread, unless the app is closing."""
+        with self._telling:
+            if not self._closed:
+                self._relay.emit(fn)
+
+    def shut(self):
+        """The app closes: a check or a download that ends after this has nobody left to tell (it told a window that was
+        already gone, now and then)."""
+        self._cancel = True
+        with self._telling:
+            self._closed = True
 
     def _apply(self, fn):
         fn()
@@ -58,13 +74,13 @@ class UpdateController(QObject):
                 info = updater.check()
             except updater.UpdateError as e:
                 msg = str(e)
-                self._relay.emit(lambda: self._done_check(None, msg))
+                self._tell(lambda: self._done_check(None, msg))
                 return
             except Exception as e:  # noqa: BLE001 - shown to the user
                 msg = f"The update check failed ({e})."
-                self._relay.emit(lambda: self._done_check(None, msg))
+                self._tell(lambda: self._done_check(None, msg))
                 return
-            self._relay.emit(lambda: self._done_check(info, ""))
+            self._tell(lambda: self._done_check(info, ""))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -86,20 +102,20 @@ class UpdateController(QObject):
         def progress(p):
             if p - last[0] >= 0.01 or p >= 1.0:
                 last[0] = p
-                self._relay.emit(lambda: setattr(self, "progress", p))
+                self._tell(lambda: setattr(self, "progress", p))
 
         def work():
             try:
                 path = updater.download(info, progress, lambda: self._cancel)
             except updater.UpdateError as e:
                 msg = str(e)
-                self._relay.emit(lambda: self._failed(msg))
+                self._tell(lambda: self._failed(msg))
                 return
             except Exception as e:  # noqa: BLE001
                 msg = f"The download failed ({e})."
-                self._relay.emit(lambda: self._failed(msg))
+                self._tell(lambda: self._failed(msg))
                 return
-            self._relay.emit(lambda: self._downloaded(path))
+            self._tell(lambda: self._downloaded(path))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -137,7 +153,7 @@ class UpdateDialog(QDialog):
         self.setWindowTitle("Software Update")
         self.setFixedWidth(480)
         self.icon = IconLabel("update", theme.accent(), 28, weight=1.6)
-        self.title = Label("", 15, BOLD, wrap=True)
+        self.title = Label("", 16, BOLD, wrap=True)
         self.text = Label("", 12, color=theme.TEXT_DIM, wrap=True)
         self.notes = QTextBrowser()
         self.notes.setOpenExternalLinks(True)
@@ -159,9 +175,9 @@ class UpdateDialog(QDialog):
         self.install_btn = AccentButton("Install and Restart", "update", expand=False)
         self.install_btn.clicked.connect(self._install_clicked)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 20, 20, 20)
-        lay.setSpacing(14)
-        head = hbox(self.icon, vbox(self.title, self.text, spacing=4), spacing=14)
+        lay.setContentsMargins(*theme.EDGES)
+        lay.setSpacing(theme.EDGE)
+        head = hbox(self.icon, vbox(self.title, self.text, None, spacing=theme.TIGHT), spacing=theme.EDGE)
         head.setAlignment(self.icon, Qt.AlignmentFlag.AlignTop)
         lay.addLayout(head)
         lay.addWidget(self.notes)
@@ -198,6 +214,7 @@ class UpdateDialog(QDialog):
                               and bool(info.notes.strip()))
         if info is not None:
             self.notes.setMarkdown(info.notes or "")
+            quiet_headings(self.notes.document())
         self.bar.setVisible(st == "downloading")
         self.bar.setValue(int(c.progress * 1000))
         self.cancel_btn.setVisible(st == "downloading")
@@ -232,7 +249,20 @@ class UpdateDialog(QDialog):
         elif st == "error":
             self.title.setText("The update didn't work" if info is not None else "Couldn't check for updates")
             self.text.setText(c.error)
-        self.adjustSize()
+        fit_height(self)
+
+
+def quiet_headings(doc):
+    """The notes' headings bold but no larger than their text: Qt made them larger than the window's own title."""
+    plain = QTextCharFormat()
+    plain.setProperty(QTextFormat.Property.FontSizeAdjustment, 0)
+    b = doc.begin()
+    while b.isValid():
+        if b.blockFormat().headingLevel():
+            c = QTextCursor(b)
+            c.select(QTextCursor.SelectionType.BlockUnderCursor)
+            c.mergeCharFormat(plain)
+        b = b.next()
 
 
 def schedule_launch_check(controller, settings, delay_ms=4000):

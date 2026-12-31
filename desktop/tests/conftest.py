@@ -15,8 +15,59 @@ os.environ["MMM_ENGINE_PYTHON"] = sys.executable
 os.environ["MMM_ENGINE_SCRIPT"] = os.path.join(HERE, "fake_engine.py")
 os.environ["MMM_NO_SINGLE_INSTANCE"] = "1"
 os.environ.pop("MMM_SELFTEST", None)
-os.environ.pop("MMM_UPDATE_URL", None)
+# (a window that stays open 4 seconds looks for a newer version: at an address nothing listens on, never at GitHub)
+os.environ["MMM_UPDATE_URL"] = "http://127.0.0.1:9/latest"
 os.environ.pop("APPIMAGE", None)
+# (never the Fusion of whoever runs the tests: a folder that is not there)
+os.environ["MMM_FUSION_ADDINS"] = os.path.join(HERE, "no-fusion-here", "AddIns")
+# (never the FreeCAD of whoever runs the tests: a folder that is not there)
+os.environ["MMM_FREECAD_MOD"] = os.path.join(HERE, "no-freecad-here", "Mod")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "opens_windows: may reach the screen of the computer it runs on (the build machine)")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def a_temporary_folder_of_their_own(tmp_path_factory):
+    """The app tidies up folders that earlier sessions left in the temporary folder: not in that of whoever runs the tests."""
+    import tempfile
+
+    tempfile.tempdir = str(tmp_path_factory.mktemp("temp"))
+
+
+@pytest.fixture(autouse=True)
+def nothing_reaches_the_user(request, monkeypatch):
+    """The tests also run on people's own computers: no Explorer window, browser, file dialog or message box opens there.
+    Whatever would open one fails its test instead (Qt swallows an exception raised in a slot, so it is noted too)."""
+    if request.node.get_closest_marker("opens_windows"):
+        yield
+        return
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+
+    from mmm_app import system
+
+    opened = []
+
+    def refuse(what):
+        def stand_in(*a, **kw):
+            opened.append((what, [str(x)[:120] for x in a]))
+            raise AssertionError(f"this test would have opened {what} on the user's screen")
+        return stand_in
+
+    if sys.platform == "win32":
+        monkeypatch.setattr(os, "startfile", refuse("a program"))
+    monkeypatch.setattr(system, "_open_and_select", refuse("an Explorer window"))
+    monkeypatch.setattr(system, "popen_detached", refuse("a program"))
+    monkeypatch.setattr(QDesktopServices, "openUrl", refuse("a browser"))
+    for name in ("getOpenFileName", "getOpenFileNames", "getSaveFileName", "getExistingDirectory"):
+        monkeypatch.setattr(QFileDialog, name, refuse("a file dialog"))
+    for name in ("information", "warning", "critical", "question", "about"):
+        monkeypatch.setattr(QMessageBox, name, refuse("a message box"))
+    monkeypatch.setattr(QDialog, "exec", refuse("a dialog"))
+    yield
+    assert not opened, opened
 
 
 @pytest.fixture(scope="session")
@@ -34,6 +85,47 @@ def settings(qapp, tmp_path):
     from mmm_app.settings import Settings
 
     return Settings(QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat))
+
+
+@pytest.fixture
+def window(qapp, tmp_path, monkeypatch):
+    monkeypatch.setenv("MMM_SETTINGS_FILE", str(tmp_path / "window.ini"))
+    from mmm_app import theme
+    from mmm_app.main_window import MainWindow
+    from mmm_app.settings import Settings
+
+    s = Settings()
+    qapp.setStyleSheet(theme.stylesheet())
+    w = MainWindow(s)
+    w.show()
+    yield w
+    w.updating = True  # skip the "quit without exporting" question
+    w.close()
+
+
+@pytest.fixture
+def boxes(monkeypatch):
+    """Message boxes answered at once, without being shown: ``answers`` holds the start of a button's text for each, in order
+    (none left: the button Escape stands for), ``asked`` what they said."""
+    from PySide6.QtWidgets import QMessageBox
+
+    class Boxes:
+        answers, asked = [], []
+
+    seen = Boxes()
+    seen.answers, seen.asked = [], []
+
+    def answer(box):
+        want = seen.answers.pop(0) if seen.answers else None
+        seen.asked.append(" ".join((box.text(), box.informativeText())))
+        no = next((b for b in box.buttons() if box.buttonRole(b) == QMessageBox.ButtonRole.RejectRole), box.buttons()[0])
+        (no if want is None else next(b for b in box.buttons() if b.text().startswith(want))).click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", answer)
+    for name in ("information", "warning"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda parent, title, text, *a: seen.asked.append(text)))
+    return seen
 
 
 class FakeUI:
@@ -87,7 +179,9 @@ def meshes(tmp_path):
                  "with_issues.stl", "Part.stl", "Part.3mf", "dense_sculpt.stl",
                  "was_repaired.stl", "repaired_issues.stl", "holes.stl", "overlap.stl", "overlap_mergefail.stl",
                  "crossing.stl", "touching.3mf", "slowread.stl", "rough.stl",
-                 "rough_twoways.stl", "twoways_parts.3mf", "parts_apart.3mf"):
+                 "rough_twoways.stl", "twoways_parts.3mf", "parts_apart.3mf",
+                 "tiny.stl", "tiny.obj", "tiny.3mf", "huge.stl", "small.stl",
+                 "figures.stl", "holes.3mf", "sculpt.stl", "latejudge_sculpt.stl", "longjudge.stl", "judgecrash.stl", "very_slow_sculpt.stl"):
         p = d / name
         p.write_text("solid x\nendsolid x\n")
         out[name] = str(p)
