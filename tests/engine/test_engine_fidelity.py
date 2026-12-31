@@ -559,7 +559,7 @@ def test_a_result_that_only_just_passes_is_compared_with_another_method(tmp_path
 
     calls = []
 
-    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None):
+    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None, corners=()):
         calls.append(1)
         if len(calls) == 1:
             on_recheck("it is close to the limit")
@@ -596,7 +596,7 @@ def test_smooth_stops_at_a_result_that_passes(tmp_path, monkeypatch, on, preset,
 
     judged = []
 
-    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None):
+    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None, corners=()):
         judged.append(1)
         v = _FakeVerdict(-2.5, 0.3) if len(judged) == 1 else _FakeVerdict(-1.0, 1.0)
         if len(judged) == 1 and first == "unknown":
@@ -641,7 +641,7 @@ def test_few_flat_sides_are_asked_about_only_where_they_were_made_round(tmp_path
 
     judged, said = [], []
 
-    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None):
+    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None, corners=()):
         judged.append(1)
         v = _FakeVerdict(-1.0, 1.0)
         v.ok = first == "passes" or len(judged) > 1

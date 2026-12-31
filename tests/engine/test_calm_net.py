@@ -143,15 +143,25 @@ def test_no_irregular_point_falls_on_a_smooth_rim(quads):
 
 
 def test_a_crease_is_a_true_edge_of_the_fitted_net():
-    """Without its own curve on both sides of the rim, the fit rounds it: the can's rim points come off the circle and the lids' corners off their planes."""
+    """Without its own curve on both sides of the rim, the fit rounds it: the can's rim points come off the circle and the lids' corners off their planes.
+    The same net is fitted with the curve and without it. How far off either ends changes with the processor (another net), which of the two is closer doesn't."""
     V, F = can()
-    cage = calmnet.CreasedCage(*calmnet.CalmNet(V, F).net(600))
-    assert cage.crease is not None
-    X = smooth.fit_cage(cage, V, F)[0]
-    on = np.unique(cage.Q.reshape(-1)[cage.crease])
-    P = (cage.Corner @ X)[on]
-    assert np.minimum(abs(P[:, 2]), abs(P[:, 2] - 15)).max() < 0.02
-    assert abs(np.hypot(P[:, 0], P[:, 1]) - 10).max() < 0.05
+    X, Q, crease = calmnet.CalmNet(V, F).net(600)
+    assert crease.any()
+    on = np.unique(Q.reshape(-1)[crease])
+
+    def off(curve):
+        cage = calmnet.CreasedCage(X, Q, crease)
+        if not curve:                       # (only the curve goes: the net and its sharp edges stay)
+            plain = smooth.QuadCage(X, Q)
+            cage.Enext, cage.Eprev, cage.Corner = plain.Enext, plain.Eprev, plain.Corner
+            cage.bezier = cage._bezier_matrix()
+        P = (cage.Corner @ smooth.fit_cage(cage, V, F)[0])[on]
+        return np.minimum(abs(P[:, 2]), abs(P[:, 2] - 15)).max(), abs(np.hypot(P[:, 0], P[:, 1]) - 10).max()
+
+    (plane, circle), (plane_without, circle_without) = off(True), off(False)
+    assert plane < plane_without
+    assert circle < circle_without
 
 
 def test_a_leaning_wall_does_not_drag_the_foot(monkeypatch):
