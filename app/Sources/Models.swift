@@ -4,14 +4,16 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// The two presets (5.0.0, Duvdivan's decision of 2026-12-29). Auto is gone: on 11 of 11 mechanical parts CAD gave the
+/// same file as Auto, so CAD is the start, and a stored "auto" reads as CAD. (The engine's command line still has
+/// "auto", which picks one of the two for each part; the app doesn't offer it.)
 enum Preset: String, CaseIterable, Identifiable, Codable {
-    case auto, cad, smooth
+    case cad, smooth
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .auto: return "Auto"
         case .cad: return "CAD"
         case .smooth: return "Smooth"
         }
@@ -19,15 +21,13 @@ enum Preset: String, CaseIterable, Identifiable, Codable {
 
     var subtitle: String {
         switch self {
-        case .auto: return "Chooses CAD or Smooth for each part automatically"
-        case .cad: return "For mechanical parts: flat faces, holes, cylinders, cones and fillets you can select and edit"
-        case .smooth: return "For organic shapes, sculpts and scans: smooth surfaces that follow the shape"
+        case .cad: return "For mechanical parts: flat faces, holes, cylinders and fillets you can edit"
+        case .smooth: return "For sculpted shapes and scans: smooth surfaces that follow the shape"
         }
     }
 
     var icon: String {
         switch self {
-        case .auto: return "wand.and.stars"
         case .cad: return "cube.transparent"
         case .smooth: return "drop.fill"
         }
@@ -36,7 +36,6 @@ enum Preset: String, CaseIterable, Identifiable, Codable {
     /// What the speed/quality slider changes for this preset, in plain words.
     var qualityHint: String {
         switch self {
-        case .auto: return "Higher quality fits surfaces more tightly and adds detail, but takes longer."
         case .cad: return "Higher quality makes the faces follow the mesh more closely and adds detail to curved freeform areas, but takes longer."
         case .smooth: return "Higher quality uses more surfaces, so finer details are kept, but takes longer and makes bigger files."
         }
@@ -72,17 +71,10 @@ enum PlateLayout: String, CaseIterable, Identifiable {
     }
 }
 
-enum RepairLevel: String, CaseIterable, Identifiable {
-    case off, auto, aggressive
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .off: return "Off"
-        case .auto: return "Automatic"
-        case .aggressive: return "Thorough"
-        }
-    }
-}
+/// What the app asks of the engine's mesh repair: always "auto" since 5.0.0. The Mesh repair setting is gone (Duvdivan's
+/// decision of 2026-12-29): it never governed the engine's own repair. The engine mends what is broken, and the
+/// Mesh view says what was mended.
+let engineRepair = "auto"
 
 enum OutputUnit: String, CaseIterable, Identifiable {
     case mm, cm, m, `in`
@@ -95,6 +87,24 @@ enum OutputUnit: String, CaseIterable, Identifiable {
         case .in: return "Inches"
         }
     }
+}
+
+/// A number as people write it, to so many figures: 5,000 and 0.00005, never 5e+03 or 5e-05 (as `plain` in the Windows
+/// and Linux app).
+func plainNumber(_ v: Double, _ figures: Int = 3) -> String {
+    guard v.isFinite, v != 0, let r = Double(String(format: "%.\(figures)g", v)) else { return "0" }
+    let f = NumberFormatter()
+    f.locale = Locale(identifier: "en_US")
+    f.numberStyle = .decimal
+    f.usesGroupingSeparator = true
+    let whole = Int(log10(abs(r)).rounded(.down))
+    f.maximumFractionDigits = max(0, figures - 1 - whole)
+    return f.string(from: NSNumber(value: r)) ?? String(r)
+}
+
+/// A length given in millimeters: in meters from one meter up.
+func lengthText(_ mm: Double) -> String {
+    mm >= 1000 ? "\(plainNumber(mm / 1000, 4)) m" : "\(plainNumber(mm, 4)) mm"
 }
 
 /// User settings, persisted in UserDefaults.
@@ -117,7 +127,6 @@ final class Settings: ObservableObject {
     /// With the Auto preset, pick the quality for each file (moving the
     /// slider turns it off: then every file uses the slider's quality)
     @Published var autoQuality: Bool { didSet { d.set(autoQuality, forKey: "autoQuality") } }
-    @Published var repair: RepairLevel { didSet { d.set(repair.rawValue, forKey: "repair") } }
     @Published var removeDebris: Bool { didSet { d.set(removeDebris, forKey: "removeDebris") } }
     @Published var unit: OutputUnit { didSet { d.set(unit.rawValue, forKey: "unit") } }
     @Published var useCustomTolerance: Bool { didSet { d.set(useCustomTolerance, forKey: "useCustomTolerance") } }
@@ -134,6 +143,8 @@ final class Settings: ObservableObject {
     @Published var accent: AccentChoice { didSet { d.set(accent.rawValue, forKey: "accent") } }
     @Published var convertOnDrop: Bool { didSet { d.set(convertOnDrop, forKey: "convertOnDrop") } }
     @Published var revealWhenDone: Bool { didSet { d.set(revealWhenDone, forKey: "revealWhenDone") } }
+    /// The 3D view: scrolling up zooms out instead of in (as in Fusion and some other CAD programs)
+    @Published var reverseZoom: Bool { didSet { d.set(reverseZoom, forKey: "reverseZoom") } }
     /// 3MF projects: one STEP file per part (like "Split to parts" in a slicer)
     @Published var splitParts: Bool { didSet { d.set(splitParts, forKey: "splitParts") } }
     /// STEP view: give every CAD face its own color (off = one color, like a CAD program)
@@ -148,10 +159,9 @@ final class Settings: ObservableObject {
     }
 
     init() {
-        preset = Preset(rawValue: d.string(forKey: "preset") ?? "") ?? .auto
+        preset = Preset(rawValue: d.string(forKey: "preset") ?? "") ?? .cad  // (a stored "auto" becomes CAD)
         quality = d.object(forKey: "quality") as? Double ?? 0.7
         autoQuality = d.object(forKey: "autoQuality") as? Bool ?? true
-        repair = RepairLevel(rawValue: d.string(forKey: "repair") ?? "") ?? .auto
         removeDebris = d.object(forKey: "removeDebris") as? Bool ?? true
         unit = OutputUnit(rawValue: d.string(forKey: "unit") ?? "") ?? .mm
         useCustomTolerance = d.object(forKey: "useCustomTolerance") as? Bool ?? false
@@ -169,6 +179,7 @@ final class Settings: ObservableObject {
         accent = AccentChoice(rawValue: d.string(forKey: "accent") ?? "") ?? .matte
         convertOnDrop = d.object(forKey: "convertOnDrop") as? Bool ?? false
         revealWhenDone = d.object(forKey: "revealWhenDone") as? Bool ?? false
+        reverseZoom = d.object(forKey: "reverseZoom") as? Bool ?? false
         splitParts = d.object(forKey: "splitParts") as? Bool ?? true
         colorFaces = d.object(forKey: "colorFaces") as? Bool ?? false
         checkUpdates = d.object(forKey: "checkUpdates") as? Bool ?? true
@@ -192,35 +203,35 @@ final class Settings: ObservableObject {
     /// owners took it away there (2026-11-01). Smooth keeps it for its surface detail.
     var autoQualityOn: Bool { preset != .smooth }
 
-    /// The quality a file with this many triangles is converted at.
-    func quality(for triangles: Int?) -> Double {
-        if autoQualityOn { return Settings.pickedQuality(triangles: max(triangles ?? 1, 1)) }
+    /// The quality a file with this many triangles is converted at (preset: the file's own, else the chosen one).
+    func quality(for triangles: Int?, preset p: Preset? = nil) -> Double {
+        if (p ?? preset) != .smooth { return Settings.pickedQuality(triangles: max(triangles ?? 1, 1)) }
         return quality
     }
 }
 
-/// The settings a conversion run used, kept with the job (for the "Auto
-/// used" mark and bug reports).
+/// The settings a conversion run used, kept with the job (for bug reports).
 struct RunSettings {
     let preset: Preset
     /// The quality the file was converted at (Auto quality picks one per file)
     let quality: Double
     let autoQuality: Bool
-    let repair: RepairLevel
     let unit: OutputUnit
+    /// The unit a custom tolerance was typed in: the Units setting's (the file's own unit may differ when the app asked)
+    let toleranceUnit: OutputUnit
     let plateLayout: PlateLayout
     let removeDebris: Bool
     let useCustomTolerance: Bool
     let customTolerance: Double
     let maxFaces: Int
 
-    /// The settings now, for a file with this many triangles.
-    init(_ s: Settings, triangles: Int?) {
-        preset = s.preset
-        quality = s.quality(for: triangles)
+    /// The settings now, for a file with this many triangles (and the unit it is read in, when it has its own).
+    init(_ s: Settings, triangles: Int?, unit fileUnit: OutputUnit? = nil, preset filePreset: Preset? = nil) {
+        preset = filePreset ?? s.preset
+        quality = s.quality(for: triangles, preset: preset)
         autoQuality = s.autoQuality
-        repair = s.repair
-        unit = s.unit
+        unit = fileUnit ?? s.unit
+        toleranceUnit = s.unit
         plateLayout = s.plateLayout
         removeDebris = s.removeDebris
         useCustomTolerance = s.useCustomTolerance
@@ -236,11 +247,11 @@ enum JobStatus: Equatable {
         switch self {
         case .inspecting: return "Reading"
         case .ready: return "Ready"
-        case .queued: return "Queued"
+        case .queued: return "Waiting"
         case .converting: return "Converting"
         case .done: return "Done"
         case .failed: return "Failed"
-        case .cancelled: return "Cancelled"
+        case .cancelled: return "Stopped"
         }
     }
 
@@ -257,7 +268,7 @@ struct ConversionResult {
     /// followed a mesh closely enough: its own flat triangles (not a preset
     /// anyone picks).
     static let facetedTitle = "Flat faces"
-    static let facetedTip = "Saved as flat faces, exactly like the mesh: neither CAD faces nor smooth surfaces followed it closely enough, so Auto kept the mesh's own triangles as a valid solid. This isn't a preset you pick; a higher quality may give real surfaces."
+    static let facetedTip = "Saved as flat faces, exactly like the mesh: neither CAD faces nor smooth surfaces followed it closely enough, so the mesh's own triangles were kept as a valid solid. This isn't a preset you pick; Smooth with the slider further toward Better may give real surfaces."
 
     /// The methods behind the reported preset: the engine's list when it
     /// sends one, else CAD and Smooth for "mixed" (what older engines meant).
@@ -351,6 +362,9 @@ struct Fidelity {
     var scan = false
     /// The first check was close, so it was checked again
     var rechecked = false
+    /// Why the engine calls the result poor although the figures look close, in its own words
+    /// (`face_words`: a face standing off the mesh, or a mesh repair that moved the surface)
+    var reasons: [String] = []
 
     /// The engine's limit for wrongWay (engine/mmm/fidelity.py, Verdict)
     static let wrongWayMax = 0.005
@@ -365,14 +379,38 @@ struct Fidelity {
         wrongWay = d["wrong_way"] as? Double ?? 0
         scan = (d["mesh_kind"] as? String) == "scan"
         rechecked = (d["rechecked"] as? Bool) == true
+        var words: [Any] = d["face_words"] as? [Any] ?? []
+        if let w = d["face_words"] as? String { words = [w] }
+        reasons = words.compactMap { $0 as? String }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The mesh's own repair moved its surface, so the figures compare the shape with the mended mesh.
+    var repairMoved: Bool { reasons.contains { $0.contains("mending the mesh moved") } }
+
+    /// What to say after the figures when the result isn't ok: the engine's reasons if it gave any.
+    var trouble: String {
+        if ok { return "" }
+        if !reasons.isEmpty { return " But " + reasons.joined(separator: "; ") + ". Check that spot before relying on the file." }
+        return " It doesn't follow the mesh closely everywhere."
     }
 
     func summary(unit: String) -> String {
         guard tolerance > 0 else { return "the details weren't reported" }
         // rounded down, so a result that fails never shows 100.0%
         let share = (1000 * Swift.min(Swift.max(within2, 0), 1) + 1e-6).rounded(.down) / 10
-        var text = "\(String(format: "%.1f", share))% of the surface is within \(String(format: "%.2g", 2 * tolerance)) \(unit) of the mesh; "
-            + "the largest gap is \(String(format: "%.2g", largestGap)) \(unit)"
+        let limit = 2 * tolerance
+        // (a share the engine rounded up to all of it, beside a gap that is larger, reads as a contradiction)
+        let part = share >= 100 && largestGap > limit ? "Nearly all" : String(format: "%.1f", share) + "%"
+        // (a gap of 3.4e-11 mm is the arithmetic's own)
+        let nothing = tolerance / 100
+        let tiny = largestGap > 0 && largestGap < nothing
+        let gap = tiny ? "less than \(plainNumber(nothing, 1))" : plainNumber(largestGap, 2)
+        let mesh = repairMoved ? "mended mesh" : "mesh"
+        var text = "\(part) of the surface is within \(plainNumber(limit, 2)) \(unit) of the \(mesh); "
+        text += "the largest gap is \(gap) \(unit)"
         if wrongWay > Self.wrongWayMax {
             text += "; \(String(format: "%.1f", 100 * wrongWay))% of it faces another way than the mesh (wrinkles or dents)"
         }
@@ -383,12 +421,25 @@ struct Fidelity {
 }
 
 extension Job {
-    /// The unit this job's result is in: 3MF files carry their own (the
-    /// engine saves them in mm), others the unit the last conversion used.
+    /// Files that state their unit: a 3MF's reader turns its numbers into millimeters, a glTF's are meters by its standard
+    /// (read as millimeters, a box of 40 mm was saved 0.04 mm long).
+    static let statedUnit: [String: OutputUnit] = ["3mf": .mm, "glb": .m, "gltf": .m]
+
+    /// The unit this job's result is in: the one the file states, else the one the last conversion used.
     func resultUnit(_ settings: Settings) -> String {
-        if url.pathExtension.lowercased() == "3mf" { return "mm" }
+        if let stated = Job.statedUnit[ext] { return stated.rawValue }
         return (runSettings?.unit ?? settings.unit).rawValue
     }
+
+    /// The preset this one file was given, when it isn't the chosen one (else nil).
+    func ownPreset(_ s: Settings) -> Preset? { presetChoice == s.preset ? nil : presetChoice }
+
+}
+
+/// A line of the conversion log. own: one of the engine's own figures, for whoever reads a report, not a sentence for the user.
+struct LogLine {
+    let text: String
+    let own: Bool
 }
 
 /// One problem found when the saved STEP file was checked.
@@ -423,6 +474,35 @@ struct MeshCheck {
     /// nil when the engine didn't report it
     var ready: Bool?
     var problems: [String] = []
+    /// What a CAD conversion mended, in its own words ("1 hole filled"), or nil when this isn't such a report;
+    /// and the farthest its mending moved the surface (distance in the file's unit, and where)
+    var repairs: [String]?
+    var moved: (distance: Double, at: [Double])?
+
+    static func statusOf(_ issues: [MeshIssue]) -> String {
+        let st = Set(issues.map(\.status))
+        return st.contains("not_fixed") ? "problems" : st.contains("action") ? "action" : st.contains("fixed") ? "fixed" : "ok"
+    }
+
+    /// This report as the Mesh view shows it after converting. A CAD conversion mends the mesh itself and reports only
+    /// what it did: the rows say that, in place of what the check before it had fixed; what that check only noted or
+    /// couldn't fix stays, and so do merged pieces (their row has the button that takes it back). (As
+    /// `MeshCheck.after_converting` in the Windows and Linux app: before this the view read the issues only and said "Mesh
+    /// is clean" after a hole was filled.)
+    func afterConverting(before: MeshCheck?, unit: String) -> MeshCheck {
+        guard let repairs, issues.isEmpty else { return self }
+        var out = self
+        var rows = repairs.map { MeshIssue(code: "mended", count: 0, status: "fixed", problem: $0, result: "Mended before converting.", part: "") }
+        if let m = moved {
+            rows.append(MeshIssue(code: "moved", count: 0, status: "note",
+                                  problem: "Mending moved the surface by up to \(plainNumber(m.distance, 2)) \(unit)",
+                                  result: "Near (" + m.at.map { String(format: "%.1f", $0) }.joined(separator: ", ") + ").", part: ""))
+        }
+        if let before { rows += before.issues.filter { $0.status != "fixed" || ["overlaps", "touching_parts"].contains($0.code) } }
+        out.issues = rows
+        out.status = Self.statusOf(rows)
+        return out
+    }
 
     static let titles = ["ok": "Mesh is clean", "fixed": "Mesh fixed",
                          "action": "Your choice needed", "problems": "Mesh has problems"]
@@ -443,8 +523,7 @@ struct MeshCheck {
                              result: "Kept as separate parts, as you chose. Use “Merge Touching Parts” to join them into one solid.",
                              part: i.part)
         }
-        let st = Set(issues.map(\.status))
-        status = st.contains("not_fixed") ? "problems" : st.contains("action") ? "action" : st.contains("fixed") ? "fixed" : "ok"
+        status = Self.statusOf(issues)
     }
 
     /// The engine's "mesh_check" JSON (nil when it isn't there).
@@ -462,6 +541,13 @@ struct MeshCheck {
         if let v = d["verified"] as? [String: Any] {
             ready = v["ready"] as? Bool
             problems = (v["problems"] as? [Any] ?? []).compactMap { $0 as? String }
+        }
+        if let r = d["repairs"] as? [Any] {
+            repairs = r.compactMap { $0 as? String }.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        }
+        if let r = d["repair_moved"] as? [String: Any], let dist = (r["distance"] as? NSNumber)?.doubleValue, dist > 0,
+           let at = r["at"] as? [Any], at.count == 3 {
+            moved = (dist, at.map { ($0 as? NSNumber)?.doubleValue ?? 0 })
         }
     }
 }
@@ -581,7 +667,7 @@ final class Job: ObservableObject, Identifiable {
     @Published var bodies: Int?
     @Published var openShells: Int?
     @Published var parts: Int?
-    /// false when the file could not even be read (no point retrying)
+    /// false when the file could not even be read (it is read again before anything else)
     @Published var readable = true
     @Published var bboxSize: [Double]?
     @Published var result: ConversionResult?
@@ -599,6 +685,26 @@ final class Job: ObservableObject, Identifiable {
     /// what to do with them: nil (not asked yet), "split" or "merge"
     @Published var touching: [[String]] = []
     @Published var touchingChoice: String?
+    /// The unit this one file was made in, when the app had to ask (nil: the Units setting)
+    @Published var unitChoice: OutputUnit?
+    /// The file's extension, lowercased
+    var ext: String { url.pathExtension.lowercased() }
+    /// The engine took it for a sculpted shape when it was read (nil: not known yet), and the hint was sent away
+    @Published var sculpted: Bool?
+    @Published var hintDismissed = false
+    /// The preset of this one file, when the user took the hint (nil: the chosen one)
+    @Published var presetChoice: Preset?
+    /// The engine still judging which preset suits the file, after it was read
+    var hintTask: EngineTask?
+    /// Stopped to be converted again with another preset
+    var startAgain = false
+
+    /// The unit the file's numbers are in: the one its kind states, else its own answer, if the app had to ask, else the
+    /// Units setting.
+    func unit(_ s: Settings) -> OutputUnit { Job.statedUnit[ext] ?? unitChoice ?? s.unit }
+
+    /// The preset it is converted with: its own, if the user took the hint for a sculpted shape, else the chosen one.
+    func preset(_ s: Settings) -> Preset { presetChoice ?? s.preset }
     /// Convert as soon as it has been read again (the choice came first)
     var convertAfterRead = false
     /// The settings of the last conversion run
@@ -612,7 +718,7 @@ final class Job: ObservableObject, Identifiable {
     /// Size of the file in bytes (for bug reports)
     var fileSize: Int?
     @Published var warnings: [String] = []
-    @Published var log: [String] = []
+    @Published var log: [LogLine] = []
     @Published var inputPreview: URL?
     @Published var outputPreview: URL?
     /// The converted STEP file, kept in the app's temporary folder until it is exported
@@ -624,6 +730,8 @@ final class Job: ObservableObject, Identifiable {
     @Published var partList: [JobPart] = []
     /// Save each part as its own STEP file
     @Published var split = true
+    /// What the user set for this file (nil: it follows the setting)
+    var splitChoice: Bool?
     /// Selected tab when the parts are split
     @Published var selectedPart = 0
     var task: EngineTask?
@@ -707,6 +815,15 @@ final class AppModel: ObservableObject {
     private var fixTasks: [EngineTask] = []
     /// Files waiting to be asked about their touching parts (one at a time)
     private var touchWaiting: [Job] = []
+    /// Files waiting to be asked which unit they were made in
+    private var unitWaiting: [Job] = []
+    /// Kinds of file that don't state their unit
+    static let noUnit: Set<String> = ["stl", "obj", "ply", "off"]
+    /// The largest side up to which such a file is asked about, in its own units (as `ASK_UNIT_BELOW` in the
+    /// Windows and Linux app: counted on 2026-12-29, of 2,111 parts surely in millimeters 6 are 1 to 10 units
+    /// across; of 30 designs drawn and saved in inches 24 would be)
+    static let askUnitBelow = 10.0
+    static let millimeters: [OutputUnit: Double] = [.mm: 1, .cm: 10, .m: 1000, .in: 25.4]
     private var stampCount = 0
 
     /// A new part for temporary file names every time (the preview cache
@@ -762,24 +879,73 @@ final class AppModel: ObservableObject {
 
     // MARK: adding files
 
+    /// A line on what was given and not added, under the drop area ("" for none), and how long it stays, in seconds
+    @Published var note = ""
+    static let noteSeconds = 15.0
+    private var noteCount = 0
+
+    private func say(_ text: String) {
+        note = text
+        noteCount += 1
+        let n = noteCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.noteSeconds) { [weak self] in
+            guard let self, self.noteCount == n else { return }
+            self.note = ""
+        }
+    }
+
+    /// What became of the files that were given and not added, in one line ("" when all were): the drop area lit up for a
+    /// STEP file or a ZIP as if it took them, and then nothing happened.
+    private static func leftOut(other: [URL], empty: [URL], listed: [Job]) -> String {
+        let kinds = "STL, 3MF, OBJ or PLY"
+        var out: [String] = []
+        if let u = other.first {
+            out.append(other.count == 1 ? "“\(u.lastPathComponent)” was left out: it isn't a mesh file (\(kinds))."
+                                        : "\(other.count) files were left out: they aren't mesh files (\(kinds)).")
+        }
+        if let u = empty.first {
+            out.append(empty.count == 1 ? "No mesh files (\(kinds)) in “\(u.lastPathComponent)”."
+                                        : "No mesh files (\(kinds)) in \(empty.count) of the folders.")
+        }
+        if let j = listed.first {
+            out.append(listed.count == 1 ? "“\(j.fileName)” is on the list already."
+                                         : "\(listed.count) files are on the list already.")
+        }
+        return out.joined(separator: " ")
+    }
+
     func add(urls: [URL]) {
         var files: [URL] = []
+        var other: [URL] = []       // no meshes
+        var empty: [URL] = []       // folders without any
+        var listed: [Job] = []      // on the list already
+        let before = jobs
         let fm = FileManager.default
         for u in urls {
             var isDir: ObjCBool = false
             if fm.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue {
+                let had = files.count
                 if let en = fm.enumerator(at: u, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
                     for case let f as URL in en where Self.acceptedExtensions.contains(f.pathExtension.lowercased()) {
                         files.append(f)
                     }
                 }
+                if files.count == had { empty.append(u) }
             } else if Self.acceptedExtensions.contains(u.pathExtension.lowercased()) {
                 files.append(u)
+            } else {
+                other.append(u)
             }
         }
         var firstNew: Job?
         for f in files {
-            if jobs.contains(where: { $0.url.standardizedFileURL == f.standardizedFileURL && $0.status != .done }) { continue }
+            if let have = jobs.first(where: { $0.url.standardizedFileURL == f.standardizedFileURL && $0.status != .done }) {
+                if before.contains(where: { $0 === have }) && !listed.contains(where: { $0 === have }) {
+                    listed.append(have)
+                    readAnew(have)      // (one that couldn't be read then: adding it again asks for another try)
+                }
+                continue
+            }
             let job = Job(url: f)
             job.fileSize = (try? f.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
             watch(job)
@@ -787,7 +953,16 @@ final class AppModel: ObservableObject {
             if firstNew == nil { firstNew = job }
             inspect(job)
         }
-        if let j = firstNew { selection = j.id }
+        if let j = firstNew ?? listed.first { selection = j.id }
+        say(Self.leftOut(other: other, empty: empty, listed: listed))
+    }
+
+    /// Try again, for a file that couldn't be read: it may have been mended or put back, or the Mac was short of memory then.
+    func readAnew(_ job: Job) {
+        guard !job.readable, job.status == .failed else { return }
+        job.readable = true
+        reread(job)
+        job.reinspecting = false        // (its first real reading: it converts by itself if that is set)
     }
 
     func openPanel() {
@@ -836,21 +1011,33 @@ final class AppModel: ObservableObject {
         let partDir = previewDir.appendingPathComponent("\(job.id.uuidString)-parts-\(stamp)", isDirectory: true)
         let s = settings
         var args = ["inspect", job.url.path, "--json", "--preview", prev.path, "--part-previews", partDir.path,
-                    "--repair", s.repair.rawValue, "--layout", s.plateLayout.rawValue,
-                    "--touching-parts", job.touchingChoice ?? "ask"]
+                    "--repair", engineRepair, "--layout", s.plateLayout.rawValue,
+                    "--touching-parts", job.touchingChoice ?? "ask", "--suits"]
         if !s.removeDebris { args.append("--keep-debris") }
         if job.mergeOverlaps { args.append("--merge-overlaps") }
         guard let t = EngineTask(arguments: args) else {
             job.status = .failed
             job.error = AppModel.engineMissingMessage
+            job.readable = false        // (not read yet: trying again reads it first)
             engineMissing = true
             return
         }
+        if engineMissing { engineMissing = false }
         job.task = t
         job.stage = ""
         job.progress = 0
+        // With --suits the engine goes on for a moment after the result, judging which preset suits the file (its
+        // "suits" event). The file counts as read at the result: the task then only waits for that answer.
+        var finishedReading = false
+        var readEnded: (Int32) -> Void = { _ in }
         t.onEvent = { [weak self, weak job] ev in
             guard let self, let job else { return }
+            if finishedReading {
+                if ev["event"] as? String == "suits", job.hintTask === t {
+                    job.sculpted = (ev["preset"] as? String) == "smooth"
+                }
+                return
+            }
             if ev["event"] as? String == "stage" {
                 // what the mesh check is doing right now
                 job.stage = ev["stage"] as? String ?? ""
@@ -866,6 +1053,8 @@ final class AppModel: ObservableObject {
                     job.bboxSize = zip(bb[1], bb[0]).map { $0 - $1 }
                 }
                 job.meshCheck = MeshCheck(event: ev["mesh_check"])
+                // (the unit's note too, also when the file is read again: it was lost then)
+                self.sayUnit(job)
                 // groups of 3MF parts that touch each other (their names)
                 job.touching = (ev["touching"] as? [[String: Any]] ?? []).compactMap { g in
                     (g["names"] as? [Any]).map { $0.map { "\($0)" } }
@@ -880,14 +1069,31 @@ final class AppModel: ObservableObject {
                                        bboxSize: size,
                                        inputPreview: (e["preview"] as? String).map { URL(fileURLWithPath: $0) })
                     }
-                    job.split = self.settings.splitParts && self.settings.plateLayout == .parts
+                    job.split = (job.splitChoice ?? self.settings.splitParts) && self.splitAvailable
                     job.selectedPart = 0
+                }
+                if !t.cancelled && self.jobs.contains(where: { $0 === job }) {
+                    finishedReading = true
+                    job.hintTask = t
+                    readEnded(0)
+                    // (each holds its mesh in memory: a hint less, not a slower app)
+                    let judging = self.jobs.filter { $0.hintTask != nil }
+                    if judging.count > Self.judgingLimit, let oldest = judging.first { Self.stopJudging(oldest) }
                 }
             } else if ev["event"] as? String == "error" {
                 AppModel.takeError(job, ev)
             }
         }
         t.onExit = { [weak self, weak job] status, _ in
+            guard let self else { return }
+            if finishedReading {
+                // read long ago; however its judging ended
+                if let job, job.hintTask === t { job.hintTask = nil }
+                return
+            }
+            readEnded(status)
+        }
+        readEnded = { [weak self, weak job] status in
             guard let self else { return }
             guard let job, self.jobs.contains(where: { $0 === job }) else {
                 // removed from the list while it was being read
@@ -903,6 +1109,9 @@ final class AppModel: ObservableObject {
                 if !job.touching.isEmpty && job.touchingChoice == nil {
                     // ask whether to keep the touching parts separate (then convert)
                     self.askTouching(job)
+                } else if self.unitIsOdd(job) && job.unitChoice == nil {
+                    // ask which unit it was made in (then convert)
+                    self.askUnit(job)
                 } else if job.convertAfterRead
                             || (self.settings.convertOnDrop && job.mergeError == nil && !job.reinspecting) {
                     // not converted on its own after a merge failed or when read again
@@ -926,9 +1135,14 @@ final class AppModel: ObservableObject {
                 job.status = .failed
                 job.readable = false
                 if job.error == nil {
-                    job.error = t.signaled && status == SIGKILL
-                        ? "macOS stopped reading this file, most likely because it is too big for the free memory. Close other apps and try again."
-                        : "This file couldn't be read. It may be damaged, or not a 3D mesh."
+                    if t.signaled && status == SIGKILL {
+                        job.error = "macOS stopped reading this file, most likely because it is too big for the free memory. Close other apps and try again."
+                    } else if status != 0 {
+                        // (a file that is damaged is told by the engine itself: this is the engine ending without a word)
+                        job.error = "This file couldn't be read: the converter stopped unexpectedly. Try again; if it happens again, the file may be damaged."
+                    } else {
+                        job.error = "This file couldn't be read. It may be damaged, or not a 3D mesh."
+                    }
                 }
             }
         }
@@ -937,6 +1151,7 @@ final class AppModel: ObservableObject {
             job.reinspecting = false
             job.convertAfterRead = false
             job.status = .failed
+            job.readable = false
             job.error = "The converter couldn't start (\(error.localizedDescription)). Try reinstalling Mesh Mix-S2C."
         }
     }
@@ -972,6 +1187,180 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The unit a file's numbers are in: the one its kind states, else its own answer, if the app had to ask, else the Units
+    /// setting.
+    func fileUnit(_ job: Job) -> OutputUnit { job.unit(settings) }
+
+    /// Whether the mesh check found the model so small that millimeters are unlikely, in a file that doesn't state its
+    /// unit, while Units is still at millimeters (someone who changed it has answered already). The answer is a label:
+    /// the engine finds the same faces whatever it is, and writes the STEP in that unit.
+    func unitIsOdd(_ job: Job) -> Bool {
+        guard Self.noUnit.contains(job.ext), settings.unit == .mm, job.meshCheck != nil, let size = job.bboxSize?.max() else { return false }
+        return size > 0 && size <= Self.askUnitBelow
+    }
+
+    /// Whether the Mesh view offers "Change Unit…": for a file the app asks about, and for one that has an answer.
+    func unitCanChange(_ job: Job) -> Bool { unitIsOdd(job) || job.unitChoice != nil }
+
+    private func askUnit(_ job: Job) {
+        unitWaiting.append(job)
+        if unitWaiting.count == 1 {
+            DispatchQueue.main.async { [weak self] in self?.askNextUnit() }
+        }
+    }
+
+    private func askNextUnit() {
+        while let job = unitWaiting.first {
+            if jobs.contains(where: { $0 === job }) && job.unitChoice == nil && job.status == .ready && unitIsOdd(job) {
+                // (all as small that are ready and unanswered are asked about once)
+                let same = [job] + jobs.filter { $0 !== job && $0.status == .ready && $0.unitChoice == nil && unitIsOdd($0) }
+                let choice = SelfTest.isActive ? settings.unit : askUnitAlert(same)
+                for j in same { setUnitChoice(j, choice, convert: settings.convertOnDrop) }
+            }
+            unitWaiting.removeFirst()
+        }
+    }
+
+    /// Models so small that millimeters are unlikely: which unit were they made in? One answer for all of them.
+    private func askUnitAlert(_ group: [Job]) -> OutputUnit {
+        guard let job = group.first, let size = job.bboxSize?.max() else { return settings.unit }
+        let more = group.count - 1
+        let n = String(format: "%.3g", size)
+        let a = NSAlert()
+        a.messageText = "“\(job.fileName)” is \(n) units across"
+        a.informativeText = "Is that \(n) mm, \(n) inches (\(String(format: "%.3g", size * 25.4)) mm) or \(n) meters "
+            + "(\(String(format: "%.4g", size * 1000)) mm)? The file doesn't say.\n\n"
+            + (more > 0 ? "\(more) more file\(more > 1 ? "s" : "") just added \(more > 1 ? "are" : "is") as small: the answer counts for all of them. "
+                        : "The answer counts for this file alone. ")
+            + "You can change it later in the Mesh view."
+        // the first button is the default (Return)
+        a.addButton(withTitle: "Millimeters")
+        a.addButton(withTitle: "Inches")
+        a.addButton(withTitle: "Meters")
+        switch a.runModal() {
+        case .alertSecondButtonReturn: return .in
+        case .alertThirdButtonReturn: return .m
+        default: return .mm
+        }
+    }
+
+    /// The Mesh view's "Change Unit…".
+    func askUnitAgain(_ job: Job) {
+        guard job.bboxSize != nil, !job.status.isBusy, job.status != .queued else { return }
+        setUnitChoice(job, askUnitAlert([job]))
+    }
+
+    /// The unit this one file was made in; every other file keeps the Units setting. A finished file goes back to Ready.
+    func setUnitChoice(_ job: Job, _ unit: OutputUnit, convert: Bool = false) {
+        guard !job.status.isBusy, job.status != .queued else { return }
+        let before = fileUnit(job)
+        if job.status == .done && unit != before {
+            if job.needsExport && !confirmDiscard(count: 1, action: "Change") { return }
+            discardPreviews(job.clearResults())
+            job.status = .ready
+            job.stage = ""
+        }
+        job.unitChoice = unit
+        sayUnit(job)
+        if convert { enqueue(job) }
+    }
+
+    /// The Units setting was changed: it counts for every file not converted yet, also for those the app had asked
+    /// about. (An answer that stayed on made a part in inches 25.4 times too small.)
+    func unitsChanged() {
+        for j in jobs {
+            j.unitChoice = nil
+            sayUnit(j)
+        }
+    }
+
+    /// How many files may hold their mesh while the engine judges which preset suits them (as INSPECT_LIMIT)
+    static let judgingLimit = 3
+
+    /// Whether to say that Smooth may suit this file better: the engine takes it for a sculpted shape, it is (or is
+    /// about to be) converted with CAD, and the hint hasn't been sent away.
+    func hintSmooth(_ job: Job) -> Bool {
+        job.sculpted == true && !job.hintDismissed && job.preset(settings) == .cad
+            && [.ready, .queued, .converting, .cancelled, .failed].contains(job.status)
+    }
+
+    /// Gives one file a preset of its own (nil: the chosen one again). A running conversion is stopped and started
+    /// again with it: a sculpture on CAD can run for hours. A finished file is converted again (asked first, when its result
+    /// isn't exported).
+    func setPresetChoice(_ job: Job, _ preset: Preset?) {
+        if job.status == .done {
+            if job.needsExport && !confirmDiscard(count: 1, action: "Convert") { return }
+            job.presetChoice = preset
+            discardPreviews(job.clearResults())
+            enqueue(job)
+            return
+        }
+        job.presetChoice = preset
+        if job.status == .converting {
+            job.startAgain = true
+            cancel(job)
+        }
+    }
+
+    func dismissHint(_ job: Job) { job.hintDismissed = true }
+
+    private static func stopJudging(_ job: Job) {
+        let t = job.hintTask
+        job.hintTask = nil
+        job.sculpted = nil
+        t?.cancel()
+    }
+
+    /// The mesh check's note on the size speaks of the largest side, as the question does (the check measures the
+    /// diagonal), and says what was answered (the check never hears of it).
+    private func sayUnit(_ job: Job) {
+        guard var mc = job.meshCheck, let size = job.bboxSize?.max() else { return }
+        let u = fileUnit(job)
+        let across = lengthText(size * (Self.millimeters[u] ?? 1)) + " across"
+        // (every row changed here is a note: the check's status stays as it is)
+        if Job.statedUnit[job.ext] != nil {
+            mc.issues = Self.withSize(mc.issues, problem: "The model is \(across)", result: "That is by the unit the file states.")
+        } else if size <= 0 || size > Self.askUnitBelow {
+            mc.issues = Self.withSize(mc.issues, problem: "The model is \(plainNumber(size)) units across", result: sizeAdvice(job, size))
+        } else {
+            let note = MeshIssue(code: "scale", count: 0, status: "note", problem: "The model is \(plainNumber(size)) units across",
+                                 result: "Read as \(u.title.lowercased()): \(across).", part: "")
+            mc.issues = mc.issues.filter { $0.code != "scale" } + [note]
+        }
+        job.meshCheck = mc
+    }
+
+    /// The rows with the note on the size, if there is one, in these words.
+    private static func withSize(_ issues: [MeshIssue], problem: String, result: String) -> [MeshIssue] {
+        issues.map { i in
+            i.code == "scale" ? MeshIssue(code: i.code, count: i.count, status: i.status, problem: problem, result: result, part: i.part) : i
+        }
+    }
+
+    /// For a very large model. (The check says to change Units if it was made in a smaller unit than millimeters: the app
+    /// offers none.)
+    private func sizeAdvice(_ job: Job, _ size: Double) -> String {
+        let u = fileUnit(job)
+        let across = lengthText(size * (Self.millimeters[u] ?? 1))
+        return "Read as \(u.title.lowercased()): \(across) across. If that is too big, scale it in the program that made it."
+    }
+
+    /// The engine's warnings, which are written for its command line too, with advice that fits this window; nil: nothing is
+    /// left to say.
+    private func inTheAppsWords(_ job: Job, _ message: String, preset: Preset) -> String? {
+        // (the fault record lies in the app's temporary folder, where nobody finds it, and goes when the app is closed)
+        let text = message.replacingOccurrences(of: #" The details are in \S+\.faults\.json\."#, with: "", options: .regularExpression)
+        if text.contains("change Units in the settings") {
+            // (someone who has said which unit the file is in isn't told to go and set one)
+            if job.unitChoice != nil || Job.statedUnit[job.ext] != nil || settings.unit != .mm { return nil }
+            if text.contains("smaller unit"), let size = job.bboxSize?.max() {
+                return "The model is \(plainNumber(size)) units across. " + sizeAdvice(job, size)
+            }
+        }
+        let advice = preset == .smooth ? "Move the slider toward Better, or try CAD." : "The other preset, Smooth, may do better."
+        return text.replacingOccurrences(of: "Try a higher quality, or another preset.", with: advice)
+    }
+
     /// Groups of part names as one line ("A, B; C, D"), the first `limit`
     /// names only and "and N more" after them: a 3MF of 334 touching parts
     /// listed them all, and the alert's buttons were off the screen.
@@ -994,9 +1383,10 @@ final class AppModel: ObservableObject {
         let separate = splitAvailable ? "one STEP file each" : "separate solids in one STEP file"
         let a = NSAlert()
         a.messageText = "Parts that touch"
-        a.informativeText = "In “\(job.fileName)”, these parts touch each other: \(groups).\n\n"
-            + "Keep them as separate parts (\(separate)), or merge them into one solid? "
-            + "You can change this later in the Mesh view."
+        var text = "In “\(job.fileName)”, these parts touch each other: \(groups).\n\n"
+        text += "Keep them as separate parts (\(separate)), or merge them into one solid?\n\n"
+        text += "You can change this later in the Mesh view."
+        a.informativeText = text
         // the first button is the default (Return)
         a.addButton(withTitle: "Split to Parts")
         a.addButton(withTitle: "Merge Into One")
@@ -1026,6 +1416,7 @@ final class AppModel: ObservableObject {
 
     /// Reads the file again with the current choices (results are dropped).
     private func reread(_ job: Job, convert: Bool = false) {
+        Self.stopJudging(job)
         discardPreviews(job.clearResults())
         // the old previews of the file and its parts (and their folder)
         var old: [URL?] = [job.inputPreview] + job.partList.map { $0.inputPreview }
@@ -1050,7 +1441,7 @@ final class AppModel: ObservableObject {
         inspect(job)
     }
 
-    /// Mesh repair, Remove debris or the 3MF layout changed: files that
+    /// Remove debris or the 3MF layout changed: files that
     /// aren't converted yet are checked again, so the Mesh view shows what
     /// will happen.
     func recheck() {
@@ -1063,8 +1454,9 @@ final class AppModel: ObservableObject {
     func saveFixedMesh(_ job: Job, to dest: URL, completion: @escaping (String?) -> Void) {
         let s = settings
         var args = ["fix", job.url.path, "-o", dest.path, "--json",
-                    "--repair", s.repair.rawValue,
-                    "--layout", s.plateLayout.rawValue]
+                    "--repair", engineRepair,
+                    "--layout", s.plateLayout.rawValue,
+                    "--unit", fileUnit(job).rawValue]
         if !s.removeDebris { args.append("--keep-debris") }
         if job.mergeOverlaps { args.append("--merge-overlaps") }
         if !job.touching.isEmpty { args += ["--touching-parts", job.touchingChoice ?? "split"] }
@@ -1100,7 +1492,10 @@ final class AppModel: ObservableObject {
     /// Stops every engine: conversions, files being read and fixed meshes
     /// being saved (the app is quitting).
     func shutdown() {
-        for j in jobs { j.task?.cancel() }
+        for j in jobs {
+            j.task?.cancel()
+            j.hintTask?.cancel()
+        }
         for t in fixTasks { t.cancel() }
     }
 
@@ -1112,12 +1507,14 @@ final class AppModel: ObservableObject {
         let ext = multi ? "3mf" : "stl"
         let p = NSSavePanel()
         p.message = "Save the fixed mesh"
-        p.allowedContentTypes = (multi ? ["3mf", "stl"] : ["stl", "3mf"]).compactMap { UTType(filenameExtension: $0) }
+        // (a 3MF states the unit of its numbers: the engine writes in the one it is given, see saveFixedMesh)
+        let kinds: [String] = multi ? ["3mf", "stl"] : ["stl", "3mf"]
+        p.allowedContentTypes = kinds.compactMap { UTType(filenameExtension: $0) }
         p.directoryURL = job.url.deletingLastPathComponent()
         p.nameFieldStringValue = "\(job.name) (fixed).\(ext)"
         p.canCreateDirectories = true
         guard p.runModal() == .OK, let chosen = p.url else { return }
-        let dest = ["stl", "3mf"].contains(chosen.pathExtension.lowercased()) ? chosen : chosen.appendingPathExtension(ext)
+        let dest = kinds.contains(chosen.pathExtension.lowercased()) ? chosen : chosen.appendingPathExtension(ext)
         job.savingFixedMesh = true
         saveFixedMesh(job, to: dest) { [weak job] err in
             job?.savingFixedMesh = false
@@ -1154,6 +1551,8 @@ final class AppModel: ObservableObject {
     }
 
     func reconvert(_ job: Job) {
+        guard !job.status.isBusy, job.status != .queued else { return }
+        if job.needsExport && !confirmDiscard(count: 1, action: "Convert") { return }
         discardPreviews(job.clearResults())
         enqueue(job)
     }
@@ -1162,7 +1561,9 @@ final class AppModel: ObservableObject {
     /// back to Ready, so it can be converted the new way.
     func setSplit(_ job: Job, _ on: Bool) {
         guard job.canSplit, job.split != on, !job.status.isBusy, job.status != .queued, !on || splitAvailable else { return }
+        if job.needsExport && !confirmDiscard(count: 1, action: "Change") { return }
         job.split = on
+        job.splitChoice = on
         job.selectedPart = 0
         if job.status == .done {
             discardPreviews(job.clearResults())
@@ -1175,13 +1576,18 @@ final class AppModel: ObservableObject {
     /// plate is kept together).
     var splitAvailable: Bool { settings.plateLayout == .parts }
 
-    /// The Settings default changed: files that aren't converted yet follow it.
+    /// The Settings default changed: files that aren't converted yet follow it, also those with a choice of their own (as with
+    /// Units: the later word counts).
     func applySplitDefault() {
+        for j in jobs where j.status != .done { j.splitChoice = nil }
         for j in jobs where j.canSplit && [.ready, .failed, .cancelled].contains(j.status) {
             j.split = settings.splitParts && splitAvailable
             j.selectedPart = 0
         }
     }
+
+    /// "Files at once" was changed: more of the waiting files may start now (fewer: the running ones go on).
+    func startWaiting() { pump() }
 
     private func pump() {
         let limit = max(1, settings.parallelJobs)
@@ -1218,6 +1624,11 @@ final class AppModel: ObservableObject {
         return (sameNameSibling && ext != "stl") ? "\(job.name) (\(ext.uppercased()))" : job.name
     }
 
+    /// A typed file name without the ending the app adds itself ("Bracket.step" was saved as "Bracket.step.step").
+    static func withoutStep(_ name: String) -> String {
+        name.replacingOccurrences(of: #"\.(step|stp)\s*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+    }
+
     static func safeFileName(_ s: String) -> String {
         let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
         let cleaned = s.unicodeScalars.map { bad.contains($0) ? "-" : String($0) }.joined()
@@ -1228,8 +1639,9 @@ final class AppModel: ObservableObject {
     private func start(_ job: Job) {
         let s = settings
         let stamp = nextStamp()
-        // the settings this run uses (for the "Auto used" mark and reports)
-        job.runSettings = RunSettings(s, triangles: job.triangles)
+        // the settings this run uses (for reports)
+        let preset = job.preset(s)
+        job.runSettings = RunSettings(s, triangles: job.triangles, unit: fileUnit(job), preset: preset)
         // The STEP files go into the app's temporary folder first; nothing is
         // saved next to the originals until the user exports.
         let resultDir = previewDir.appendingPathComponent("results/\(job.id.uuidString)-\(stamp)", isDirectory: true)
@@ -1244,10 +1656,10 @@ final class AppModel: ObservableObject {
             ? job.partList.map { previewDir.appendingPathComponent("\(job.id.uuidString)-part\($0.index)-out-\(stamp).mmmp") }
             : []
         var args = ["convert", job.url.path, "-o", out.path, "--json",
-                    "--preset", s.preset.rawValue,
-                    "--repair", s.repair.rawValue,
-                    "--unit", s.unit.rawValue,
-                    "--quality", String(format: "%.3f", s.quality(for: job.triangles)),
+                    "--preset", preset.rawValue,
+                    "--repair", engineRepair,
+                    "--unit", fileUnit(job).rawValue,
+                    "--quality", String(format: "%.3f", s.quality(for: job.triangles, preset: preset)),
                     "--layout", s.plateLayout.rawValue,
                     "--preview", prev.path]
         if job.isSplit {
@@ -1256,7 +1668,12 @@ final class AppModel: ObservableObject {
             for u in partPreviews { args += ["--part-preview", u.path] }
         }
         if !s.removeDebris { args.append("--keep-debris") }
-        if s.useCustomTolerance && s.customTolerance > 0 { args += ["--tolerance", String(s.customTolerance)] }
+        if s.useCustomTolerance && s.customTolerance > 0 {
+            // (typed in the Units setting's unit; the engine reads it in the file's own: 0.05 mm was 1.27 mm for a file
+            // answered "inches")
+            let typed = Self.millimeters[s.unit] ?? 1, own = Self.millimeters[fileUnit(job)] ?? 1
+            args += ["--tolerance", String(s.customTolerance * typed / own)]
+        }
         if s.maxFaces > 0 { args += ["--max-faces", String(s.maxFaces)] }
         if job.mergeOverlaps { args.append("--merge-overlaps") }
         if !job.touching.isEmpty { args += ["--touching-parts", job.touchingChoice ?? "split"] }
@@ -1271,18 +1688,21 @@ final class AppModel: ObservableObject {
         job.startedAt = Date()
         job.task = t
         var gotResult = false
-        t.onEvent = { [weak job] ev in
+        t.onEvent = { [weak self, weak job] ev in
             guard let job else { return }
             switch ev["event"] as? String {
             case "stage":
-                job.stage = ev["stage"] as? String ?? ""
+                // (a name of ours, no user's word)
+                job.stage = (ev["stage"] as? String ?? "").replacingOccurrences(of: " (stl2curves)", with: "")
                 if let p = ev["progress"] as? Double { job.progress = max(job.progress, p) }
             case "progress":
                 if let p = ev["progress"] as? Double { job.progress = max(job.progress, p) }
             case "log":
-                if let m = ev["message"] as? String { job.log.append(m) }
+                if let m = ev["message"] as? String { job.log.append(LogLine(text: m, own: (ev["own"] as? Bool) == true)) }
             case "warning":
-                if let m = ev["message"] as? String { job.warnings.append(m) }
+                if let m = ev["message"] as? String, let said = self?.inTheAppsWords(job, m, preset: preset) {
+                    job.warnings.append(said)
+                }
             case "error":
                 AppModel.takeError(job, ev)
             case "part":
@@ -1298,7 +1718,9 @@ final class AppModel: ObservableObject {
                 gotResult = true
                 job.result = ConversionResult(event: ev)
                 job.usedPreset = Preset(rawValue: ev["preset"] as? String ?? "")
-                if let mc = MeshCheck(event: ev["mesh_check"]) { job.meshCheck = mc }
+                if let mc = MeshCheck(event: ev["mesh_check"]) {
+                    job.meshCheck = mc.afterConverting(before: job.meshCheck, unit: job.resultUnit(s))
+                }
             default: break
             }
         }
@@ -1315,7 +1737,12 @@ final class AppModel: ObservableObject {
             job.task = nil
             if t.cancelled {
                 job.status = .cancelled
-                job.stage = "Cancelled"
+                job.stage = "Stopped"
+                if job.startAgain {
+                    // (stopped to be converted with another preset)
+                    job.startAgain = false
+                    self.enqueue(job)
+                }
             } else if status == 0 && gotResult {
                 job.status = .done
                 job.progress = 1
@@ -1327,7 +1754,7 @@ final class AppModel: ObservableObject {
                 if job.error == nil {
                     job.error = AppModel.crashMessage(status: status, signaled: t.signaled)
                     let lastLine = stderr.split(separator: "\n").last.map(String.init) ?? ""
-                    if !lastLine.isEmpty { job.log.append("Converter output: \(lastLine)") }
+                    if !lastLine.isEmpty { job.log.append(LogLine(text: "Converter output: \(lastLine)", own: false)) }
                 }
             }
             self.pump()
@@ -1351,18 +1778,20 @@ final class AppModel: ObservableObject {
             case SIGKILL:
                 return "macOS stopped the conversion, most likely because the Mac ran low on memory. Convert one file at a time (Advanced → Files at once), or with Smooth move the detail slider toward Faster."
             case SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE:
-                return "The converter crashed on this file. Try another preset, or set Mesh repair to Thorough under Advanced."
+                return "The converter crashed on this file. Try the other preset."
             default:
                 return "The conversion was stopped unexpectedly (signal \(status))."
             }
         }
         if status == 0 { return "The converter finished without saving a STEP file. Convert the file again." }
-        return "The converter stopped unexpectedly (code \(status)). Convert the file again; if it keeps failing, try another preset."
+        return "The converter stopped unexpectedly (code \(status)). Convert the file again; if it keeps failing, try the other preset."
     }
 
     /// The engine's error event: what went wrong, why, and the details.
     static func takeError(_ job: Job, _ ev: [String: Any]) {
-        job.error = friendly(ev["message"] as? String)
+        // (the engine saves into the app's own folder; the user picks one only when exporting)
+        let said = friendly(ev["message"] as? String)
+        job.error = said?.replacingOccurrences(of: " Choose another output folder in Save STEP files to.", with: "")
         job.errorReason = ev["reason"] as? String
         job.errorDetails = ev["details"] as? String
     }
@@ -1379,7 +1808,7 @@ final class AppModel: ObservableObject {
     func cancel(_ job: Job) {
         if job.status == .queued {
             job.status = .cancelled
-            job.stage = "Cancelled"
+            job.stage = "Stopped"
             return
         }
         job.task?.cancel()
@@ -1389,9 +1818,47 @@ final class AppModel: ObservableObject {
         for j in jobs where j.status == .queued || j.status == .converting { cancel(j) }
     }
 
+    /// Taking a file off the list while it converts: the Delete key did it at once, however long the file had worked.
+    private func confirmStop(_ job: Job) -> Bool {
+        if SelfTest.isActive { return true }
+        let a = NSAlert()
+        a.messageText = "This file is still being converted"
+        a.informativeText = "If you remove “\(job.fileName)”, its conversion stops and you would have to start it again."
+        a.addButton(withTitle: "Keep Converting")
+        a.addButton(withTitle: "Stop and Remove")
+        return a.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Quitting the app or installing an update ends what is being converted and deletes what isn't exported: asks, when there
+    /// is any. `doing` begins the question ("Quit"), `stay` and `go` are its buttons.
+    func confirmLeaving(_ doing: String, stay: String, go: String) -> Bool {
+        let n = unexportedJobs.count
+        let busy = jobs.filter { $0.status == .converting || $0.status == .queued }.count
+        if SelfTest.isActive || (n == 0 && busy == 0) { return true }
+        let a = NSAlert()
+        var lost: [String] = []
+        if n > 0 { a.messageText = n == 1 ? "\(doing) without exporting?" : "\(doing) without exporting \(n) files?" }
+        if busy > 0 {
+            a.messageText = busy == 1 ? "\(doing) while a file is still converting?" : "\(doing) while \(busy) files are still converting?"
+            lost.append(busy == 1 ? "The conversion stops, and nothing of it is kept." : "The conversions stop, and nothing of them is kept.")
+        }
+        if n == 1 {
+            lost.append("A converted file hasn't been exported yet and would be deleted: you'd have to convert it again.")
+        } else if n > 1 {
+            lost.append("\(n) converted files haven't been exported yet and would be deleted: you'd have to convert them again.")
+        }
+        a.informativeText = lost.joined(separator: " ")
+        a.addButton(withTitle: stay)
+        a.addButton(withTitle: go)
+        return a.runModal() == .alertSecondButtonReturn
+    }
+
     func remove(_ job: Job) {
+        if job.status == .converting && !confirmStop(job) { return }
+        // (asked also about a file that got finished while the question above was open)
         if job.needsExport && !confirmDiscard(count: 1, action: "Remove") { return }
         job.task?.cancel()
+        Self.stopJudging(job)
         jobWatchers[job.id] = nil
         jobs.removeAll { $0.id == job.id }
         if selection == job.id { selection = jobs.first?.id }
@@ -1407,7 +1874,10 @@ final class AppModel: ObservableObject {
         let done = jobs.filter { $0.status == .done }
         let unexported = done.filter { $0.needsExport }.count
         if unexported > 0 && !confirmDiscard(count: unexported, action: "Remove") { return }
-        for j in done { jobWatchers[j.id] = nil }
+        for j in done {
+            jobWatchers[j.id] = nil
+            Self.stopJudging(j)     // (off the list, nothing else would end it)
+        }
         // only the files asked about (others may have finished while asking)
         jobs.removeAll { j in done.contains { $0 === j } }
         if selectedJob == nil { selection = jobs.first?.id }
@@ -1425,15 +1895,37 @@ final class AppModel: ObservableObject {
         return a.runModal() == .alertSecondButtonReturn
     }
 
+    /// Those of a file's exported STEP files that still exist. When none does, the user is told, and the file counts as not
+    /// exported again (its result is still here).
+    private func stillThere(_ job: Job, _ files: [URL]) -> [URL] {
+        let there = files.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard there.isEmpty, let first = files.first else { return there }
+        for i in job.partList.indices {
+            if let u = job.partList[i].exportedURL, files.contains(u) { job.partList[i].exportedURL = nil }
+        }
+        if let u = job.exportedURL, files.contains(u) { job.exportedURL = nil }
+        objectWillChange.send()
+        let one = files.count == 1
+        let folder = first.deletingLastPathComponent().lastPathComponent
+        let a = NSAlert()
+        a.messageText = one ? "“\(first.lastPathComponent)” isn't in “\(folder)” any more" : "The \(files.count) exported files can't be found any more"
+        a.informativeText = one
+            ? "It was moved, renamed or deleted, or the drive isn't connected.\n\nThe converted file is still in the app, so you can export it again."
+            : "They were moved, renamed or deleted, or the drive isn't connected.\n\nThe converted files are still in the app, so you can export them again."
+        a.addButton(withTitle: "OK")
+        a.runModal()
+        return []
+    }
+
     func reveal(_ job: Job) {
-        let files = job.exportedFiles
+        let files = stillThere(job, job.exportedFiles)
         if !files.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(files) }
     }
 
     /// Shows one part's exported STEP file (or the file's only STEP).
     func revealCurrent(_ job: Job) {
         if let u = job.isSplit ? job.currentPart?.exportedURL : job.exportedURL {
-            NSWorkspace.shared.activateFileViewerSelecting([u])
+            if !stillThere(job, [u]).isEmpty { NSWorkspace.shared.activateFileViewerSelecting([u]) }
         } else {
             reveal(job)
         }
@@ -1441,7 +1933,7 @@ final class AppModel: ObservableObject {
 
     func openOutput(_ job: Job) {
         if let u = (job.isSplit ? job.currentPart?.exportedURL : job.exportedURL) ?? job.exportedFiles.first {
-            NSWorkspace.shared.open(u)
+            if !stillThere(job, [u]).isEmpty { NSWorkspace.shared.open(u) }
         }
     }
 
@@ -1465,7 +1957,7 @@ final class AppModel: ObservableObject {
     }
 
     func exportURL(for item: ExportItem) -> URL {
-        outputDirectory(for: item.job).appendingPathComponent(Self.safeFileName(item.name) + ".step")
+        outputDirectory(for: item.job).appendingPathComponent(Self.safeFileName(Self.withoutStep(item.name)) + ".step")
     }
 
     /// Copies the converted files to their destinations. Runs the file work

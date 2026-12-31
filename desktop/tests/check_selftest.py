@@ -1,7 +1,8 @@
 """Checks the report of a self-test run (MMM_SELFTEST) and exits non-zero
 when something went wrong.
 
-    python check_selftest.py OUTPUT_DIR [--convert-only] [--expect-update available|current]
+    python check_selftest.py OUTPUT_DIR [--convert-only] [--expect-update available|current] [--expect-fusion-addin]
+        [--expect-freecad-addon]
 
 Works for the Windows/Linux app and the Mac app (same report format).
 """
@@ -41,6 +42,10 @@ def main():
     ap.add_argument("dir")
     ap.add_argument("--convert-only", action="store_true")
     ap.add_argument("--expect-update", default=None)
+    ap.add_argument("--expect-fusion-addin", action="store_true",
+                    help="the Mac app: install, update and remove of the Fusion add-in into a stand-in folder")
+    ap.add_argument("--expect-freecad-addon", action="store_true",
+                    help="install, update and remove of the FreeCAD add-on into a stand-in folder (Windows and Linux)")
     args = ap.parse_args()
     with open(os.path.join(args.dir, "report.json"), encoding="utf-8") as fh:
         report = json.load(fh)
@@ -105,7 +110,7 @@ def main():
         if not broken or broken[0].get("readable", False) is not False or broken[0]["status"] != "Failed" \
                 or not broken[0].get("error"):
             fail(problems, f"the broken file wasn't reported as unreadable: {broken}")
-        if "cancel" in ev and ev["cancel"].get("status") != "Cancelled":
+        if "cancel" in ev and ev["cancel"].get("status") not in ("Stopped", "Cancelled"):     # (the Mac's word)
             fail(problems, f"cancel didn't work: {ev['cancel']}")
         if any(j["status"] == "Done" for j in ev.get("finished", {}).get("jobs", [])):
             fail(problems, "Clear finished left converted files in the list")
@@ -115,6 +120,36 @@ def main():
             fail(problems, f"update check: expected {args.expect_update}, got {u}")
         else:
             print("update check:", u)
+    sculpted = ev.get("sculpted")
+    if sculpted is not None:
+        added = {j["file"] for j in ev.get("inspected", {}).get("jobs", []) if j.get("readable")}
+        want = {n for n in added if n.startswith("organic")}
+        if set(sculpted["files"]) != want:
+            fail(problems, f"Smooth was offered for {sculpted['files']}, not for {sorted(want)}")
+        else:
+            print("offered Smooth:", sculpted["files"])
+    colors = ev.get("colors")       # (the Windows/Linux app: the Mac app has no such view)
+    if colors is not None:
+        if not colors.get("legend") or sum(n for _, n in colors["legend"]) != colors.get("faces"):
+            fail(problems, f"the colors by kind of surface: {colors}")
+        else:
+            print("kinds of surface:", colors["file"], ", ".join(f"{k} {n}" for k, n in colors["legend"]))
+    if args.expect_fusion_addin:
+        f = ev.get("fusion-addin")
+        if f is None:
+            fail(problems, "the Fusion add-in test didn't run")
+        elif f.get("ok") is not True:
+            fail(problems, f"the Fusion add-in test failed: {f.get('problems')}")
+        else:
+            print("Fusion add-in:", f.get("bundled_version"), sorted(f.get("steps", {})))
+    if args.expect_freecad_addon:
+        f = ev.get("freecad-addon")
+        if f is None:
+            fail(problems, "the FreeCAD add-on test didn't run")
+        elif f.get("ok") is not True:
+            fail(problems, f"the FreeCAD add-on test failed: {f.get('problems')}")
+        else:
+            print("FreeCAD add-on:", f.get("bundled_version"), sorted(f.get("steps", {})))
     shots = sorted(glob.glob(os.path.join(args.dir, "*.png")))
     if len(shots) < 5:
         fail(problems, f"only {len(shots)} screenshots")

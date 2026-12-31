@@ -27,6 +27,10 @@ hidden = (
     + [
         "scipy.sparse.csgraph._validation",
         "scipy.spatial.transform._rotation_groups",
+        # (asked for by name at run time: mmm/fidelity.py _vtk_usable)
+        "vtkmodules.vtkCommonCore",
+        "vtkmodules.vtkCommonDataModel",
+        "vtkmodules.util.numpy_support",
         "pymeshfix",
         "pynanoinstantmeshes",
         "trimesh",

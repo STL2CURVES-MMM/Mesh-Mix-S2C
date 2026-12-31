@@ -1,3 +1,15 @@
+# Modified 2026-12-30 (EFF_AXES_AHEAD, standing on; speed only): one axis's test is a function of its own (_axis_read), and axes to come are tested in the workers (axesahead.py).
+# Modified 2026-12-29 (with EFF_THREAD_FIND=1, off by default): fewer points measured, fewer times (threadfind.py); it turns on EFF_CELLS_MARKED too.
+# Modified 2026-12-29 (EFF_CELLS_MARKED, off by default, speed only, the same rows): the scan's filled cells are counted by marking
+# them in a table instead of sorting them (_occupied).
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): a lead tried ahead (EFF_THREAD_POOL) is
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long product of motion summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-15 (with DESIGN_SCAN_FLATS=1, standing on: mms2c/__init__.py STANDING): _scan applies the never-a-scan rule
+# (fidelity.kind_of).
+# Modified 2026-12-03 (DESIGN_LEAD_FROM_MESH, off by default): the scan's shortest lead is read from the mesh's own
+# triangles round the axis instead of a fixed 0.15 (mm), and its other floors in file units go (_shortest_lead; fixed lengths).
 # Modified 2026-11-24 (profile surfaces; with EFF_ROTATED_ONCE=1, the same output): _landed_points takes rotation's reach from _land where it was just measured.
 # Modified 2026-11-24 (profile surfaces; with EFF_THREAD_POOL=1, the same output): _test_axis's lead trials are a module function (_try_lead), run on the worker pool with their rows joined in order.
 """Screw threads found from the surface's own screw motion, whatever made the mesh.
@@ -33,6 +45,9 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
+from . import axesahead, threadfind
+from .longsum import product
+from mmm import keptcheck
 
 # Reading
 READ_POINTS = 120000    # surface points a part is read through
@@ -118,7 +133,10 @@ SCAN_POINTS = 40000     # surface points the scan reads
 MAX_SCANS = 4           # hypotheses of a part the scan may run on, largest first
 SCAN_SHARE = 0.25       # of the largest hypothesis: one smaller than this gets no scan once a thread has been found on the part
 SCAN_LEADS = 700        # leads tried, evenly in ratio, from the shortest to the longest a thread on this ring can have
-SHORTEST_LEAD = 0.15    # mm: the shortest lead scanned for: below any printed or machined thread
+SHORTEST_LEAD = 0.15    # mm: the shortest lead scanned for: below any printed or machined thread (with DESIGN_LEAD_FROM_MESH
+                        # off; on, _shortest_lead reads it from the mesh: 0.15 in file units missed every inch thread, a
+                        # 1/4-20's lead being 0.05)
+LEAD_FROM_MESH = os.environ.get("DESIGN_LEAD_FROM_MESH") == "1"   # (2026-12-03, off by default) see _shortest_lead
 SCAN_TOP = 3            # dips tried
 DIP_SPAN = 0.15         # share of the lead: a dip in the scan is judged against the leads this far either side
 SCAN_MIN = 200          # leaning points a scan needs
@@ -190,7 +208,7 @@ def motion(X, N, w):
     """A surface's motion: axis direction c, a point on it, parameter p (lead = 2 pi |p|, its sign the hand), and the eigenvalues."""
     o = (X * w[:, None]).sum(0) / w.sum()
     M = np.c_[np.cross(X - o, N), N]
-    A = (M * w[:, None]).T @ M / w.sum()
+    A = product((M * w[:, None]).T, M) / w.sum()
     A11, A12, A22 = A[:3, :3], A[:3, 3:], A[3:, 3:]
     A22i = np.linalg.pinv(A22, rcond=1e-9)
     lam, Q = np.linalg.eigh(A11 - A12 @ A22i @ A12.T)
@@ -552,7 +570,8 @@ def _scan(S):
         from mmm.pipeline import auto_tolerance
         noise = float(fidelity.mesh_noise(S.V, S.F))
         tol = auto_tolerance(float(np.linalg.norm(np.ptp(S.V, axis=0))), "cad")
-        S._scan = fidelity.mesh_kind(SimpleNamespace(noise=noise, thin=fidelity.thin_share(S.V, S.F, noise), deflection=0.0), tol) == "scan"
+        M = SimpleNamespace(noise=noise, thin=fidelity.thin_share(S.V, S.F, noise), deflection=0.0)
+        S._scan = fidelity.kind_of(M, tol, np.asarray(S.V, float), np.asarray(S.F)) == "scan"
     return S._scan
 
 
@@ -967,7 +986,21 @@ def _occupied(rho, z, th, L, hand, cell):
     ph = (z - hand * L * th / (2 * math.pi)) / L
     k = np.minimum(((ph - np.floor(ph)) * PHASE_BINS).astype(np.intp), PHASE_BINS - 1)
     r = ((rho - rho.min()) / cell).astype(np.intp)
-    return np.unique(k * (int(r.max()) + 1) + r).size
+    rows = int(r.max()) + 1
+    at = k * rows + r
+    if _CELLS_MARKED and PHASE_BINS * rows <= len(at) and at.min() >= 0:
+        # (EFF_CELLS_MARKED: only how many different cells there are is asked, and every cell's number is a whole one below PHASE_BINS * rows, so marking each in a table of that
+        # size counts the same without sorting 40,000 numbers for each of some 1,400 leads. On a box of 268 triangles 3,415 counts took 2.6 s for 10.6, more than half of the whole
+        # search. Where the table would hold more cells than there are points, sorting stays: few points sort fast. So it does for a number below nought, which only a point
+        # that isn't finite could give)
+        filled = np.zeros(PHASE_BINS * rows, bool)
+        filled[at] = True
+        return int(np.count_nonzero(filled))
+    return np.unique(at).size
+
+
+SHARPEN_SHARED = os.environ.get("EFF_SHARPEN_SHARED", "0") == "1"       # speed only (2026-12-30): see surface_of
+_CELLS_MARKED = os.environ.get("EFF_CELLS_MARKED", "0") == "1" or threadfind.ON     # speed only (2026-12-29, off): see _occupied
 
 
 def _dips(rho, z, th, lo, hi, cell):
@@ -1106,7 +1139,7 @@ def _trials(S, X, N, c, a, jobs, rm, span, Dr0, flank0, taken, first_flanks):
     process's numbers and more than one trial (EFF_THREAD_POOL), else one after another here. The same rows either way."""
     if _THREAD_LOG:
         _trial_count(jobs)
-    if _THREAD_POOL and len(jobs) >= 2:
+    if _THREAD_POOL and len(jobs) >= 2 and not axesahead.busy[0]:
         from . import workers
         pool = workers.get(wait=False)
         if _THREAD_LOG:
@@ -1127,7 +1160,12 @@ def _trials(S, X, N, c, a, jobs, rm, span, Dr0, flank0, taken, first_flanks):
                 out = []
                 for (L, h, k), f in zip(jobs, futs):
                     try:
-                        out.extend(f.result() if faults.clean(f) else _try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks))
+                        ahead = f.result() if faults.clean(f) else None
+                        if ahead is None or keptcheck.ON:
+                            here = _try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks)
+                            if ahead is not None:
+                                keptcheck.same("thread leads ahead", ahead, here, f"lead {L:.4g}")
+                        out.extend(here if ahead is None else ahead)
                     except Exception as fault:
                         faults.caught(fault)
                         out.extend(_try_lead(S, X, N, c, a, L, h, k, rm, span, Dr0, flank0, taken, first_flanks))
@@ -1154,6 +1192,27 @@ def _trial_count(jobs):
 _THREAD_POOL = __import__("os").environ.get("EFF_THREAD_POOL", "1") == "1"   # (profile surfaces) an axis's lead trials on the worker pool, their rows joined in order (the same numbers)
 
 
+def _shortest_lead(S, c, a, rho, z):
+    """DESIGN_LEAD_FROM_MESH: the shortest lead this axis's surface can show, read from the mesh. A thread's lead is its period
+    along the axis, and the mesh samples that period with its triangles: drawing one period takes at least two triangles' axial
+    extents (two samples a period, Nyquist's bound; a V thread's coarsest mesh puts one triangle on each flank of a turn). So
+    the median axial extent of the triangles in the ring being scanned is a lower bound with a factor of two to spare below the
+    coarsest lead the mesh can show, in the file's own units at any scale. The ring: corners between the scanned points' least
+    and greatest radius about the axis, and within their span along it. With no triangle wholly in it, the surface sampler's
+    own spacing (S.spacing, from the part's area) stands in."""
+    V, F = np.asarray(S.V, float), np.asarray(S.F)
+    rel = V - a
+    h = rel @ c
+    r = np.linalg.norm(rel - np.outer(h, c), axis=1)
+    inside = (r >= float(rho.min())) & (r <= float(rho.max())) & (h >= float(z.min())) & (h <= float(z.max()))
+    tri = inside[F].all(axis=1)
+    if not tri.any():
+        return float(S.spacing)
+    ext = np.ptp(h[F[tri]], axis=1)
+    ext = ext[ext > 0]
+    return float(np.median(ext)) if len(ext) else float(S.spacing)
+
+
 def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     """Readings first, the scan on demand. Returns the rows, none of them a thread already found."""
     rho, z, th = scanned
@@ -1168,8 +1227,26 @@ def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     Dr0 = rotated(S, X, a, c)
     flank0 = np.abs(N @ c) >= LEAN
 
-    rows.extend(_trials(S, X, N, c, a, [(L, h, 0.0) for L, h in readings if fresh(L, h) and L >= 0.1], rm, span, Dr0, flank0,
-                        taken, first_flanks))
+    shortest = _shortest_lead(S, c, a, rho, z) if LEAD_FROM_MESH else SHORTEST_LEAD
+    if threadfind.ON:
+        # (the ridges first: gathered well, their lead is tried before the readings, and one that lands there tight needs no other, on part of a circle
+        # either: its moves are short, but the ridges have told the lead over all its turns. A taper is found from the straight lead: _try_lead)
+        shown, gathered, finest = threadfind.ridges(rho, z, th, shortest, min(6 * rm, max(span / MIN_WINDING, 2 * shortest)))
+        told = lambda r: sure(dict(r, sc=1.0)) and any(h == r["hand"] and abs(L - r["lead"]) < SAME_LEAD * L for L, h in shown)
+
+        def try_shown():
+            for i, (L, h) in enumerate(shown):
+                if fresh(L, h) and not any(h == h2 and abs(L - L2) < SAME_LEAD * L for L2, h2 in shown[:i]) and not any(told(r) for r in rows):
+                    rows.extend(_trials(S, X, N, c, a, [(L, h, 0.0)], rm, span, Dr0, flank0, taken, first_flanks))
+        if gathered >= threadfind.STRONG:
+            try_shown()
+        if any(told(r) for r in rows):
+            readings, may_scan = [], False
+        elif not shown:
+            # (no ridge going by twice or more: a lead that would have to is not there)
+            readings, may_scan = [(L, h) for L, h in readings if span / L < 2 or L < finest], False
+    rows.extend(_trials(S, X, N, c, a, [(L, h, 0.0) for L, h in readings if fresh(L, h) and L >= (shortest if LEAD_FROM_MESH else 0.1)],
+                        rm, span, Dr0, flank0, taken, first_flanks))
     # (a reading that passes on long moves and lands tight is sure. One that passes loosely, or only on short moves, may be near the true lead, not on it: the scan looks too. An axis
     # whose surfaces read leads that all failed outright has nothing near a thread to look round, and on parts with none, scanning such axes cost 10 s of every 27; an axis with no
     # reading at all, the whole part's or a stack of cones', is scanned as before, and every known thread only the scan finds came from one. A reading that failed only on how
@@ -1177,14 +1254,23 @@ def _test_axis(S, X, N, c, a, scanned, readings, taken, first_flanks, may_scan):
     # normals can't tell says nothing by failing: _untold)
     rho_mid = float(np.median(rho))
     near = not readings or any(verdict(r) or _went_round(r) or _untold(r, rho_mid) for r in rows)
+    if threadfind.ON:
+        if may_scan and near and gathered < threadfind.STRONG and not any(sure(r) for r in rows):
+            try_shown()
+        may_scan = False                    # (the ridges are the scan)
     if may_scan and near and not any(sure(r) for r in rows) and len(z) >= SCAN_MIN:
         # (straight, and with the plain slope of radius on z taken out, since a shank or a head can give a straight thread a false slope)
-        cell = max(0.02, 0.004 * rm)
+        if LEAD_FROM_MESH:
+            # (each floor in file units goes: the radius's share, the radius's multiple and the winding's span are the part's own)
+            cell = 0.004 * rm
+            longest = min(6 * rm, max(span / MIN_WINDING, 2 * shortest))
+        else:
+            cell = max(0.02, 0.004 * rm)
+            longest = min(max(6 * rm, 3.0), max(span / MIN_WINDING, 0.3))
         fit = float(np.polyfit(z, rho, 1)[0])
-        longest = min(max(6 * rm, 3.0), max(span / MIN_WINDING, 0.3))
         jobs = []
         for k0 in ((0.0, fit) if abs(fit) >= 0.004 else (0.0,)):
-            for L, h in _dips(rho - k0 * z, z, th, SHORTEST_LEAD, longest, cell):
+            for L, h in _dips(rho - k0 * z, z, th, shortest, longest, cell):
                 if fresh(L, h):
                     jobs.append((L, h, _best_taper(rho, z, th, L, h, cell, k0) if k0 else 0.0))
         rows.extend(_trials(S, X, N, c, a, jobs, rm, span, Dr0, flank0, taken, first_flanks))
@@ -1219,7 +1305,7 @@ def _same_thread(r, q):
     if r["hand"] != q["hand"] or abs(r["c"] @ q["c"]) < math.cos(math.radians(3)):
         return False
     off = r["a"] - q["a"]
-    if np.linalg.norm(off - (off @ r["c"]) * r["c"]) > 0.2 * max(r["rho"][0], q["rho"][0], 0.5):
+    if np.linalg.norm(off - (off @ r["c"]) * r["c"]) > 0.2 * (max(r["rho"][0], q["rho"][0]) if LEAD_FROM_MESH else max(r["rho"][0], q["rho"][0], 0.5)):
         return False
     if min(r["rho"][1], q["rho"][1]) <= max(r["rho"][0], q["rho"][0]):
         return False
@@ -1281,8 +1367,12 @@ def surface_of(V, F, seed=5):
     rng = np.random.default_rng(seed)
     area = float(0.5 * np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1).sum())
     S = Surface(V, F, math.sqrt(area / 400000), rng, 400000)
-    # (thousands of small queries: starting every core for each costs more than it brings)
+    # (thousands of small queries: starting every core for each costs more than it brings. The few big ones, 60,000 points for each move that sharpens a thread, are
+    # shared out among threads all the same: a bolt's took 3.9 s, and 1.2 so)
     S.workers = 1
+    S.big_shared = SHARPEN_SHARED
+    if threadfind.ON:
+        S.tree = threadfind.FarTree(S.tree, S.spacing)
     return S
 
 
@@ -1433,6 +1523,69 @@ def _joint_seeds(left, V=None, F=None):
     return out
 
 
+def _axis_read(S, V, F, ax, rng, may_first, may_later):
+    """The threads on one axis of motions: (their rows, whether its points were drawn). It reads only its arguments, and draws from rng 3 x TEST_POINTS and
+    3 x SCAN_POINTS numbers, or none: so an axis can be tested ahead of its turn (axesahead.py). may_first, may_later: whether the first look may scan, and those after it."""
+    out = []
+    c, a = ax["c"], ax["a"]
+    Fa = F
+    if ax["ring"]:
+        # (a thread small on a big part: all the samples on the triangles in its ring, or it is lost among the rest)
+        Fa = _in_ring(V, F, c, a, ax["ring"])
+        if len(Fa) < 30:
+            return out, False
+    Xt, Nt, _ = points(V, Fa, rng, TEST_POINTS)
+    Xa, Na, _ = points(V, Fa, rng, SCAN_POINTS)
+    # (the axis from the thread's crest and root bands where they hold one: on part of a circle the twisting surfaces read it a degree or two off)
+    c, a = _band_axis(Xt, Nt, c, a)
+    _, e1, e2 = frame(c)
+    v = Xa - a
+    z = v @ c
+    rad = v - np.outer(z, c)
+    rho = np.linalg.norm(rad, axis=1)
+    nz = np.abs(Na @ c)
+    nr = np.abs(np.einsum("ij,ij->i", Na, rad / np.maximum(rho, 1e-12)[:, None]))
+    # (a square thread's flanks are nearly flat rings, so they'd go with the real flat rings; but a real flat ring has no twist at all)
+    keep = ((nz < 0.985) & (nr < 0.985)) | ((nz >= 0.985) & (np.sqrt(np.maximum(1 - nz * nz - nr * nr, 0.0)) > FLAT_TWIST))
+    q, w, u = rho[keep], z[keep], np.arctan2(v[keep] @ e2, v[keep] @ e1)
+    Xq, Nq = Xa[keep], Na[keep]
+    if not len(q):
+        return out, True
+    taken = []
+    first_flanks = 0
+    for found in range(MAX_THREADS):
+        rows = _test_axis(S, Xt, Nt, c, a, (q, w, u), ax["readings"], taken, first_flanks, may_later if found else may_first)
+        if not rows:
+            break
+        # (longer moves first: short ones can't tell a lead from one near it, since they land close and rotation moves a steep flank about as far)
+        best = max(rows, key=lambda r: (verdict(r), r["sc"], r["sharp"], r["share"]))
+        if not verdict(best):
+            break
+        nc, na, nL, nk = _refined(S, Xt[best["member"]], Nt[best["member"]], best["c"], best["a"], best["lead"], best["hand"], best["k"], bool(best["k"]), best.get("cover"))
+        nk = _no_slight_taper(nk)
+        again = _judged(S, Xt, Nt, nc, na, nL, best["hand"], nk, float(q.max()), float(np.ptp(w)))
+        again["flank_twisted"] = max(again["flank_twisted"], first_flanks)
+        if verdict(again) and (again["sc"], again["sharp"]) >= (best["sc"], best["sharp"]):
+            best = again
+        best["ring"] = ax["ring"]
+        out.append(best)
+        taken.append((best["lead"], best["hand"]))
+        first_flanks = max(first_flanks, best["flank_twisted"])
+        if best["flank_members"] >= EXPLAINED * max(best["flank_twisted"], 1):
+            break
+        # (its flanks leave the scan and the test, so another thread on this axis can show: the other hand, or a crossing sweep. Only its flanks: bands land under any motion near the lead, and the
+        # patches left between crossing sweeps land under both, so taking them all, the other sweep lost its members too)
+        pick = np.linspace(0, len(Xq) - 1, min(len(Xq), 20000)).astype(int)
+        D3, Dr, _ = _land(S, Xq[pick], best)
+        mine = (Dr > TWIST_FLOOR * min(best["lead"], float(q.max()))) & (D3 <= REMOVE_RATIO * Dr) & (np.abs(Nq[pick] @ best["c"]) >= LEAN)
+        q, w, u, Xq, Nq = q[pick][~mine], w[pick][~mine], u[pick][~mine], Xq[pick][~mine], Nq[pick][~mine]
+        gone = best["member"] & best["flank"]
+        Xt, Nt = Xt[~gone], Nt[~gone]
+        if len(Xt) < MIN_MEMBERS or not len(q):
+            break
+    return out, True
+
+
 def motions(V, F, S=None, seed=5):
     """The threads of a mesh, as one row each: motion (c, a, lead, hand, k), ring, reach along the axis and how they were judged. Deterministic: its only randomness has a fixed seed."""
     V, F = np.asarray(V, float), np.asarray(F)
@@ -1449,16 +1602,47 @@ def motions(V, F, S=None, seed=5):
     whole = dict(c=c0, a=a0, n=-1, ring=None, readings=[])
     first = share0 >= WHOLE_FIRST and not any(same_axis(g["c"], g["a"], c0, a0, g["rho"]) for g in gs)
 
+    # (what the order of the axes reads of the threads found: all of them, or, looking ahead, as many as upto says)
+    upto = [None]
+    seen = lambda: out[:upto[0]]
+
+    asked = {}
+
+    def explained(r, X):
+        """_explains, asked once for each thread and points: looking ahead goes through the order again."""
+        if not axesahead.ON:
+            return _explains(S, r, X)
+        key = id(r), X.tobytes()        # (r stays in out)
+        if key not in asked:
+            asked[key] = _explains(S, r, X)
+        return asked[key]
+
     def in_turn():
-        if first:
+        nonlocal gs
+        if threadfind.ON:
+            # (the axis the surface's ridges gather best round first: a short thread's end faces tilted two readings six degrees, and both were tried in
+            # full before the true axis. The whole part's own is among them)
+            tries = [whole] if first or share0 >= WHOLE_SHARE or not gs else []
+            # (and the axes read from the twisting surfaces together: on 60 degrees of a circle no surface alone reads the axis, and six wrong ones, 14 of the
+            # search's 17 seconds, came before the pooled one)
+            pooled = _joint_seeds(twisting, V, F)[:MAX_AXES] if JOINT_SEEDS and sum(g["n"] for g in twisting) >= MIN_POINTS else []
+            for g in threadfind.in_order(V, F, tries + gs + pooled if first else gs + tries + pooled, pooled):
+                known = [r for r in seen() if verdict(r)]
+                if g is whole:
+                    if first or not known:
+                        yield whole
+                elif not any(explained(r, g["sample"]) for r in known):
+                    yield dict(c=frame(g["c"])[0], a=g["a"], n=g["n"], ring=g["ring"], readings=g["readings"])
+            gs = []
+        elif first:
             yield whole
         for g in gs:
             # (a piece of a thread already found reads its own axis and lead poorly, and is no thread of its own)
-            if any(_explains(S, r, g["sample"]) for r in out if verdict(r)):
+            if any(explained(r, g["sample"]) for r in seen() if verdict(r)):
                 continue
             yield dict(c=frame(g["c"])[0], a=g["a"], n=g["n"], ring=g["ring"], readings=g["readings"])
         # (a second try, on demand: only if nothing was found on the axes the surfaces read, and most of the part fits this one motion)
-        if not first and not any(verdict(r) for r in out) and (share0 >= WHOLE_SHARE or not gs):
+        if not threadfind.ON and not first and not any(verdict(r) for r in seen()) and (share0 >= WHOLE_SHARE or not gs):
             yield whole
         # (threads repeat: a board with one tapped hole had six alike. A small thread on a large part reads its own lead poorly or not at all, and its axis ranks below the part's
         # other surfaces: four of the six were lost, two reading leads of 0.024 for 0.350 and two past the budget of hypotheses. So wherever a surface wraps round an axis
@@ -1473,8 +1657,8 @@ def motions(V, F, S=None, seed=5):
         # (each thread is tried once on each axis, its own included: _tried_as_copy)
         tried = []
         for g in every:
-            for r in [r for r in out if verdict(r) and r["D3"] <= _allowance(S)]:
-                if any(_explains(S, q, g["sample"]) for q in out if verdict(q)):
+            for r in [r for r in seen() if verdict(r) and r["D3"] <= _allowance(S)]:
+                if any(explained(q, g["sample"]) for q in seen() if verdict(q)):
                     break
                 d = r["c"]
                 at = _centre_along(g["sample"], d)
@@ -1490,74 +1674,32 @@ def motions(V, F, S=None, seed=5):
         # first look: on Acme and worm forms seeds 6% to 17% off in lead fail it and keep their thread after the refit)
         if JOINT_SEEDS:
             samp = lambda g: g["x"][np.linspace(0, len(g["x"]) - 1, min(len(g["x"]), SAMPLE_POINTS)).astype(int)]
-            left = [g for g in twisting if not any(_explains(S, r, samp(g)) for r in out if verdict(r))]
-            seeds = _joint_seeds(left, V, F)[:MAX_AXES] if sum(g["n"] for g in left) >= MIN_POINTS else []
+            left = [g for g in twisting if not any(explained(r, samp(g)) for r in seen() if verdict(r))]
+            told = tuple(map(id, left)) if axesahead.ON else None       # (looking ahead asks for the same seeds again; the regions stay in twisting)
+            seeds = asked.get(told)
+            if seeds is None:
+                seeds = asked[told] = _joint_seeds(left, V, F)[:MAX_AXES] if sum(g["n"] for g in left) >= MIN_POINTS else []
             for i, s in enumerate(seeds):
-                if any(_explains(S, r, s["sample"]) for r in out if verdict(r)):
+                if any(explained(r, s["sample"]) for r in seen() if verdict(r)):
                     continue
                 yield dict(c=frame(s["c"])[0], a=s["a"], n=s["n"], ring=s["ring"], readings=s["readings"], seed_rank=i)
 
     rank = -1
-    for ax in in_turn():
-        rank = ax["seed_rank"] if "seed_rank" in ax else rank + (ax["n"] >= 0)
-        c, a = ax["c"], ax["a"]
-        Fa = F
-        if ax["ring"]:
-            # (a thread small on a big part: all the samples on the triangles in its ring, or it is lost among the rest)
-            Fa = _in_ring(V, F, c, a, ax["ring"])
-            if len(Fa) < 30:
-                continue
-        Xt, Nt, _ = points(V, Fa, rng, TEST_POINTS)
-        Xa, Na, _ = points(V, Fa, rng, SCAN_POINTS)
-        # (the axis from the thread's crest and root bands where they hold one: on part of a circle the twisting surfaces read it a degree or two off)
-        c, a = _band_axis(Xt, Nt, c, a)
-        _, e1, e2 = frame(c)
-        v = Xa - a
-        z = v @ c
-        rad = v - np.outer(z, c)
-        rho = np.linalg.norm(rad, axis=1)
-        nz = np.abs(Na @ c)
-        nr = np.abs(np.einsum("ij,ij->i", Na, rad / np.maximum(rho, 1e-12)[:, None]))
-        # (a square thread's flanks are nearly flat rings, so they'd go with the real flat rings; but a real flat ring has no twist at all)
-        keep = ((nz < 0.985) & (nr < 0.985)) | ((nz >= 0.985) & (np.sqrt(np.maximum(1 - nz * nz - nr * nr, 0.0)) > FLAT_TWIST))
-        q, w, u = rho[keep], z[keep], np.arctan2(v[keep] @ e2, v[keep] @ e1)
-        Xq, Nq = Xa[keep], Na[keep]
-        if not len(q):
-            continue
-        taken = []
-        first_flanks = 0
-        for found in range(MAX_THREADS):
-            # (the scan is the slow part: only on a part's largest few hypotheses, and not on a speck beside a thread already found)
-            may_scan = not ax.get("repeat") and (ax["n"] < 0 or (rank < MAX_SCANS and (found > 0 or not any(verdict(r) for r in out) or ax["n"] >= SCAN_SHARE * biggest)))
-            rows = _test_axis(S, Xt, Nt, c, a, (q, w, u), ax["readings"], taken, first_flanks, may_scan)
-            if not rows:
-                break
-            # (longer moves first: short ones can't tell a lead from one near it, since they land close and rotation moves a steep flank about as far)
-            best = max(rows, key=lambda r: (verdict(r), r["sc"], r["sharp"], r["share"]))
-            if not verdict(best):
-                break
-            nc, na, nL, nk = _refined(S, Xt[best["member"]], Nt[best["member"]], best["c"], best["a"], best["lead"], best["hand"], best["k"], bool(best["k"]), best.get("cover"))
-            nk = _no_slight_taper(nk)
-            again = _judged(S, Xt, Nt, nc, na, nL, best["hand"], nk, float(q.max()), float(np.ptp(w)))
-            again["flank_twisted"] = max(again["flank_twisted"], first_flanks)
-            if verdict(again) and (again["sc"], again["sharp"]) >= (best["sc"], best["sharp"]):
-                best = again
-            best["ring"] = ax["ring"]
-            out.append(best)
-            taken.append((best["lead"], best["hand"]))
-            first_flanks = max(first_flanks, best["flank_twisted"])
-            if best["flank_members"] >= EXPLAINED * max(best["flank_twisted"], 1):
-                break
-            # (its flanks leave the scan and the test, so another thread on this axis can show: the other hand, or a crossing sweep. Only its flanks: bands land under any motion near the lead, and the
-            # patches left between crossing sweeps land under both, so taking them all, the other sweep lost its members too)
-            pick = np.linspace(0, len(Xq) - 1, min(len(Xq), 20000)).astype(int)
-            D3, Dr, _ = _land(S, Xq[pick], best)
-            mine = (Dr > TWIST_FLOOR * min(best["lead"], float(q.max()))) & (D3 <= REMOVE_RATIO * Dr) & (np.abs(Nq[pick] @ best["c"]) >= LEAN)
-            q, w, u, Xq, Nq = q[pick][~mine], w[pick][~mine], u[pick][~mine], Xq[pick][~mine], Nq[pick][~mine]
-            gone = best["member"] & best["flank"]
-            Xt, Nt = Xt[~gone], Nt[~gone]
-            if len(Xt) < MIN_MEMBERS or not len(q):
-                break
+
+    def chances(ax, rank):
+        """(may its first look scan, may its later ones). (the scan is the slow part: only on a part's largest few hypotheses, and not on a speck beside a thread already found)"""
+        if ax.get("repeat"):
+            return False, False
+        if ax["n"] < 0:
+            return True, True
+        return rank < MAX_SCANS and (not any(verdict(r) for r in seen()) or ax["n"] >= SCAN_SHARE * biggest), rank < MAX_SCANS
+
+    if axesahead.ON and not threadfind.ON:
+        out = axesahead.gone_through(S, V, F, in_turn, chances, out, upto, rng)
+    else:
+        for ax in in_turn():
+            rank = ax["seed_rank"] if "seed_rank" in ax else rank + (ax["n"] >= 0)
+            out += _axis_read(S, V, F, ax, rng, *chances(ax, rank))[0]
     kept = _one_each(S, V, F, out)
     for r in kept:
         r.pop("member", None)
@@ -1855,4 +1997,6 @@ def _circle_centre(P, a, b):
 
 def landed(S, V, F, thread, seed=7):
     """A thread's points that land, for its profile: (their points), or None."""
+    if threadfind.ON:
+        return threadfind.landed_points(S, V, F, thread, seed)
     return _landed_points(S, V, F, thread, np.random.default_rng(seed))

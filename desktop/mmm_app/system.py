@@ -106,6 +106,11 @@ def is_hidden(path):
     return False
 
 
+def _open_and_select(shell32, folder, count, items):
+    """The one call that opens an Explorer window (a function of its own, so that tests can stand in for it)."""
+    return shell32.SHOpenFolderAndSelectItems(folder, count, items, 0)
+
+
 def _windows_reveal(paths):
     import ctypes
     from ctypes import wintypes
@@ -132,7 +137,7 @@ def _windows_reveal(paths):
                 ok = False
                 continue
             arr = (ctypes.c_void_p * len(items))(*items)
-            if shell32.SHOpenFolderAndSelectItems(fpidl, len(items), arr, 0) != 0:
+            if _open_and_select(shell32, fpidl, len(items), arr) != 0:
                 ok = False
         finally:
             for i in items:

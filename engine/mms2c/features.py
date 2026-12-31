@@ -1,3 +1,62 @@
+# Modified 2026-12-30 (EFF_SEED_FEWER, EFF_SEED_FITS, EFF_SEED_TURNS; the last stands on and does without the other two, which are off; speed only): the surface passes (_seed_pass) are shared out from
+# fewer facets on and only with workers of this process's arithmetic; the fits made in a worker come back; or the whole pass goes in small turns (seedturns.py).
+# Modified 2026-12-30 (EFF_CYLINDER_STEPS and DESIGN_CYLINDER_LOOK, standing on): the cylinder through a blend's corners (corner_surface) is looked for in many places at once first, and its fits' Jacobians are worked out in one go (cylinderlook.py).
+# Modified 2026-12-30 (EFF_MERGE_OUTLINE, standing on, speed only): two patches' joint outline is put together from their own (_Outlines), not counted again from all their triangles.
+# Modified 2026-12-29 (with DESIGN_THREAD_PLACED=1, standing on): analyze hands the threads it found to placed.py, and stops there where they are to be placed.
+# Modified 2026-12-28 (DESIGN_PROVED_PATCH, standing on): a patch that is a whole smooth area of the mesh and whose own
+# corners state its surface at the file's precision is not refused for its small turn (_proves_itself, asked in _revolved_feature).
+# Modified 2026-12-28 ("G near"; with DESIGN_INCH_NEAR=1, standing on): a radius that is round in the
+# file's own numbers and in the other measuring system, which the file shows elsewhere, takes the one nearer the radius measured (_bridge_rows, _bridge_decide).
+# Modified 2026-12-28 (EFF_FACET_KEEP, standing on, speed only): _merge_on_plane_kept, the merging of flat facets on their planes with each round asking only what the last one changed.
+# Modified 2026-12-28 (DESIGN_STRADDLE_FILE, standing on): a flat that the mesh states
+# joins a neighbouring patch only if the corners inside it lie on that surface within what the file states (_absorb_straddlers, _inner_corners, _file_limit).
+# Modified 2026-12-26: one_value, the corners load_stl joins given one value, for the second mesh repair (DESIGN_SECOND_WELD, standing on).
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): the axes near a patch, where kept, are
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-27 (with DESIGN_KEPT_VALUES=1, standing on): the first half of DESIGN_ORDER_FREE by itself: a
+# joined corner keeps the value the file wrote most often (_kept_values), not the one written last; the flat merge stays as it is.
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long products of _cone, _tube_fit and corner_surface summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-26 (with DESIGN_OFFRAMP=1): the evidence of a run started again counts (bridge_prior); bridge_late says whether a body read late changes radii already used.
+# Modified 2026-12-26 (with DESIGN_PART_EXACT=1, standing on): exact_weld compares a split part's exact copy (mmm/meshio.EXACT_HEAD) by its doubles.
+# Modified 2026-12-25 (with DESIGN_GRID_STEP=1, standing on): the mesh's grid, its
+# noise and the half step (grid_noise, Mesh, _file_rounding) take the step of the object the body was cut from (mmm/precision.body_grid, step_of); the loader hands the triangles over to be read.
+# Modified 2026-12-23: adopt_body puts back one body's own corner tolerance (_mesh_tol)
+# and tools (mesh.tools) in the main process before its stages after the analysis (convert._prepare_rest: snap, the flat
+# net, the blends), as the workers do; they read the last analysed body's. Every body's are equal today: no file changes.
+# Modified 2026-12-17: FRONT_TOL, SOURCE_CHECK and PIPE_SIMPLE ask the body's tray at the start of
+# its analysis (_ask_tools: the DESIGN_ switch when set, else whether a cart laid the instrument); the answer travels to the
+# workers on the mesh (mesh.tools, _adopt_tools). Route off: the switch alone, as before.
+# Modified 2026-12-15 (with DESIGN_SCAN_FLATS=1, standing on: mms2c/__init__.py STANDING): the front's mesh kind applies the never-a-scan
+# rule (fidelity.kind_of).
+# Modified 2026-12-14 (report-only): the thread pass's own answer goes
+# into the body's content data in its tray's case (_thread_answer); nothing reads it.
+# Modified 2026-12-14 (report-only): a Mesh keeps its body's tray as plain data (Mesh.tray), so
+# the tray travels to the workers with the work; nothing reads it yet.
+# Modified 2026-12-13 (with DESIGN_ORDER_FREE=1, off by default):
+# results by geometry, not by the triangle order. The load weld keeps for a joined corner the value written most often (ties: the
+# smallest coordinates) instead of the one written last (_kept_values); the flat merge (_merge_on_plane) measures an equal-corner
+# pair both ways (the larger), breaks ties in its distance by the larger joined area and then by place, and fits planes to corners sorted by
+# place (_by_place).
+# Modified 2026-12-12 (a fixed number replaced; the grid rule): precision._grid is handed the triangles too, for
+# DESIGN_GRID_CURVED (off; mmm/precision._rounded).
+# Modified 2026-12-12 (a fixed number replaced; with DESIGN_WELD_DISTANCE=1, off by default): the load weld
+# joins corners by distance (_distance_labels: a group joins only if every two of its corners lie within the step) instead of by
+# the grid's bins, whose edges fall elsewhere on a copy at another scale (test part 2 x0.1, test part 21 x25.4).
+# Modified 2026-12-09 (with DESIGN_SNAP_NO_WORSE=1, off by default): snap's corner test also takes a rim cluster's rounded value for a member whose corners it fits strictly better than the member's own surface does, where today's absolute 2 tol refuses it (a loose fillet band at 1.500268 refused 1.5).
+# Merged 2026-12-09: the bridged-units rule moved onto the development version; the plate-rims hand-back now runs in _rim_finish, after any bridged pick, and a bridged cluster counts as rounded.
+# Modified 2026-12-06 (the plate-rims entry): _half_step reads a placed writer's spacing_abs where the values read as doubles (a 3MF object's float32 values moved by its build item): half of it, rounded to nearest. Before, u was the text's last digit on the Bambu plates (7.6x to 95x too tight) and a double's last bit on a float32 object written as exact binary values (every rim refused). And _rim_groups hands a cluster back to the old rule when it takes no round value and its interval is wider than the old rule's own share.
+# Modified 2026-12-15 (with DESIGN_GRID_ONE=1, standing on since 12-16): grid_noise reads the decimal grid from mmm.precision._grid, the one reading of it, in place of its own fixed steps, whose window 2.5e-7 |p| passed most unrounded float32 values past |p| ~ 150 and read a 0.0001 grid there that the file's numbers don't show.
+# Modified 2026-12-06 (with DESIGN_RIM_BRIDGED=1 and DESIGN_RIM_SIGFIG=1, off by default): an exact-rim cluster may take its value in the other measuring system when another value of the file witnesses that system (fewer whole digits there than the file's own numbers need), weighed over EVERY body of the file (snap_read, file_evidence, snap_set; a split 3MF's parts through bridge_hand/bridge_take/bridge_changes), inch fractions tried at every decimal scale with their luck summed (_reading_pick), and the log names the witnesses (_bridge_rows, _bridge_witnesses, _bridge_decide, _bridge_apply).
+# Modified 2026-12-06 (the rule; with DESIGN_RIM_SIGFIG=1, off by default): exact rims' round pick, with no unit known, steps through the cluster's own significant digits (leading zeros and the decimal point's place not counted) instead of the decimal ladder 1... DESIGN_ROUND_GRID in the file's unit, so a cm or x10 copy picks the same length (_sigfig_steps).
+# Modified 2026-12-03 (with DESIGN_FLATNET=1, the net): a curved feature whose facets' corners one plane holds at the file's precision is refused where a stage's features are accepted, and noted (FLATNET lines; _flat_net, flat_net_filter, flatnet_report).
+# Modified 2026-12-06 (with DESIGN_HORN_TORUS=1, off by default): _band_tori's tube() asks fitting.ring_radius for its spindle test, so a horn fillet assembled from tube pieces (R fitted a few millionths below r) is kept with R = r, as at the other five places.
+# Modified 2026-12-05 (with DESIGN_EXACT_RIMS=1, off by default): snap groups and sets cylinder radii from their exact rims (exactfit.fit_chain at the file's rounding) by their worst-case bounds, in place of the fixed 2e-3 share (_exact_rim, _rim_groups); a cluster takes the roundest value inside its rims' interval on a level the interval resolves (RIM_ROUND_CHANCE), else its best-bounded rim.
+# Modified 2026-12-04: DESIGN_FRONT_PRECISION split in two: the flat merge stays under it, the corner tolerance and grid noise move to DESIGN_FRONT_TOL (off).
+# Modified 2026-12-03 (with DESIGN_FRONT_PRECISION=1): the front end's corner tolerance (_mesh_tol, from TOL), its grid noise (grid_noise's fixed steps) and the flat merge's tolerance read the mesh's measured precision (mmm/precision.py), so they scale with the file.
+# Modified 2026-12-03 (DESIGN_REPAIR_SCALED, off by default): the load weld's grid is the file's own precision
+# instead of WELD_GRID's 1e-4 mm (_weld_grid; fixed lengths). 2026-12-04: its number format's only, never a decimal grid.
+# Modified 2026-12-03 (the same output): _measure_statement reads its measurement from the shared mmm/precision.of_mesh, kept as mesh.precision.
 # Modified 2026-11-25 (Profile Surfaces; with DESIGN_PRISM=1): analyze reads the extrusion the part is built on (prism.py) before the surface passes (_prism_pass).
 # Modified 2026-11-21 (design-intent prototype, NOT FOR MERGING; with DESIGN_SOURCE_CHECK=1): on a clean mesh whose corners state its surfaces to a measured precision, a cylinder or cone fitted to a blend's corners (corner_surface) is kept only if its median corner lies within 0.65 of that precision (_measure_statement).
 """
@@ -25,22 +84,48 @@ Each accepted patch records its exact surface and its boundary lines; build.py
 turns it into one true curved face and stitches it to the flat faces around it.
 """
 import copy
+import hashlib
 from mmm import faults
+from mmm import keptcheck
 import math
+import os
+import pickle
 import time
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
-from . import progress
+from . import progress, restart
 from .accuracy import scale
+from .longsum import product
 ACCURACY = scale("features")
 
 import numpy as np
 
 TOL = 0.001          # mm: CAD exports put mesh corners on the true surface to within this
 FLOAT_TOL = 2e-7     # plus this fraction of the largest coordinate (STL stores 32-bit floats)
-WELD_GRID = 1e-4     # mm: corners on one cell of this grid are joined when the file is read (see load_stl)
+FRONT_PRECISION = __import__("os").environ.get("DESIGN_FRONT_PRECISION") == "1"   # constants programme M1: the flat merge joins facets by where their corners lie, at the file's precision (mmm/precision.py), with no angle
+STRADDLE_FILE = __import__("os").environ.get("DESIGN_STRADDLE_FILE", "0") == "1"   # (2026-12-28, standing on) a flat the mesh states joins a patch beside it only if the corners inside it lie on that within what the file states (_absorb_straddlers)
+GRID_ONE = __import__("os").environ.get("DESIGN_GRID_ONE") == "1"   # (standing on 12-16) grid_noise and the mesh's noise read the grid from mmm.precision._grid, as DESIGN_FRONT_TOL's noise does without its corner tolerance; off: grid_noise's fixed steps
+FRONT_TOL = __import__("os").environ.get("DESIGN_FRONT_TOL") == "1"   # constants programme M1, split from FRONT_PRECISION 12-04: the corner tolerance (_mesh_tol) and grid noise read precision.limit / precision._grid. Off: measured on flats only, it asked 4 roundings of every curved corner on Onshape's 00000492 and lost every cylinder; to be rebuilt on corners against a least-squares refit
+EXACT_RIMS = __import__("os").environ.get("DESIGN_EXACT_RIMS") == "1"   # constants programme, place 2: snap groups and sets a cylinder's radius from its exact rims (exactfit) where it has them, by their worst-case bounds in place of the fixed 2e-3 share; off: as before
+RIM_BRIDGED = __import__("os").environ.get("DESIGN_RIM_BRIDGED") == "1"   # (DESIGN_RIM_SIGFIG) the "bridged units" rule, 12-06: a cluster may take its value in the other measuring system (inches for a mm file, mm for an inch file, or whole inch fractions) when that reads with no more digits than the file's own numbers need and at least one OTHER cluster of the file reads in that system with fewer; off: the file's own digits only
+INCH_FRACTIONS = (1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64)   # (DESIGN_RIM_BRIDGED) inch fractions counted as short values ("fractions as short"); 1/64 in is the finest fraction a drawing usually gives (LEDGER)
+SNAP_NO_WORSE = __import__("os").environ.get("DESIGN_SNAP_NO_WORSE") == "1"   # snap takes a rim cluster's rounded value also where it fits the member's corners strictly better than the member's own surface (a loose band refused a round value that fits it better); group means and unrounded values keep the 2 tol test; off: as before
+INCH_NEAR = __import__("os").environ.get("DESIGN_INCH_NEAR") == "1"   # (2026-12-28, standing on; beside DESIGN_RIM_BRIDGED) of two round values, one in each system, the one nearer the radius measured
+RIM_SIGFIG = __import__("os").environ.get("DESIGN_RIM_SIGFIG") == "1"   # (DESIGN_EXACT_RIMS) the rule, 12-06: roundness by significant digits, not by millimetres (0.5, 0.05, 5 and 50 are one digit each), so the round pick is the same in any power-of-ten unit; off: the decimal ladder in the file's unit
+RIM_ROUND_CHANCE = 0.1   # (DESIGN_EXACT_RIMS) the accepted chance, per decision, that a non-round radius's rim interval holds a round value of a level by luck: a level of step s is used only where the interval is no wider than this times s. Dimensionless (the same results anywhere from 0.05 to 0.2)
+FLATNET = __import__("os").environ.get("DESIGN_FLATNET") == "1"   # the "is it simply flat" net: a curved surface about to take facets whose corners one plane holds at the file's precision is refused, and every refusal is noted (FLATNET lines; _flat_net)
+FLATNET_FILE = "MM_S2C_FLATNET_FILE"   # the run's file of notes, shared with the workers (as mmm/faults.py's file is)
+if FLATNET and not __import__("os").environ.get(FLATNET_FILE):
+    import tempfile as _tf, time as _tm
+    __import__("os").environ[FLATNET_FILE] = __import__("os").path.join(_tf.gettempdir(), f"stl2curves_flatnet_{__import__('os').getpid()}_{_tm.time_ns()}.jsonl")
+WELD_DISTANCE = __import__("os").environ.get("DESIGN_WELD_DISTANCE") == "1"   # (2026-12-12, off) the load weld by distance: _distance_labels
+ORDER_FREE = __import__("os").environ.get("DESIGN_ORDER_FREE") == "1"   # (2026-12-13, off) results by geometry, not by triangle order: the load weld's kept value and the flat merge (_merge_on_plane)
+KEPT_VALUES = __import__("os").environ.get("DESIGN_KEPT_VALUES") == "1"   # (2026-12-27, standing on) the load weld's kept value alone, without the flat merge
+WELD_GRID = 1e-4     # mm: corners on one cell of this grid are joined when the file is read (see load_stl; with
+                     # DESIGN_REPAIR_SCALED the file's own precision instead: _weld_grid)
 MIRROR = False          # search one side of a mirror-symmetric part, the other by mirroring (off: see CLAUDE.md)
 MIRROR_SHARE = 0.5      # a mirrored surface takes the facets on it if they cover this share of its own area
 NORMAL_DEG = 30      # a facet may tilt this far from the true surface normal (coarse meshes)
@@ -74,6 +159,35 @@ KIND_QUALITY = None     # the run's quality, set by merged._front (the tolerance
 # circular spine) or a cylinder (a straight one) holds within SOURCE_LIM of the precision becomes that surface
 # (pipes.simple_pipes). 00006051: the designer's fillet ring, a torus R 3.048 r 0.381, came out as pipes of r 0.214.
 PIPE_SIMPLE = __import__("os").environ.get("DESIGN_PIPE_SIMPLE", "0") == "1"
+# FRONT_TOL, SOURCE_CHECK and PIPE_SIMPLE are instruments of the route (carts.py: corner_tolerance_at_floor, source_check,
+# simple_pipe). Each body's analysis asks its tray (route.has: the DESIGN_ switch when the user set one, "1" or "0", else
+# whether a cart laid it out), and the answer travels to the workers on the shared mesh (mesh.tools, _adopt_tools). The
+# values above are what a tool run alone, with no analysis, works from: the switch, as before.
+TOOL_FLAGS = {"corner_tolerance_at_floor": "FRONT_TOL", "source_check": "SOURCE_CHECK", "simple_pipe": "PIPE_SIMPLE"}
+
+
+def _ask_tools():
+    """The three tools for the body about to be analysed, from its tray; set here and returned for the mesh."""
+    from . import carts, route  # noqa: F401  (the instruments are registered by carts)
+    got = {flag: bool(route.has(name)) for name, flag in TOOL_FLAGS.items()}
+    globals().update(got)
+    return got
+
+
+def _adopt_tools(mesh):
+    """In a worker: the tools the shared mesh's body was analysed with."""
+    t = getattr(mesh, "tools", None)
+    if t:
+        globals().update(t)
+
+
+def adopt_body(mesh, tol):
+    """In the main process, before one body's stages that run after every body is analysed (snap, the flat net, the
+    blends): that body's own corner tolerance and tools, as a worker takes them (_adopt_tools). convert._prepare_rest
+    analyses every body first, so without this those stages read the last analysed body's."""
+    global _mesh_tol
+    _mesh_tol = tol
+    _adopt_tools(mesh)
 LAND_TOL = 0.002     # mm: narrow strips round a known axis with corners this near one radius ...
 LAND_MIN = 3         # ... at least this many of them (and MIN_SPAN_DEG between them) ...
 LAND_MAX_FACETS = 12 # ... of at most this many facets each (bigger ones stand alone) ...
@@ -95,6 +209,11 @@ NOISY_MIN_FACETS = 12       # ... with at least this many facets
 TRIMMED_MIN_CORNERS = 12
 TRIMMED_MIN_FACETS = 6
 TRIMMED_MIN_TURN_DEG = 15   # the facets must face in directions at least this far apart
+PROVED_PATCH = __import__("os").environ.get("DESIGN_PROVED_PATCH") == "1"   # (2026-12-28, standing on)... unless the patch proves itself (_proves_itself):
+PROVED_PLACES = 6       # its inner corners stand in at least this many places round the axis, and on twice as many circles as its profile has unknowns,
+PROVED_SHARE = 0.01     # and state each radius it has to within this share: a change as big would leave them at the file's precision,
+PROVED_OUTLINE = 2.0    # its outline's corners lie within this many times that precision (the least proven of these numbers: it rests on one part, ABC 00006562, whose 40 outlines stay within 1.42),
+PROVED_ROOM = 4.0       # and the mesh's tolerance, by which its triangles were taken, is at least this many times that precision
 # A round surface drawn coarsely is cut into even steps round its axis; one flat facet spanning
 # far more than the others is a flat face the designer drew (a hexagonal vent's bevel: six
 # straight runs of 42 deg between corner fans of 3 deg steps, taken as one cone 0.19 mm off the
@@ -147,6 +266,10 @@ def load_stl(path):
     tris = mio.read_any(str(path)) if ext in (".obj", ".ply", ".off") else mio.read_stl(str(path))
     tris = tris[np.isfinite(tris).all(axis=(1, 2))]
     verts = tris.reshape(-1, 3)
+    # how the file wrote its numbers, read once here from all of them, in the parent process before any worker starts:
+    # every mesh measured from this file takes this one reading (precision.set_file: one floor per file)
+    from mmm import precision
+    precision.set_file(precision.read_file(verts, tris=np.arange(len(verts)).reshape(-1, 3)) if len(verts) else None)    # (the tray decides the print reading)
     if len(verts):
         diag = float(np.linalg.norm(verts.max(0) - verts.min(0)))
         if diag > 0:
@@ -158,11 +281,87 @@ def load_stl(path):
                                     "in the wrong unit), and export it again.")
     # corners joined on a WELD_GRID mm grid, which closes the hairline cracks of files that
     # write a shared corner twice slightly differently (see exact_weld for very fine meshes)
-    pts, tris = _welded(verts, np.round(verts * (1.0 / WELD_GRID)).astype(np.int64))
+    pts, tris = _welded(verts, _corner_keys(verts), first=_file_order())
     if not len(tris):
         raise mio.MeshError("Every triangle in this mesh is squashed flat (or has broken numbers), so there is "
                             "no shape to convert.")
     return pts, tris
+
+
+def _corner_keys(verts):
+    """One row of integers per corner of verts: the corners the load joins into one have equal rows."""
+    step = _weld_grid(verts)
+    return _distance_labels(verts, step)[:, None] if WELD_DISTANCE else np.round(verts * (1.0 / step)).astype(np.int64)
+
+
+def one_value(tris):
+    """(DESIGN_SECOND_WELD) The triangles (n, 3, 3) with the corners that load_stl joins given one value, the value it
+    keeps: one the file wrote, never a mean. For MMM's mesh repair, which then joins identical corners only: its own join reaches a
+    fixed share of the part's size, up to 8 times the file's precision, and puts the joined corner at the mean. Triangles with
+    broken numbers are left as they are, for that repair to count."""
+    tris = np.array(tris, dtype=np.float64)
+    ok = np.isfinite(tris).all(axis=(1, 2))
+    verts = tris[ok].reshape(-1, 3)
+    if not len(verts):
+        return tris
+    _, inv = np.unique(_corner_keys(verts), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    n = int(inv.max()) + 1
+    if KEPT_VALUES or ORDER_FREE:
+        kept = _kept_values(verts, inv, n)      # (as _welded: the two repairs start from one set of corners)
+    else:
+        kept = np.zeros((n, 3))
+        kept[inv] = verts        # (the value written last, as _welded keeps it)
+    tris[ok] = kept[inv].reshape(-1, 3, 3)
+    return tris
+
+
+def _distance_labels(verts, step):
+    """One label per corner of verts for the load weld by distance (DESIGN_WELD_DISTANCE): corners written identically share one;
+    distinct corners linked by distances within step form a group, which is joined only if every two of its corners lie within
+    step of each other. A chain whose ends lie further apart than step is detail finer than the step, not one corner the file
+    wrote twice, so it is left as written (repair's crack step still joins open edges there). No bins: the same corners join
+    wherever a grid's cell edges would fall, so a part and its copy at any scale weld alike."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+
+    v = np.asarray(verts, dtype=np.float64)
+    u, inv = np.unique(v, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    lab = np.arange(len(u))
+    pairs = cKDTree(u).query_pairs(step, output_type="ndarray") if len(u) > 1 and step > 0 else np.zeros((0, 2), int)
+    if len(pairs):
+        n, comp = connected_components(coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(len(u), len(u))),
+                                       directed=False)
+        order = np.argsort(comp, kind="stable")
+        starts = np.r_[0, np.nonzero(np.diff(comp[order]))[0] + 1, len(order)]
+        for a, b in zip(starts[:-1], starts[1:]):
+            g = order[a:b]
+            if len(g) < 2:
+                continue
+            q = u[g]
+            if np.linalg.norm(q[:, None, :] - q[None, :, :], axis=2).max() <= step:
+                lab[g] = g.min()
+    return lab[inv]
+
+
+def _weld_grid(verts):
+    """The load weld's grid step. WELD_GRID (1e-4 mm) unless DESIGN_REPAIR_SCALED is on; then the file's own precision
+    (four steps of its number format at the part's size: precision.FORMAT_STEPS x precision's rounding; the decimal grid a file may round
+    to is no reason to join, see below). "A shared corner written twice slightly differently" is the exporter's rounding, which is a
+    quantity of the file's own numbers: 1e-4 in file units joined corners that are distinct in an inch file (an M10x1.5 at
+    /25.4 lost 27% of its triangles; ABC 00000492 grew walls of zero thickness) and joined nothing a ten-times file needed.
+    A wider hairline crack is still closed by repair's crack step, which joins only open edges."""
+    from . import repair
+    if not repair.SCALED or not len(verts):
+        return WELD_GRID
+    from mmm import precision
+    # (the number format's spacing only, never the decimal grid: rounding to a grid writes one point twice the same way and
+    # keeps distinct corners at least a step apart, so the grid gives no reason to join anything. With the grid in, a box on
+    # whole units read as a grid of 1 and welded to a point, 2026-12-04)
+    m = precision.of_mesh(verts, np.arange(len(verts)).reshape(-1, 3), [], name="the file's corners")
+    return precision.FORMAT_STEPS * m.rounding
 
 
 def exact_weld(path):
@@ -178,17 +377,53 @@ def exact_weld(path):
     tris = mio.read_any(str(path)) if ext in (".obj", ".ply", ".off") else mio.read_stl(str(path))
     tris = tris[np.isfinite(tris).all(axis=(1, 2))]
     verts = tris.reshape(-1, 3)
-    # (identical as stored: the 32-bit floats' bits, with -0 and +0 made one)
-    pts, tris = _welded(verts, (verts.astype(np.float32) + np.float32(0)).view(np.int32).astype(np.int64))
+    # (identical as stored: the 32-bit floats' bits, a split part's exact copy's the doubles', with -0 and +0 made one)
+    key = (np.ascontiguousarray(verts, dtype=np.float64) + 0.0).view(np.int64) if mio.is_exact(path) else (
+        (verts.astype(np.float32) + np.float32(0)).view(np.int32).astype(np.int64))
+    pts, tris = _welded(verts, key, first=_file_order())
     return (pts, tris) if len(tris) and not _defects(tris) else None
 
 
-def _welded(verts, key):
+def _file_order():
+    """DESIGN_FILE_ORDER (2026-12-03, off by default; on with DESIGN_REPAIR_SCALED too): the welded corners are numbered by
+    first appearance in the file instead of by the sort of their weld keys. A key's sort depends on the grid, and so on the
+    file's unit: a part and its inch twin came out with their corners in different orders, and a conversion moves by chance
+    with the order. The file's own order needs no number, costs nothing, and is the same for a part and its twin wherever the
+    corners group alike."""
+    import os
+    return os.environ.get("DESIGN_FILE_ORDER") == "1" or os.environ.get("DESIGN_REPAIR_SCALED", "0") in ("1", "2")
+
+
+def _kept_values(verts, inv, n):
+    """DESIGN_KEPT_VALUES, or DESIGN_ORDER_FREE: the value each joined corner keeps, chosen by the values themselves: the one the file wrote most often
+    for that corner, a tie going to the smallest coordinates (x, then y, then z). A value the file wrote, never a mean (a number
+    nobody wrote); and the same value whatever order the triangles come in (the value written last moved 15 of test part 8's
+    99,204 triangles by up to 0.6 of its flat-merge limit between two orders of the file, 2026-12-13)."""
+    rows, counts = np.unique(np.c_[inv.astype(float), verts], axis=0, return_counts=True)
+    # (rows sorted by group, then x, y, z: within each group, the most frequent first, then the smallest)
+    order = np.lexsort((rows[:, 3], rows[:, 2], rows[:, 1], -counts, rows[:, 0]))
+    g = rows[order, 0].astype(np.int64)
+    first = np.r_[True, g[1:] != g[:-1]]
+    out = np.zeros((n, 3))
+    out[g[first]] = rows[order][first, 1:]
+    return out
+
+
+def _welded(verts, key, first=False):
     """(points, triangles): the corners with equal keys joined into one, triangles left
-    without area dropped."""
-    uniq, inv = np.unique(key, axis=0, return_inverse=True)
+    without area dropped. first: number the joined corners by their first appearance in verts
+    (the file's order) instead of by the sort of their keys."""
+    uniq, idx, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    inv = inv.ravel()
+    if first:
+        pos = np.empty(len(uniq), dtype=np.int64)
+        pos[np.argsort(idx, kind="stable")] = np.arange(len(uniq))
+        inv = pos[inv]
     pts = np.zeros((len(uniq), 3))
-    pts[inv.ravel()] = verts
+    if KEPT_VALUES or ORDER_FREE:
+        pts[:] = _kept_values(np.asarray(verts, float), inv, len(uniq))
+    else:
+        pts[inv.ravel()] = verts        # (the value written last: another triangle order keeps another value)
     tris = inv.reshape(-1, 3)
     return pts, tris[(tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 2] != tris[:, 0])]
 
@@ -216,6 +451,10 @@ def _labels(n, a, b):
             parent[ri] = rj
     roots = np.array([root(i) for i in range(n)])
     return np.unique(roots, return_inverse=True)[1]
+
+
+FACET_KEEP = os.environ.get("EFF_FACET_KEEP", "0") == "1"  # speed only (2026-12-28, standing on): each round of the merging of flat facets asks only what the last one changed, see _merge_on_plane_kept
+FEW_CORNERS = 7         # corners: facets with no more are worked out many at once; numpy sums up to seven numbers one after another, eight and more in blocks
 
 
 def _groups(labels):
@@ -253,19 +492,248 @@ MERGE_MAX_DEG = 1     # rounding noise never explains a bigger tilt than this
 AXIS_NOISE = 10       # on a known axis, corners may sit this many rounding steps off
 MIN_VOUCHED_CONE_DEG = 5    # ... but a cone found that way must taper at least this much
 PAIR_BLOCK = 512      # rows: facet normals compared a block at a time (_least_pair_dot)
+FLAT_SPARE = 4        # corners beyond a plane's three that make a flat facet one the mesh states (_drawn_flat; the claim's own number, mmm/cad.TIER_SPARE)
 STRADDLE_STEPS = 5    # a leftover flat facet this many tolerances off a neighbouring patch's
                       # surface joins it (_absorb_straddlers)
 
 
-def grid_noise(pts):
+def grid_noise(pts, tris=None):
     """How far corners may sit off the true surface because the file rounded their
     coordinates to a grid (many exports write 0.001 mm steps): half a step along each
-    axis. 0 when the coordinates aren't rounded."""
+    axis. 0 when the coordinates aren't rounded. DESIGN_GRID_ONE: the grid mmm.precision._grid
+    reads from the file's own numbers (tris: only the corners triangles use, as the mesh reads it),
+    each value tested within its own float32 spacing; else the fixed steps below, whose window
+    2.5e-7 |p| passes most unrounded float32 values past |p| ~ 150."""
+    if GRID_ONE:
+        from mmm import precision as _P
+        P = np.asarray(pts, float)
+        if tris is not None and len(tris):
+            g = _P.body_grid(P, np.asarray(tris))
+        else:
+            g = _P._grid(P)
+        return g * math.sqrt(3) / 2 if g else 0.0
     for step in (0.01, 0.001, 0.0001):
         err = np.abs(pts - np.round(pts / step) * step)
         if (err <= 2.5e-7 * np.abs(pts) + 1e-7).mean() >= 0.75:
             return step * math.sqrt(3) / 2
     return 0.0
+
+
+def _by_place(P):
+    """DESIGN_ORDER_FREE: points sorted by their coordinates, so a plane fitted to them (mean, SVD) sums them in one order
+    whatever the corners' numbers; else as given."""
+    return P[np.lexsort((P[:, 2], P[:, 1], P[:, 0]))] if ORDER_FREE and len(P) > 1 else P
+
+
+def _merge_on_plane(pts, tris, tn, tarea, labels, t1, t2, lim, anew=False):
+    """DESIGN_FRONT_PRECISION: join neighbouring facets whose corners lie on one plane at the file's precision (lim), with no
+    angle. A small or thin triangle's computed normal is numerical noise (test part 13's base: 76 needles, width down to 5e-6,
+    their normals up to 39 degrees off a plane all 816 corners lie on within 1.2e-5; the worm's end face: triangles of
+    4e-4 mm2 tilted 0.15 degrees off a plane their corners hold to 5e-7), so neither the angle between normals nor one
+    triangle's plane can say whether two facets are one flat face; where their corners lie can. Each facet's plane is the
+    least-squares plane of all its corners. A pair of neighbouring facets is a candidate when the corners of the one with
+    fewer corners lie on the other's plane within lim; candidates join closest first, a join stands only while every corner
+    of the joined facet still lies on one plane within lim (so a finely cut curve cannot creep into a plane strip by strip),
+    and the rounds repeat with the joined facets' planes until nothing more joins. (anew: whatever EFF_FACET_KEEP says)"""
+    if not len(t1):
+        return labels
+    if FACET_KEEP and not anew:
+        got = _merge_on_plane_kept(pts, tris, tarea, labels, t1, t2, lim)
+        if keptcheck.ON:
+            keptcheck.same("flat facets merged by what changed", got, _merge_on_plane(pts, tris, tn, tarea, labels, t1, t2, lim, anew=True), f"{len(tris)} triangles")
+        return got
+    labels = np.asarray(labels).copy()
+    while True:
+        a, b = labels[t1], labels[t2]
+        keep = a != b
+        if not keep.any():
+            return labels
+        pairs = np.unique(np.sort(np.c_[a[keep], b[keep]], axis=1), axis=0)
+        groups = _groups(labels)
+        corners = [np.unique(tris[np.asarray(g)]) for g in groups]
+        planes = []
+        for c in corners:
+            P = _by_place(pts[c])
+            mid = P.mean(axis=0)
+            planes.append((mid, np.linalg.svd(P - mid, full_matrices=False)[2][2]))
+        d = np.empty(len(pairs))
+        for k, (x, y) in enumerate(pairs):
+            if ORDER_FREE and len(corners[x]) == len(corners[y]):
+                # (neither facet has more corners to vouch for its plane, so no facet number may pick one: the rule "the
+                # smaller's corners on the bigger's plane" with neither bigger is each one's corners on the other's plane, the
+                # larger of the two. Stricter than today's arbitrary side: test part 8 945 first-round candidates against
+                # 1,365, 52,524 facets against 52,180. The plane of both corners together (the acceptance quantity) passes a
+                # fold about four times as deep between two triangles, a curve creeping into a plane: 3,713 candidates,
+                # 50,631 facets; tried and dropped, 2026-12-13)
+                d[k] = max(float(np.abs((pts[corners[y]] - planes[x][0]) @ planes[x][1]).max()),
+                           float(np.abs((pts[corners[x]] - planes[y][0]) @ planes[y][1]).max()))
+                continue
+            big, small = (x, y) if len(corners[x]) >= len(corners[y]) else (y, x)
+            mid, n = planes[big]
+            d[k] = float(np.abs((pts[corners[small]] - mid) @ n).max())
+        cand = np.nonzero(d <= lim)[0]
+        if not len(cand):
+            return labels
+        if ORDER_FREE:
+            # (equal distances: the larger joined area first, then the pair's place; pair numbers follow the triangle order)
+            area = np.array([np.sort(tarea[np.asarray(g)]).sum() for g in groups]) if tarea is not None else np.zeros(len(groups))
+            cen = np.array([p[0] for p in planes])
+            ca, cb = cen[pairs[cand, 0]], cen[pairs[cand, 1]]
+            swap = np.array([tuple(u) > tuple(v) for u, v in zip(ca, cb)], bool)[:, None]
+            lo, hi = np.where(swap, cb, ca), np.where(swap, ca, cb)
+            both_area = area[pairs[cand, 0]] + area[pairs[cand, 1]]
+            walk = cand[np.lexsort((hi[:, 2], hi[:, 1], hi[:, 0], lo[:, 2], lo[:, 1], lo[:, 0], -both_area, d[cand]))]
+        else:
+            walk = cand[np.argsort(d[cand], kind="stable")]
+        parent = list(range(len(groups)))
+        verts = {i: set(c.tolist()) for i, c in enumerate(corners)}
+
+        def root(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        joined = 0
+        for k in walk:
+            x, y = root(int(pairs[k, 0])), root(int(pairs[k, 1]))
+            if x == y:
+                continue
+            both = verts[x] | verts[y]
+            P = _by_place(pts[list(both)])
+            mid = P.mean(axis=0)
+            n = np.linalg.svd(P - mid, full_matrices=False)[2][2]
+            if np.abs((P - mid) @ n).max() <= lim:
+                parent[x] = y
+                verts[y] = both
+                del verts[x]
+                joined += 1
+        if not joined:
+            return labels
+        labels = np.unique([root(int(f)) for f in labels], return_inverse=True)[1]
+
+
+def _planes_of(pts, corners):
+    """[(middle, normal)] of the least-squares plane of each list of corners, as _merge_on_plane works them out one by one.
+
+    Lists of the same short length are worked out together: up to FEW_CORNERS numbers are summed one after another however
+    the arrays are stacked, and the decomposition and the product take each facet by itself, so no digit changes."""
+    out, n = [None] * len(corners), np.array([len(c) for c in corners], dtype=int)
+    for k in np.unique(n[n <= FEW_CORNERS]).tolist():
+        at = np.nonzero(n == k)[0]
+        P = pts[np.array([corners[i] for i in at.tolist()])]
+        if ORDER_FREE and k > 1:
+            P = np.take_along_axis(P, np.lexsort((P[..., 2], P[..., 1], P[..., 0]), axis=-1)[..., None], axis=1)
+        mid = P.mean(axis=1)
+        normal = np.linalg.svd(P - mid[:, None], full_matrices=False)[2][:, 2]
+        for j, i in enumerate(at.tolist()):
+            out[i] = (mid[j], normal[j])
+    for i in np.nonzero(n > FEW_CORNERS)[0].tolist():
+        P = _by_place(pts[corners[i]])
+        mid = P.mean(axis=0)
+        out[i] = (mid, np.linalg.svd(P - mid, full_matrices=False)[2][2])
+    return out
+
+
+def _off_planes(pts, corners, planes, these, those):
+    """For each k: how far the corners of facet these[k] stand off the plane of facet those[k], at most (see _planes_of)."""
+    d, n = np.empty(len(these)), np.array([len(corners[i]) for i in these.tolist()], dtype=int)
+    for k in np.unique(n[n <= FEW_CORNERS]).tolist():
+        at = np.nonzero(n == k)[0]
+        P = pts[np.array([corners[i] for i in these[at].tolist()])]
+        mid = np.array([planes[i][0] for i in those[at].tolist()])
+        normal = np.array([planes[i][1] for i in those[at].tolist()])
+        d[at] = np.abs(np.matmul(P - mid[:, None], normal[..., None])[..., 0]).max(axis=1)
+    for j in np.nonzero(n > FEW_CORNERS)[0].tolist():
+        mid, normal = planes[those[j]]
+        d[j] = np.abs((pts[corners[these[j]]] - mid) @ normal).max()
+    return d
+
+
+def _merge_on_plane_kept(pts, tris, tarea, labels, t1, t2, lim):
+    """(EFF_FACET_KEEP) _merge_on_plane, each round asking only what the round before changed; the same labels.
+
+    A facet nothing was joined to is the facet it was: its corners, its plane and its area stand, and so does how far it and
+    an unchanged neighbour lie off each other. Two such neighbours that were candidates were tried in the round before as
+    they are now, and failed, so they are tried again only once one of them has grown in this round. The candidates and
+    their order are the ones _merge_on_plane has. 2026-12-28, test part 24 (99,204 triangles, six rounds): 91,503
+    pairs in the fourth round, of which 205 had changed; 8.1 > 1.1 s."""
+    labels = np.asarray(labels).copy()
+    corners = None
+    while True:
+        a, b = labels[t1], labels[t2]
+        keep = a != b
+        if not keep.any():
+            return labels
+        pairs = np.unique(np.sort(np.c_[a[keep], b[keep]], axis=1), axis=0)
+        groups = _groups(labels)
+        m, d = len(groups), np.full(len(pairs), np.nan)
+        sized = (lambda g: np.sort(tarea[np.asarray(g)]).sum()) if tarea is not None else (lambda g: 0.0)
+        if corners is None:
+            corners = [np.unique(tris[np.asarray(g)]) for g in groups]
+            planes = _planes_of(pts, corners)
+            area = np.array([sized(g) for g in groups])
+            same = np.zeros(m, dtype=bool)          # (which facets stand as they stood in the round before)
+        else:
+            same = ~grew[was]                       # (facet i was facet was[i] there)
+            new = np.nonzero(~same)[0].tolist()
+            corners, planes, area = [corners[i] for i in was.tolist()], [planes[i] for i in was.tolist()], area[was]
+            for i in new:
+                corners[i], area[i] = np.unique(tris[np.asarray(groups[i])]), sized(groups[i])
+            for i, plane in zip(new, _planes_of(pts, [corners[i] for i in new])):
+                planes[i] = plane
+            both = same[pairs[:, 0]] & same[pairs[:, 1]]
+            d[both] = d_was[np.searchsorted(key, was[pairs[both, 0]] * m_was + was[pairs[both, 1]])]
+        # (a pair's place in d: the pairs are unique and in order, and unchanged facets keep their order)
+        key, m_was = pairs[:, 0].astype(np.int64) * m + pairs[:, 1], m
+        todo = np.nonzero(np.isnan(d))[0]
+        x, y = pairs[todo, 0], pairs[todo, 1]
+        nx, ny = (np.array([len(corners[i]) for i in v.tolist()], dtype=int) for v in (x, y))
+        d[todo] = _off_planes(pts, corners, planes, np.where(nx >= ny, y, x), np.where(nx >= ny, x, y))
+        if ORDER_FREE:                              # (neither facet of a pair has more corners: the larger of the two distances)
+            even = nx == ny
+            d[todo[even]] = np.maximum(d[todo[even]], _off_planes(pts, corners, planes, x[even], y[even]))
+        d_was = d
+        cand = np.nonzero(d <= lim)[0]
+        if not len(cand):
+            return labels
+        if ORDER_FREE:
+            cen = np.array([p[0] for p in planes])
+            ca, cb = cen[pairs[cand, 0]], cen[pairs[cand, 1]]
+            other = ca != cb                        # (the first coordinate that differs decides, as when tuples are compared)
+            at, r = other.argmax(axis=1), np.arange(len(ca))
+            swap = (other.any(axis=1) & (ca[r, at] > cb[r, at]))[:, None]
+            lo, hi = np.where(swap, cb, ca), np.where(swap, ca, cb)
+            both_area = area[pairs[cand, 0]] + area[pairs[cand, 1]]
+            walk = cand[np.lexsort((hi[:, 2], hi[:, 1], hi[:, 0], lo[:, 2], lo[:, 1], lo[:, 0], -both_area, d[cand]))]
+        else:
+            walk = cand[np.argsort(d[cand], kind="stable")]
+        failed = same[pairs[:, 0]] & same[pairs[:, 1]]
+        parent, verts, grew = list(range(m)), {}, np.zeros(m, dtype=bool)
+
+        def root(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        for k in walk.tolist():
+            p, q = int(pairs[k, 0]), int(pairs[k, 1])
+            x, y = root(p), root(q)
+            if x == y or (failed[k] and x == p and y == q and not grew[x] and not grew[y]):
+                continue
+            both = (verts.get(x) or set(corners[x].tolist())) | (verts.get(y) or set(corners[y].tolist()))
+            P = _by_place(pts[list(both)])
+            mid = P.mean(axis=0)
+            n = np.linalg.svd(P - mid, full_matrices=False)[2][2]
+            if np.abs((P - mid) @ n).max() <= lim:
+                parent[x] = y
+                verts[y] = both
+                verts.pop(x, None)
+                grew[y] = True
+        if not grew.any():
+            return labels
+        was, labels = np.unique(np.array([root(i) for i in range(m)])[labels], return_inverse=True)
 
 
 def _merge_flat(pts, tris, tn, tarea, labels, t1, t2, noise, tol):
@@ -367,9 +835,15 @@ class _Packed:
 class Mesh:
     """Triangles grouped into flat facets, with which facets meet at a gentle bend."""
 
-    def __init__(self, pts, tris, facet_of=None):
-        """facet_of: the facet of each triangle, if known already (Mesh.parted); tris are then this mesh's own, with no
+    def __init__(self, pts, tris, facet_of=None, step="ask"):
+        """step: (DESIGN_GRID_STEP) the step reading, where it is known already (Mesh.parted). facet_of: the facet of each triangle, if known already (Mesh.parted); tris are then this mesh's own, with no
         triangle of zero area."""
+        from mmm import precision as _P
+        from . import route as _R
+        self.writer = _P.file_writer()      # (the file's writer reading, made in the parent; pickled to the workers)
+        if _P.GRID_STEP:
+            self.step = step if step != "ask" else _P.step_of(np.asarray(pts, float), np.asarray(tris))   # (likewise)
+        self.tray = _R._NOW[0].state() if _R._NOW[0] is not None else None   # (the body's tray, plain data: report-only)
         a, b, c = (pts[tris[:, k]] for k in range(3))
         cross = np.cross(b - a, c - a)
         size = np.linalg.norm(cross, axis=1)
@@ -387,11 +861,34 @@ class Mesh:
         dot = np.einsum("ij,ij->i", self.tn[t1], self.tn[t2])
         flat = dot > math.cos(math.radians(COPLANAR_DEG))
 
-        self.noise = grid_noise(pts)
+        if FRONT_PRECISION or FRONT_TOL:
+            # (the decimal grid the file rounds to, read from its own digits at any scale: precision._grid; half a step
+            # along each axis combined, as grid_noise reads it, and the flat merge's tolerance K times the number
+            # format's spacing, beside that noise)
+            from mmm import precision as _P
+            self.grid = _P.body_grid(np.asarray(pts, float), np.asarray(tris))
+            top = float(np.abs(pts).max())
+            # (with DESIGN_FRONT_TOL only: the noise every detection allows for; without it, grid_noise's as today)
+            self.noise = (self.grid * math.sqrt(3) / 2 if self.grid else 0.0) if FRONT_TOL or GRID_ONE else grid_noise(pts)
+            # (for the flat merge only: a corner written in 32 bits is off its true place by up to half the spacing along
+            # each axis, which tilts a thin triangle as a grid does; mesh.noise elsewhere keeps its meaning)
+            merge_noise = max(self.grid or 0.0, float(np.spacing(np.float32(top)))) * math.sqrt(3) / 2
+            merge_tol = _P.FORMAT_STEPS * float(np.spacing(np.float32(top)))
+            if not FRONT_PRECISION:     # (DESIGN_FRONT_TOL alone: the flat merge as today)
+                merge_tol = TOL + FLOAT_TOL * float(np.abs(pts).max())
+                merge_noise = self.noise
+        else:
+            self.noise = grid_noise(pts, tris)
+            merge_tol = TOL + FLOAT_TOL * float(np.abs(pts).max())
+            merge_noise = self.noise
         if facet_of is None:
             facet_of = _labels(len(self.tris), t1[flat], t2[flat])
-            facet_of = _merge_flat(self.pts, self.tris, self.tn, self.tarea, facet_of,
-                                   t1[~flat], t2[~flat], self.noise, TOL + FLOAT_TOL * float(np.abs(pts).max()))
+            if FRONT_PRECISION:
+                facet_of = _merge_on_plane(self.pts, self.tris, self.tn, self.tarea, facet_of,
+                                           t1[~flat], t2[~flat], merge_tol + merge_noise)
+            else:
+                facet_of = _merge_flat(self.pts, self.tris, self.tn, self.tarea, facet_of,
+                                       t1[~flat], t2[~flat], merge_noise, merge_tol)
         self.facet_of = facet_of
         nf = self.facet_of.max() + 1
         self.ftris = _groups(self.facet_of)
@@ -483,7 +980,7 @@ class Mesh:
                 if c != comp[0]:
                     facet_of[tris[comp == c]] = len(old)
                     old.append(f)
-        return Mesh(self.pts, self.tris, facet_of), np.array(old)
+        return Mesh(self.pts, self.tris, facet_of, getattr(self, "step", "ask")), np.array(old)
 
     def smooth_regions(self):
         nf = len(self.fn)
@@ -615,6 +1112,21 @@ class Sphere:
 _mesh_tol = TOL
 
 
+def _front_tol(mesh):
+    """DESIGN_FRONT_PRECISION: the front end's "this corner lies on this surface" tolerance, from the mesh itself. The
+    stated precision (precision.of_mesh on this mesh's flat facets: K times the larger of their lower quartile and the file's
+    floor, its number format or decimal grid). Where no flat facet can be measured, the mesh's own scatter about its smooth
+    surface (fidelity.mesh_noise, M2) if larger, since nothing finer is stated there. Kept as mesh.precision."""
+    from mmm import precision as _P
+    p = _P.of_mesh(mesh.pts, mesh.tris, list(mesh.ftris), name="our mesh")
+    mesh.precision = p
+    tol = p.limit_e_or_scatter()
+    if p.source != "flat groups":
+        from mmm import fidelity
+        tol = max(tol, float(fidelity.mesh_noise(np.asarray(mesh.pts, float), np.asarray(mesh.tris))))
+    return tol
+
+
 def _tol(model=None):
     return _mesh_tol
 
@@ -647,7 +1159,7 @@ def _cone(N, P):
     if len(np.unique(np.round(N, 4), axis=0)) < 3:
         return None
     Nc = N - N.mean(axis=0)
-    d = np.linalg.eigh(Nc.T @ Nc)[1][:, 0]
+    d = np.linalg.eigh(product(Nc.T, Nc))[1][:, 0]
     return _line_on_direction(d, P)
 
 
@@ -736,7 +1248,7 @@ def _on_axis(axis, P):
     c = _circle2d(rho, z)
     if c is None or c[2] > 1e4:
         return None
-    rc = 0.0 if abs(c[0]) < TOL else c[0]
+    rc = 0.0 if abs(c[0]) < (_tol() if FRONT_TOL else TOL) else c[0]
     return Revolved(axis[0], axis[1], circle=(rc, c[1], c[2]))
 
 
@@ -1082,12 +1594,12 @@ def _seed_candidates(mesh, region, i, j):
         # let a least-squares fit through the corners settle it. (Only where the normals
         # all lie square to one direction, as on a cylinder; not on doubly curved areas.)
         # (the loose pass meets most of the same neighbourhoods again: fitted once)
-        fits = region.__dict__.setdefault("tube_fits", {})
-        if tuple(near) not in fits:
-            axis = _right_vectors(region.n[near])[2]
-            cyl = _cylinder(axis, near_pts)
-            fits[tuple(near)] = None if cyl is None else _tube_fit(near_pts, cyl)
-        cyl = copy.deepcopy(fits[tuple(near)])      # (a model may be changed later on)
+        fits, name = region.__dict__.setdefault("tube_fits", {}), _fit_name(near)
+        if name not in fits:
+            fits[name] = pickle.dumps(_tube_through(region, near, near_pts), protocol=5)
+        elif keptcheck.ON:
+            keptcheck.same("tubes through a neighbourhood", pickle.loads(fits[name]), _tube_through(region, near, near_pts), f"facets {near[:2]}")
+        cyl = pickle.loads(fits[name])      # (one of its own each time: a model may be changed later on)
         if cyl is not None:
             if _fits(cyl, near_pts) and cyl.line[0] < 1e3:
                 found.append(_candidate(mesh, region, cyl, [i, j]))
@@ -1102,6 +1614,19 @@ def _seed_candidates(mesh, region, i, j):
             found.append(_candidate(mesh, region, ball, [i, j]))
             break
     return _best(found)
+
+
+def _fit_name(near):
+    """These facets, in their order, as the 16 bytes a fit through them is kept under. A neighbourhood has some 200 facets: written out they took 10 KB a fit, and with the fits of
+    all workers handed to each (EFF_SEED_TURNS) 400 MB in every one of them on a part of 52,550 triangles: 50,000 fits. The fit itself is kept as bytes for the same reason."""
+    return hashlib.blake2b(np.asarray(near, dtype=np.int64).tobytes(), digest_size=16).digest()
+
+
+def _tube_through(region, near, near_pts):
+    """The cylinder fitted to the corners of these facets, its axis first guessed from their normals. A function of the region's
+    corners and normals alone: that is what lets it be kept, and be handed from process to process."""
+    cyl = _cylinder(_right_vectors(region.n[near])[2], near_pts)
+    return None if cyl is None else _tube_fit(near_pts, cyl)
 
 
 def _whole_region(mesh, region):
@@ -1234,12 +1759,35 @@ def find_features(pts, tris):
     return analyze(pts, tris)[1]
 
 
+def _thread_answer(motions, found):
+    """The thread pass's own answer, put into the content data of the body's case in the tray this process works from
+    (report-only: nothing reads it). "no thread" when screws.motions returned no motion to read, which is sure by
+    construction (find reads threads only from those motions); "threads: n" otherwise, n those found. A cheap "no" ahead
+    of the pass was measured and none is sure (2026-12-14): this is the pass's answer, after
+    it ran. Nothing is recorded when the pass didn't look (too few facets) or no tray is set."""
+    from . import route as _R
+    from dataclasses import replace
+    tray = _R._NOW[0]
+    if tray is None or motions is None:
+        return
+    content = tray.case.reading("content")
+    data = dict(content.data) if isinstance(content.data, dict) else ({} if content.data is None else
+                                                                       {"reading": content.data})
+    data["threads"] = {"value": "no thread" if motions == 0 else f"threads: {found}", "motions": motions,
+                       "found": found}
+    tray.case = tray.case.amended("", content=replace(content, data=data))
+
+
 def analyze(pts, tris):
     """Return (mesh, features, tolerance): the facet structure and every rebuildable patch."""
     global _mesh_tol
+    tools = _ask_tools()          # (before the Mesh: its noise reads FRONT_TOL)
     progress.step("grouping triangles into flat facets")
     mesh = Mesh(pts, tris)
+    mesh.tools = tools
     _mesh_tol = TOL + FLOAT_TOL * float(np.abs(pts).max())
+    if FRONT_TOL:
+        _mesh_tol = _front_tol(mesh)
     # (a part symmetric about a plane, wholly or in part, is searched on one side: what
     # is found there is tried mirrored on the other, see symmetry.py)
     mesh.mirror = mesh.mirror_skip = None
@@ -1285,7 +1833,10 @@ def analyze(pts, tris):
         # (a facet mirroring onto the mesh is no thread's: mirrored, a thread turns the
         # other way and lands off the mesh)
         pool = pool[~mesh.mirror_skip[pool]]
-    found = threads.find(mesh, pool)
+    told = {}
+    from . import placed
+    found = threads.find(mesh, pool, told) if not placed.ON else placed.look(mesh, tris, pool, told)
+    _thread_answer(told.get("motions"), len(found))
     apart = {}
     for thread, fids in found:
         apart.update(threads.parting(mesh, thread, fids))
@@ -1389,6 +1940,8 @@ def analyze(pts, tris):
         mesh.__dict__.pop("shared_as", None)
     progress.step("finding what is left")
     features += _loose_pass(mesh, regions, features)
+    from . import seedturns
+    seedturns.forget()
     features = _band_tori(mesh, regions, features)
     # (the thread's pieces ahead of what was found round its ends: if the solid won't
     # check out with everything, the search for culprits keeps what comes first)
@@ -1439,11 +1992,11 @@ def _tube_fit(P, model, steps=30):
         step = np.linalg.lstsq(J, -f, rcond=None)[0]
         x2 = x + step
         f2 = res(x2)
-        while f2 @ f2 > f @ f and np.abs(step).max() > 1e-14:
+        while product(f2, f2) > product(f, f) and np.abs(step).max() > 1e-14:
             step /= 2
             x2 = x + step
             f2 = res(x2)
-        if f2 @ f2 > f @ f:
+        if product(f2, f2) > product(f, f):
             break
         x, f = x2, f2
         if np.abs(step).max() < 1e-12:
@@ -1541,10 +2094,19 @@ def _band_tori(mesh, regions, features):
         if not fitted:
             return None
         err, _, model = min(fitted)
+        if model.circle:
+            # not a tube round a hole in the middle: a spindle, refused by fitting.ring_radius, the test the hand-over,
+            # the pipe fit and MMM's share; with DESIGN_HORN_TORUS=1 a horn torus (R = r within what the file states)
+            # is kept with R = r
+            from mmm.fitting import HORN_TORUS, ring_radius
+            ring = ring_radius(model.circle[0], model.circle[2], _net_precision(mesh).floor() if HORN_TORUS else 0.0)
+            if ring is None:
+                return None
+            if ring != model.circle[0]:
+                model = Revolved(model.a, model.d, circle=(ring, model.circle[1], model.circle[2]))
+                err = float(np.abs(model.signed(P)).max())
         if err > 2 * _tol():
             return None
-        if model.circle and model.circle[0] <= model.circle[2]:
-            return None                                    # not a tube round a hole in the middle
         return model
 
     drop, added, seen = set(), [], set()
@@ -1612,6 +2174,11 @@ def _loose_pass(mesh, regions, features):
 
 PARALLEL_FACETS = 3000  # unexplained facets needed before a pass is shared out among worker processes
 SLICE_FACETS = 400      # a region bigger than this is shared out in slices of this many facets
+SEED_FEWER = os.environ.get("EFF_SEED_FEWER", "0") == "1"   # share a pass out from FEWER_FACETS on, in slices of FEWER_SLICE below PARALLEL_FACETS
+SEED_FITS = os.environ.get("EFF_SEED_FITS", "0") == "1"     # the fits a worker made for a slice (Region.tube_fits) come back with it
+FEWER_FACETS = 100      # unexplained facets from which sharing a pass out wins (two workers and nothing shared before, two parts: 0.9 s alone against 0.6 to 0.8
+                        # with 80 facets, even with 40)
+FEWER_SLICE = 60        # facets: with 400, one slice of a middle part's pass took 8.7 of its 9.6 s
 
 
 def _pairs_pass(mesh, regions, axes=None):
@@ -1645,9 +2212,17 @@ def _seed_pass(mesh, regions, how):
     """
     work = [k for k, r in enumerate(regions) if r.free.sum() >= 2]
     results, pool, jobs = {}, None, {}
-    if sum(int(regions[k].free.sum()) for k in work) >= PARALLEL_FACETS:
+    many = sum(int(regions[k].free.sum()) for k in work)
+    from . import seedturns
+    if seedturns.ON and many >= FEWER_FACETS:
+        results = seedturns.seed_pass(mesh, regions, how, work)
+        return [f for k in sorted(results) for f in results[k]]
+    if many >= PARALLEL_FACETS or SEED_FEWER and many >= FEWER_FACETS:
         from . import workers
-        pool = workers.get()
+        pool = workers.get(wait=many >= PARALLEL_FACETS)
+        if SEED_FEWER and pool is not None and not workers.same_numbers(pool):
+            pool = None         # (its answers would differ from this process's in the last digits)
+    step = SLICE_FACETS if many >= PARALLEL_FACETS else FEWER_SLICE
     if how[0] == "axis" or how[1] is not None:         # (passes that start with nothing explored)
         for region in regions:
             region.explored[:] = False
@@ -1666,17 +2241,17 @@ def _seed_pass(mesh, regions, how):
                                    for k in big})
             for k in big:
                 n = len(regions[k].facets)
-                if n <= SLICE_FACETS:
+                if n <= step:
                     jobs[k] = pool.submit(_seed_job, (mesh.shared_as, state, how, k))
                 else:
-                    jobs[k] = [pool.submit(_seed_slice, (mesh.shared_as, state, how, k, lo, min(lo + SLICE_FACETS, n)))
-                               for lo in range(0, n, SLICE_FACETS)]
+                    jobs[k] = [pool.submit(_seed_slice, (mesh.shared_as, state, how, k, lo, min(lo + step, n)))
+                               for lo in range(0, n, step)]
             for k in order:             # (the small ones meanwhile here)
                 if k not in jobs:
                     results[k] = _seed_region(mesh, regions[k], how)
             for k in big:
                 if isinstance(jobs[k], list):
-                    results[k] = _seed_replay(mesh, regions[k], how, jobs[k])
+                    results[k] = _seed_replay(mesh, regions[k], how, jobs[k], step)
                 else:
                     found, free, explored, fits = jobs[k].result()
                     regions[k].free[:], regions[k].explored[:] = free, explored
@@ -1835,6 +2410,7 @@ def _worker_region(mesh_key, state_key, k):
     """In a worker: region k of the shared mesh as it stood when the pass began."""
     from . import workers
     mesh = workers.load(mesh_key)
+    _adopt_tools(mesh)
     facets, nbrs, free, explored, fits = workers.load(state_key)[k]
     if workers.memo.get("state") != state_key:
         workers.memo.clear()
@@ -1863,7 +2439,7 @@ def _seed_slice(job):
     availability the try looked at, facets it marked explored)] for every seed tried."""
     mesh_key, state_key, how, k, lo, hi = job
     mesh, region = _worker_region(mesh_key, state_key, k)
-    out = []
+    out, had = [], len(region.__dict__.get("tube_fits", {}))
     with _Settings(how):
         try:
             for i in range(lo, hi):
@@ -1878,10 +2454,13 @@ def _seed_slice(job):
                         break
         finally:
             region.reads = region.marks = None
+    if SEED_FITS:
+        # (what this slice added: a dict keeps the order. The loose pass meets most of the neighbourhoods of the first pass again)
+        return out, dict(list(region.__dict__.get("tube_fits", {}).items())[had:])
     return out
 
 
-def _seed_replay(mesh, region, how, slices):
+def _seed_replay(mesh, region, how, slices, step=SLICE_FACETS):
     """Go through a region's seeds in order, taking the workers' answers (_seed_slice)
     wherever every facet a try looked at stands as it did for the worker: the same
     result as _seed_region. Only tries that something outside their own slice changed
@@ -1893,9 +2472,12 @@ def _seed_replay(mesh, region, how, slices):
             region.explored[:] = False
         for c, job in enumerate(slices):
             tried = job.result()
+            if SEED_FITS:
+                tried, fits = tried
+                region.__dict__.setdefault("tube_fits", {}).update(fits)
             seen = start.copy()             # availability as the worker saw it
             at = 0
-            for i in range(c * SLICE_FACETS, min((c + 1) * SLICE_FACETS, len(region.facets))):
+            for i in range(c * step, min((c + 1) * step, len(region.facets))):
                 done = False
                 for j in _seeds(region, i, how):
                     got = None
@@ -1934,8 +2516,10 @@ def _pair_seed(mesh, region, i, j, axes=None):
     return _best(found)
 
 
-def _simple_outline(mesh, fids):
-    """True if no vertex appears more than once on the patch's outline loops."""
+def _simple_outline(mesh, fids, rim=None):
+    """True if no vertex appears more than once on the patch's outline loops. rim: its outline edges, where they are known."""
+    if rim is not None:
+        return len(rim) == 0 or int(np.unique(rim, return_counts=True)[1].max()) <= 2
     T = np.concatenate([mesh.tris[mesh.ftris[f]] for f in fids])
     uniq, counts = _edge_counts(T, len(mesh.pts))
     rim = uniq[counts == 1].ravel()
@@ -1997,6 +2581,439 @@ def _radius(model):
     if model.line:
         return model.line[0] if model.line[1] == 0 else None
     return model.circle[2]
+
+
+# ---------------------------------------------------------------- exact rims (DESIGN_EXACT_RIMS)
+
+def _file_rounding(mesh):
+    """How the file rounds its corners, for the exact reader: ("grid", half its decimal step) when the file rounds to a
+    decimal grid (mmm/precision._grid), else ("f32", None) when every corner is a 32-bit value (the half step then
+    depends on each chain's size), else ("f64", None). Kept on the mesh."""
+    got = getattr(mesh, "_rounding", None)
+    if got is None:
+        from mmm import precision as _P
+        P = np.asarray(mesh.pts, float)
+        r = getattr(mesh, "step", None)
+        g = r["step"] if r is not None else _P._grid(P, np.asarray(mesh.tris)) if _P.GRID_CURVED else _P._grid(P)
+        if g:
+            got = ("grid", g / 2)
+        elif bool((P == P.astype(np.float32)).all()):
+            got = ("f32", None)
+        else:
+            got = ("f64", None)
+        mesh._rounding = got
+    return got
+
+
+def _half_step(mesh, P):
+    """u for these points: half the step the file rounds them to (exactfit's rounding), or what the file's writer says
+    where that is more (a sticky last bit: a whole step; a coarser grid: half of it; a text writer's last digit; the
+    floor step, mmm/precision.read_writer, carried on the mesh for the workers)."""
+    kind, half = _file_rounding(mesh)
+    top = float(np.abs(P).max())
+    if kind == "grid":
+        u = max(half, float(np.spacing(np.float32(top))) / 2)
+    elif kind == "f32":
+        u = float(np.spacing(np.float32(top))) / 2
+    else:
+        u = float(np.spacing(top)) / 2
+    w = getattr(mesh, "writer", None)
+    r = getattr(mesh, "step", None)
+    if r is not None and r["drawn"] and not r.get("own"):
+        return max(u, r["sp"] / 2)      # (a file drawn on round numbers: its number format's rounding, no writer's)
+    if w is None:
+        return u
+    if kind == "f64":
+        # (values read as doubles with a placed writer: a 3MF object's float32 values moved by its build item. A double's
+        # last bit is no rounding of the file's; the object's float32 spacing carried to where it is placed is
+        # (precision.placed's spacing_abs), and a value rounded to nearest is off by half of it. Read to a double's last
+        # bit, every rim of a placed plate was refused: no cluster on any of four bodies, the bounds were 7.6x to 95x too tight on the three real plates of the census; with half the
+        # placed spacing, test part 15's radii after snap took the designer's value on 157 faces, the old rule's
+        # 11 by at most 1.4e-6, of 169 that changed)
+        u = max(u, 0.5 * w.spacing_abs)
+    return max(u, w.u(top))
+
+
+def _boundary_runs(mesh, feature, owner=None):
+    """The feature's outline as runs of mesh vertices, each beside one neighbour, open or closed: [(vertex ids, closed)].
+    A neighbour is the feature that owns the facet across the edge (owner: facet -> feature), else that facet: a rim
+    beside a flat face is one run, and so is one beside another curved feature, whose facets are strips of a triangle
+    or two each (measured on a real-world part's end cap: a fillet's quarter arc met 34 strip facets of one feature)."""
+    owner = owner or {}
+    tris = np.concatenate([mesh.ftris[f] for f in feature.facets])
+    T = np.asarray(mesh.tris)[tris]
+    E = np.sort(np.r_[T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], axis=1)
+    e, cnt = np.unique(E, axis=0, return_counts=True)
+    own = {int(f) for f in feature.facets}
+    by = {}
+    for a, b in e[cnt == 1]:
+        out = {(1, owner[f]) if f in owner else (0, f)
+               for f in (int(f) for f in mesh.edge_facets.get((a, b), ()) if int(f) not in own)}
+        if len(out) == 1:
+            by.setdefault(out.pop(), []).append((int(a), int(b)))
+    runs = []
+    for nb in sorted(by):
+        adj = {}
+        for a, b in by[nb]:
+            adj.setdefault(a, []).append(b)
+            adj.setdefault(b, []).append(a)
+        if any(len(v) > 2 for v in adj.values()):
+            continue                        # (a run that branches is no single curve)
+        seen = set()
+        for start in sorted(adj, key=lambda v: (len(adj[v]) != 1, v)):
+            if start in seen:
+                continue
+            path, prev, v = [start], None, start
+            seen.add(start)
+            while True:
+                nxt = [w for w in adj[v] if w != prev and w not in seen]
+                if not nxt:
+                    break
+                prev, v = v, nxt[0]
+                path.append(v)
+                seen.add(v)
+            closed = len(adj[start]) == 2 and start in adj[path[-1]] and len(path) > 2
+            runs.append((path, closed))
+    return runs
+
+
+def _exact_rim(mesh, feature, P, fits, owner=None):
+    """The best-bounded exact rim of a cylinder feature: (radius, its worst-case bound), or None. A run of the outline is
+    a rim when the exact reader (exactfit.fit_chain, at the file's rounding) reads it as a circle with a claim and the
+    cylinder that circle defines (its axis through the centre along the normal, its radius) still holds every corner of
+    the feature (fits: snap's own test). Measured: on 736 rims of 6 real parts, and 60 cylinders
+    of one of them, every exact rim lay within its own bound of the designer's circle."""
+    from .exactfit import fit_chain
+    best = None
+    for path, closed in _boundary_runs(mesh, feature, owner):
+        if len(path) < 4:
+            continue
+        Q = np.asarray(mesh.pts, float)[path]
+        f = fit_chain(Q, _half_step(mesh, Q), closed=closed)
+        if f["kind"] != "circle" or not f["claim"]:
+            continue
+        if best is not None and f["radius_unc"] >= best[1]:
+            continue
+        if fits(Revolved(np.asarray(f["centre"], float), np.asarray(f["normal"], float), line=(float(f["radius"]), 0)), P):
+            best = (float(f["radius"]), float(f["radius_unc"]))
+    return best
+
+
+def _sigfig_steps(lo, hi):
+    """DESIGN_RIM_SIGFIG, the rule (2026-12-06)
+: the steps a cluster's round value is looked for on are its own digit
+    places, from the leading digit of the interval's top down, one place finer each, while the interval still resolves
+    the step (width <= RIM_ROUND_CHANCE x step). So 0.5, 0.05, 5 and 50 are each found on their first step, and a copy of
+    the file in cm or ten times too big asks the same questions at the same relative steps: the decimal ladder in the
+    file's unit (1... DESIGN_ROUND_GRID) lost 3 of 55 guard clusters to a x0.1 or x10 rescale, this none, and picked the
+    same target on all 55. No grid is needed: the gate ends the ladder. An inch
+    file is not covered (no decimal count survives x 1/25.4)."""
+    if not hi > 0:
+        return []
+    width = max(hi - lo, 0.0)
+    steps, e = [], math.floor(math.log10(hi))
+    while len(steps) < 17 and width <= RIM_ROUND_CHANCE * 10.0 ** e:      # (17: a double's digits)
+        steps.append(10.0 ** e)
+        e -= 1
+    return steps
+
+
+def _reading_pick(lo, hi, start, mul, div, fractions=False, alone=False):
+    """The significant-digit pick of [lo, hi] read in another unit (the file's numbers x mul / div; one of the two is
+    1, so each way is one correctly rounded operation). Returns (value back in the file's numbers, step in the reading's
+    unit, value in the reading's unit), or None.
+    Without fractions: the digit places, each gated alone (width <= RIM_ROUND_CHANCE x step), as the file's own pick.
+    With fractions (the inch reading): whole inch fractions 2^-j x 10^m (j 1..6, INCH_FRACTIONS) at EVERY decimal
+    scale m beside the digit places, so the reading asks the same questions of a copy of the file x10 or x0.01 (the fractions at
+     the file's own scale alone took
+    1.143 and 1.49225 for test part 1's radii in its x100 copy). More steps are more chances of a lucky hit, so the gate
+    is the base's applied to the whole comb: steps are tried coarsest first and the luck width / step of every step tried
+    is SUMMED; once the sum passes RIM_ROUND_CHANCE nothing finer is taken. No number of ours is added. Measured on the
+    214 clusters (FR_FAMILY=1 FR_CUMULATIVE=1): no wrong pick, one refusal more than the
+    fractions at one scale (00006568's 0.3967 in left at its start), and the same picks and witnesses at x0.01, x0.1, x10
+    and x100; each step gated alone instead took three wrong values (worm 7.03716, test part 1 twice).
+    alone (DESIGN_INCH_NEAR): each step gated alone, as the file's own digits are, for a value that is only weighed against
+    the file's own (_bridge_decide): 0.187 in is out by the sum, 0.117, and in by its own step."""
+    L, H, S = lo * mul / div, hi * mul / div, start * mul / div
+    width = H - L
+    if not fractions:
+        steps = _sigfig_steps(L, H)
+        for s in steps:
+            nice = float(f"{round(S / s) * s:.12g}")
+            if nice > 0 and L <= nice <= H:
+                return nice * div / mul, s, nice
+        return None
+    if not H > 0:
+        return None
+    w = max(width, 1e-300)
+    top, finest = math.floor(math.log10(H)) + 1, math.floor(math.log10(w / RIM_ROUND_CHANCE))
+    decimal = [10.0 ** e for e in range(top, finest - 2, -1)]
+    # (from one decade more: every 2^-j x 10^m up to the value, so 0.0625 in is 1/16 itself, one digit, and not ten
+    # steps of 0.00625; the same results on the 214 clusters either way)
+    family = [2.0 ** -j * 10.0 ** m for m in range(top + 1, finest - 2, -1) for j in range(1, len(INCH_FRACTIONS) + 1)]
+    luck = 0.0
+    for s in sorted(set(decimal) | set(family), reverse=True):
+        luck = max(width, 0.0) / s + (0.0 if alone else luck)
+        if luck > RIM_ROUND_CHANCE:
+            return None
+        nice = float(f"{round(S / s) * s:.12g}")
+        if nice > 0 and L <= nice <= H:
+            return nice * div / mul, s, nice
+    return None
+
+
+def _digits(step, value):
+    """Whole significant digits of a value picked on a step (0.5 on 0.1: 1; 1.5875 on 0.0001: 5; 3/16 on 1/16: 1)."""
+    return math.floor(math.log10(value / step) + 1e-9) + 1
+
+
+def _bridge_readings(INCH):
+    """The two other readings of a cluster: (name, mul, div, inch fractions, unit)."""
+    return (("mm, the file being in inches", INCH, 1.0, False, "mm"),
+            ("inches, the file being in mm", 1.0, INCH, True, "in"))
+
+
+def _bridge_rows(clusters, INCH):
+    """DESIGN_RIM_BRIDGED, the "bridged units" rule (2026-12-06).
+    An STL carries no unit. Each cluster's certified interval is read three ways: the file's own digits (the sigfig pick
+    already made), the file in inches of a mm design (x 25.4, digits), and the file in mm of an inch design (/ 25.4,
+    digits and whole inch fractions at every decimal scale, _reading_pick). (Fractions of the file's own numbers were
+    measured too and left out: they changed no result on the 214 clusters below, cost the per-file vote a false 6.125,
+    and found spurious halves and quarters in a x10 copy.) A reading WITNESSES its system at a cluster when it reads there
+    with fewer whole significant digits than the file's own numbers need (own's pick's digits, or with no own pick one
+    more than its finest gate-admitted place gives). Whole digits, not a margin: the worm's two radii read 6 digits in an
+    inch reading where their own numbers need 6 (at the edge of the gate); a decimal margin of 0 let them witness each
+    other. This is a cluster's EVIDENCE, the same whichever body or file it is weighed with: per cluster (digits its own
+    numbers need, [per reading (value in the file's numbers, digits, shortness in decades, step, value in the reading's
+    unit) or None]). Plain numbers, so it pickles to another process (a split 3MF's parts, merged._convert_parts).
+    DESIGN_INCH_NEAR: a cluster with a round value of its own has a third pick, the inch reading's with each step gated
+    alone, and behind it its own value and the radius measured, for _bridge_decide. The third pick is no evidence: it
+    witnesses nothing."""
+    rows = []
+    for c in clusters:
+        lo, hi, start = c["lo"], c["hi"], c["start"]
+        if c.get("own_step"):
+            need = _digits(c["own_step"], c["target"])
+        else:
+            e = math.ceil(math.log10(max(hi - lo, 1e-300) / RIM_ROUND_CHANCE) - 1e-12)
+            need = math.floor(math.log10(start)) - e + 2
+        picks = []
+        for _, mul, div, fr, _ in _bridge_readings(INCH):
+            p = _reading_pick(lo, hi, start, mul, div, fr)
+            picks.append(None if p is None else (p[0], _digits(p[1], p[2]), math.log10(p[1] / p[2]), p[1], p[2]))
+        if INCH_NEAR and c.get("own_step"):
+            p = _reading_pick(lo, hi, start, *_bridge_readings(INCH)[1][1:4], alone=True)
+            picks.append(None if p is None else (p[0], _digits(p[1], p[2]), math.log10(p[1] / p[2]), p[1], p[2]))
+            rows.append((need, picks, (c["target"], start)))
+        else:
+            rows.append((need, picks))
+    return rows
+
+
+SAME_VALUE = 1e-7       # of the value: two readings this close are one value, written in two systems (25.4 is 1 in)
+READINGS = 2            # the other readings of a cluster (_bridge_readings); a pick behind them is the inch reading's, weighed and no witness
+
+
+def _bridge_reading(r):
+    """Which of _bridge_readings a pick belongs to: the third (DESIGN_INCH_NEAR) is the inch reading's too."""
+    return min(r, READINGS - 1)
+
+
+def _bridge_witnesses(evidence):
+    """Per reading, the file's witnesses: {value in the reading's unit: (label, value in the file's numbers, step)}, over
+    every entry of the evidence [(label, rows)] (the file's bodies, a split 3MF's other parts, in that order; the first
+    entry naming a value keeps it). Keyed by value, so copies of one part (six of one screw) are one witness, not six."""
+    wit = None
+    for label, rows in evidence:
+        for need, picks, *_ in rows:
+            if wit is None:
+                wit = [{} for _ in picks[:READINGS]]
+            for r, p in enumerate(picks[:READINGS]):
+                if p is not None and p[1] < need:
+                    wit[r].setdefault(p[4], (label, p[0], p[3]))
+    return wit or [{}, {}]
+
+
+def _bridge_decide(rows, wit):
+    """Per cluster, the reading it takes (an index into _bridge_readings) or None: a reading with no more digits than the
+    file's own numbers need, witnessed by at least one value other than the cluster's own (another cluster of this body,
+    or of another body or part of the file); among several, the shortest. So a mixed design (inch stock, metric holes)
+    keeps both, and one bridged hit alone changes nothing. A pure function of the evidence: the same answer whatever
+    order the bodies or parts were read in.
+    DESIGN_INCH_NEAR: where the file's own numbers are round too, and the other reading's value (the inch reading's with
+    each step gated alone) is another one, the two are weighed: the one nearer the radius measured. A radius measured on
+    dozens of corners lies within a hundredth of its interval of the designer's: 00003044's four rounds of 0.187 in,
+    4.7498, are measured 4.7497989 and were saved as 4.75."""
+    def shortest(need, picks, asked):
+        best = None
+        for r in asked:
+            p = picks[r]
+            if p is None or p[1] > need or not (set(wit[_bridge_reading(r)]) - {p[4]}):
+                continue
+            if best is None or p[2] > picks[best][2]:
+                best = r
+        return best
+    out = []
+    for need, picks, *weighed in rows:
+        best = shortest(need, picks, range(len(picks[:READINGS])))
+        if weighed:
+            own, start = weighed[0]
+            r = shortest(need, picks, (0, READINGS))
+            if r is not None and abs(picks[r][0] - own) > SAME_VALUE * own:
+                best = r if abs(picks[r][0] - start) < abs(own - start) else None
+        out.append(best)
+    return out
+
+
+def _bridge_apply(clusters, rows, evidence, label, INCH):
+    """The rule applied to one body's clusters (rows: their _bridge_rows) with the file's evidence [(label, rows)], this
+    body's own included under `label`. Measured offline on 214 clusters (69 from mm designs; 145 from 20 ABC inch and
+    mixed designs, truth their designer STEPs; one body each): mm parts losing a value 0,
+    inch exports of mm parts losing their mm value 0, inch designs as mm exports 3 (an isolated 1.35 in in a mm file
+    and a lone 0.3967 in, refused; a false 4-digit pick the base makes today), as inch exports 0. The log names the
+    witnesses (another body's or part's by its label) when the rule changes a value."""
+    readings = _bridge_readings(INCH)
+    wit = _bridge_witnesses(evidence)
+    told = []
+    for c, (need, picks, *_), r in zip(clusters, rows, _bridge_decide(rows, wit)):
+        if r is None or picks[r][0] == c["target"]:
+            continue
+        p = picks[r]
+        told.append((_bridge_reading(r), c["target"], p))
+        c["target"], c["bridged"] = p[0], True
+    if not told:
+        return
+
+    def show(value, step, unit):
+        # (a whole number of the finest fraction, 1/64 in, as a drawing writes it, 1 5/8 in, whatever step found it;
+        # else the digits; this only words the log)
+        den = round(1 / INCH_FRACTIONS[-1])
+        n = round(value * den)
+        if unit == "in" and n and abs(value * den - n) <= 1e-9 * value * den:
+            g = math.gcd(n, den)
+            whole, rest = divmod(n // g, den // g)
+            frac = f"{rest}/{den // g}" if rest else ""
+            return (f"{whole} {frac}".strip() if whole else frac) + " in"
+        return f"{value:g} {unit}"
+    for r in sorted({t[0] for t in told}):
+        name, _, _, _, unit = readings[r]
+        seen = sorted(wit[r].items(), key=lambda kv: (kv[1][0] != label, kv[0]))[:4]
+        wits = ", ".join((f"{lab}: " if lab != label else "") + f"{fv:g} = {show(v, step, unit)}"
+                         for v, (lab, fv, step) in seen)
+        took = "; ".join(f"{old:g} read as {show(p[4], p[3], unit)}" for rr, old, p in told if rr == r)
+        print(f"  exact rims, bridged units: this file's radii also read short in {name} "
+              f"({wits}); so {took}", flush=True)
+
+
+def _rim_groups(radii, rims, round_unit, roundness, INCH, rounded_out=None):
+    """DESIGN_EXACT_RIMS: snap's radius groups and their targets. radii: sorted [(fitted radius, feature)]; rims:
+    feature -> (rim radius, bound). Members with an exact rim group by their bounds (a cluster grows while the next rim's
+    interval meets every member's). A cluster takes the roundest value inside the common interval: the designers' grid
+    (merged._round_radii's DESIGN_ROUND_GRID, 0.001 mm) by decimal levels, roundest first (with round_unit, snap's own
+    steps in that unit), on a level of step s only where the interval is no wider than RIM_ROUND_CHANCE x s, so that a
+    non-round radius's interval rarely holds one by luck. Else it takes the best-bounded rim's value (or the middle of the
+    common interval when that lies outside it).
+    Why the interval and not a point goes to the rounding (2026-12-05, the guard set): the best rim of a guard's r 0.5
+    read 0.4999891 +- 1.7e-4, which lies 1.1e-5 off, just past _round_radii's fixed near tier, so 0.5 was lost there (and
+    1.6 on another guard); the old area-weighted mean happened to fall inside it. Why the cap: without it, a
+    real-world part's wide intervals (2.6e-3 to 1e-2 mm) took 33.34 for the designer's 33.3389457, a short arc's took
+    0.374 for 0.3740446. Every right round measured had width / s <= 0.022, every invented one >= 0.24
+. The file can't tell a value from a round one inside a narrow interval
+    (0.997 for the designer's 0.997002, width 8e-6): the rounder is taken there, as the old rule did.
+    Members without a rim keep the old rule among themselves (consecutive radii within 2e-3 of the radius: nothing
+    measured replaces it for them), and one whose fitted radius lies within that same share of a rim cluster's value
+    takes that value (equal radii across kinds stay equal). Returns [(target, [(radius, feature)])]; snap's corner test
+    decides each change as before.
+    A cluster that takes no round value and whose interval is wider than the old rule's own share (2e-3 of its value)
+    goes back to the old rule, with its members as if rimless: its best rim is then a point anywhere in a band the old
+    rule already calls one radius, and no better evidence than the members' fits. Measured (the
+    plate-rims gate): test part 15's 50 bores of the designer's 26.0 are short arcs, each bound 0.13 mm with the honest
+    u; their common interval was 0.21 wide, no level resolved it, and the best rim's 25.968 was the target, while their
+    fits all read 25.999997822 (snap's corner test passed the change on 3-facet faces; only their rebuild refused it).
+    The test uses no rounding level, so a ladder without a fixed end (significant figures) changes nothing here. Of the
+    recorded clusters of 15 real-world parts it takes one, whose best rim is the old value.
+
+    DESIGN_RIM_BRIDGED: with the file's evidence, snap_set calls the halves (_rim_clusters, _bridge_apply, _rim_finish)
+    itself; this composite weighs one call's clusters alone (the tools and tests that call it)."""
+    clusters = _rim_clusters(radii, rims, round_unit, roundness, INCH)
+    if _bridging(round_unit) and clusters:
+        rows = _bridge_rows(clusters, INCH)
+        _bridge_apply(clusters, rows, [("", rows)], "", INCH)
+    return _rim_finish(radii, rims, clusters, rounded_out)
+
+
+def _bridging(round_unit):
+    """Does the bridged-units rule run for a snap() with this round_unit? (both switches on, and no unit known)"""
+    return RIM_BRIDGED and RIM_SIGFIG and not round_unit
+
+
+def _rim_clusters(radii, rims, round_unit, roundness, INCH):
+    """_rim_groups' first half: the clusters by their rims' bounds, each with the file's own pick made (c["target"],
+    c["own_step"], c["start"], c["lo"], c["hi"], c["group"]); nothing bridged, no rimless member joined yet."""
+    grid = float(__import__("os").environ.get("DESIGN_ROUND_GRID", "0.001"))
+    decimal = [10.0 ** -k for k in range(0, 13) if 10.0 ** -k >= grid * (1 - 1e-9)]
+    clusters, cur = [], None
+    for k, (v, b) in sorted(rims.items(), key=lambda kv: kv[1][0]):
+        if cur is not None and v - b <= cur["hi"] and v + b >= cur["lo"]:
+            cur["lo"], cur["hi"] = max(cur["lo"], v - b), min(cur["hi"], v + b)
+            cur["members"].append((v, b, k))
+            continue
+        cur = {"lo": v - b, "hi": v + b, "members": [(v, b, k)]}
+        clusters.append(cur)
+    fitted = dict((k, r) for r, k in radii)
+    for c in clusters:
+        v, b, _ = min(c["members"], key=lambda m: m[1])
+        target = v if c["lo"] <= v <= c["hi"] else (c["lo"] + c["hi"]) / 2
+        c["start"], c["own_step"] = target, None
+        sigfig = RIM_SIGFIG and not round_unit
+        if round_unit:
+            scale = INCH if round_unit == "inch" else 1.0
+            levels = [s * scale for s in ((1 / 16, 0.05, 1 / 64, 0.01) if round_unit == "inch" else (0.5, 0.1))]
+        elif sigfig:
+            levels = _sigfig_steps(c["lo"], c["hi"])
+        else:
+            levels = decimal
+        rounded = False
+        for step in levels:
+            if c["hi"] - c["lo"] > RIM_ROUND_CHANCE * step:
+                continue                     # (the interval doesn't resolve this level: a round value inside it says nothing)
+            nice = float(f"{round(target / step) * step:.12g}") if sigfig else round(round(target / step) * step, 12)
+            if nice > 0 and c["lo"] <= nice <= c["hi"] and (not round_unit or roundness(nice, round_unit)):
+                target, c["own_step"] = nice, step
+                break
+        c["target"] = target
+        c["group"] = [(fitted[k], k) for _, _, k in c["members"]]
+    return clusters
+
+
+def _rim_finish(radii, rims, clusters, rounded_out=None):
+    """_rim_groups' second half: members without a rim join the cluster whose (final) target is nearest, within the
+    old 2e-3 share, else group among themselves as before. Returns ([(target, [(radius, feature)])], groups)."""
+    # (the plate-rims hand-back, after any bridged pick: a cluster with no round value of its own nor a bridged one,
+    # whose interval is wider than the old rule's own share, goes back to the old rule with its members as if rimless)
+    for c in clusters:
+        rounded = c.get("own_step") is not None or c.get("bridged", False)
+        c["rounded"] = rounded                     # (SNAP_NO_WORSE reads it: an own round pick or a bridged one)
+        c["back"] = not rounded and c["hi"] - c["lo"] > 2e-3 * c["target"]
+    back = {k for c in clusters if c["back"] for _, _, k in c["members"]}
+    clusters = [c for c in clusters if not c["back"]]
+    rimless = [(r, k) for r, k in radii if k not in rims or k in back]
+    groups, current = [], []
+    for r, k in rimless:
+        near = [c for c in clusters if abs(r - c["target"]) <= 2e-3 * max(r, c["target"])]
+        if near:
+            min(near, key=lambda c: abs(r - c["target"]))["group"].append((r, k))
+            continue
+        if current and r - current[-1][0] > 2e-3 * r:
+            groups.append(current)
+            current = []
+        current.append((r, k))
+    if current:
+        groups.append(current)
+    out = [(c["target"], c["group"]) for c in clusters]
+    if rounded_out is not None:
+        rounded_out.extend(c["rounded"] for c in clusters)      # (SNAP_NO_WORSE: which targets are rounded values)
+    return out, groups
 
 
 def _rebuilt(mesh, feature, model):
@@ -2082,10 +3099,122 @@ def _prism_pass(mesh, regions, claimed):
     return out
 
 
-def snap(mesh, features, round_unit=None):
+_bridge_prior = []   # (DESIGN_RIM_BRIDGED) evidence handed in from outside this file's bodies: [(label, rows)] of a split 3MF's other parts (merged._convert_parts, bridge_hand)
+_bridge_seen = []    # (DESIGN_RIM_BRIDGED) every body whose radii were set in this process since the last bridge_take: [(label, rows, its own targets, the targets set)]
+_bridge_recording = False   # (DESIGN_RIM_BRIDGED) record into _bridge_seen: only while a split 3MF's part is converted (bridge_hand)
+
+
+def bridge_hand(prior):
+    """A split 3MF's part is converted with the evidence of the file's other parts known so far. Clears
+
+    what this process has seen and records from now on; None: nothing handed, nothing recorded (after the part)."""
+    global _bridge_prior, _bridge_recording
+    _bridge_prior = list(prior or [])
+    _bridge_recording = prior is not None
+    _bridge_seen.clear()
+
+
+def bridge_take():
+    """What the bodies this process set since bridge_hand weighed and decided: [(label, rows, own targets, targets
+    set)], for the part's result. The parent weighs every part's rows at the end and converts again a part whose
+    targets the whole file's evidence would change (bridge_changes)."""
+    out = list(_bridge_seen)
+    _bridge_seen.clear()
+    return out
+
+
+def file_evidence(states, labels):
+    """The file's evidence for the bridged-units rule, gathered from every body BEFORE any body's radii are set (one part drawn in inches makes it likely that others of its project are): the
+     parts handed in (bridge_hand) and then
+    each body's clusters, labelled. None when the rule is off. The rims are read in snap_read anyway, every body's
+    front end has run by then, so gathering costs nothing more (a 6-body 3MF: 166 rims read in 0.49 s of a 996 s
+    conversion)."""
+    if not any(st.rows is not None for st in states):
+        return None
+    own = [(label, st.rows) for st, label in zip(states, labels) if st.rows is not None]
+    return bridge_prior() + own
+
+
+def bridge_prior():
+    """The evidence from outside the bodies being weighed: the split 3MF's other parts (bridge_hand), and what an earlier
+    go at this part found too late for its own use (restart.py, the need "evidence")."""
+    return list(_bridge_prior) + list(restart.asked("evidence") or [])
+
+
+def bridge_late():
+    """After a body's radii were read later than others of its part (merged.later): would its evidence have changed what
+    those were made with? The words for the user if so, and every body's evidence, for a run started again; else None."""
+    if not _bridge_recording or len(_bridge_seen) < 2:
+        return None
+    rows = [(label, r) for label, r, _, _ in _bridge_seen]
+    changed, why = bridge_changes(list(_bridge_seen), bridge_prior() + rows)
+    if not changed:
+        return None
+    unit = "inches" if any(name.startswith("inches") for name in why) else "mm"
+    names = [c for c in changed if c]
+    return (f"The features found late in {_bridge_seen[-1][0] or 'one body'} show this file's radii in {unit}, which changes "
+            f"radii already used in {' and '.join(names) if names else 'another body'}"), rows
+
+
+def bridge_changes(entries, evidence):
+    """For a split 3MF's part, from what its bodies decided (bridge_take's entries) and the whole file's evidence
+    [(label, rows)]: (labels of its bodies whose targets that evidence would change, {reading's name: labels of the
+    evidence's witnesses for it}). Empty when the part already decided as the whole file would."""
+    from .sizing import INCH
+    wit = _bridge_witnesses(evidence)
+    changed, why = [], {}
+    for label, rows, own, final in entries:
+        dec = _bridge_decide(rows, wit)
+        new = [rows[i][1][r][0] if r is not None else own[i] for i, r in enumerate(dec)]
+        if new != list(final):
+            changed.append(label)
+            for i, r in enumerate(dec):
+                if new[i] != final[i] and r is not None:
+                    why.setdefault(_bridge_readings(INCH)[_bridge_reading(r)][0], set()).update(
+                        lab for v, (lab, _, _) in wit[_bridge_reading(r)].items() if v != rows[i][1][r][4])    # (its own value apart)
+    return changed, why
+
+
+def bridge_shown(evidence):
+    """What the evidence [(label, rows)] of a split 3MF's parts done so far already shows of the unit the file was drawn
+    in, for a line to the user (merged._units_said): (the unit, up to two of the values that show it, in words), or None.
+    Only where the rule itself takes that reading for at least one radius (_bridge_decide), so the line never says more
+    than the rule acts on. Of two readings, the one taken for more radii."""
+    from .sizing import INCH
+    wit = _bridge_witnesses(evidence)
+    taken = [_bridge_reading(r) for _, rows in evidence for r in _bridge_decide(rows, wit) if r is not None]
+    if not taken:
+        return None
+    r = max(sorted(set(taken)), key=taken.count)
+    name, _, _, _, unit = _bridge_readings(INCH)[r]
+    seen = sorted(wit[r].items(), key=lambda kv: (_digits(kv[1][2], kv[0]), kv[0]))[:2]
+    return name.split(",")[0], ", ".join(f"{fv:g} = {v:g} {unit}" for v, (_, fv, _) in seen)
+
+
+def snap(mesh, features, round_unit=None, evidence=None, label=""):
     """Design intent: equal radii made exactly equal, near-axis-aligned axes made exact,
     and (with round_unit "mm" or "inch") radii set to round values. Each change is kept
-    only if the patch's mesh corners still lie on the surface; otherwise it is undone."""
+    only if the patch's mesh corners still lie on the surface; otherwise it is undone.
+    One body alone: snap_read then snap_set. evidence: the file's other bodies' (a body read later than the others,
+    merged.later), this body's own added under label."""
+    st = snap_read(mesh, features, round_unit)
+    ev = None
+    if st.rows is not None:
+        ev = list(evidence or []) + (bridge_prior() if evidence is None else []) + [(label, st.rows)]
+    return snap_set(st, ev, label)
+
+
+def _snap_better(model, own, P):
+    """(SNAP_NO_WORSE) The round value's surface lies strictly nearer the corners, worst point, than the member's
+    own: a band whose fit is already looser than 2 tol is not refused a value that explains it better. Only for a
+    rim cluster's rounded value (its rims' interval resolved that level); a tie keeps the unrounded surface."""
+    return model is not None and np.abs(model.signed(P)).max() < np.abs(own.signed(P)).max()
+
+
+def snap_read(mesh, features, round_unit=None):
+    """snap's first half, for one body: axes made exact, then (DESIGN_EXACT_RIMS) each cylinder's exact rim read and
+    the rims clustered with the file's own picks, and (DESIGN_RIM_BRIDGED) the clusters' evidence. Nothing is set from
+    the radii yet, so the evidence of every body of the file can be weighed first (file_evidence)."""
     from .sizing import roundness, INCH
     tol = 2 * _tol()
     points = [mesh.pts[_uniq(np.concatenate([mesh.fverts[f] for f in x.facets]))] for x in features]
@@ -2115,14 +3244,57 @@ def snap(mesh, features, round_unit=None):
     # radii: group equal ones, then optionally round the group's value
     radii = [(k, _radius(f.model)) for k, f in enumerate(features)]
     radii = sorted([(r, k) for k, r in radii if r], key=lambda x: x[0])
-    groups, current = [], []
-    for r, k in radii:
-        if current and r - current[-1][0] > 2e-3 * r:
+    st = SimpleNamespace(mesh=mesh, features=features, round_unit=round_unit, points=points, fits=fits,
+                         changed=changed, radii=radii, rims=None, clusters=None, rows=None)
+    if EXACT_RIMS:
+        rims, owner = {}, {int(x): i for i, f in enumerate(features) for x in f.facets}
+        for r, k in radii:
+            m = features[k].model
+            if isinstance(m, Revolved) and m.line and m.line[1] == 0:
+                got = _exact_rim(mesh, features[k], points[k], fits, owner)
+                if got:
+                    rims[k] = got
+        st.rims = rims
+        st.clusters = _rim_clusters(radii, rims, round_unit, roundness, INCH)
+        if _bridging(round_unit) and st.clusters:
+            st.rows = _bridge_rows(st.clusters, INCH)
+    return st
+
+
+def snap_set(st, evidence=None, label=""):
+    """snap's second half, for one body read by snap_read: (DESIGN_RIM_BRIDGED) the bridged rule weighed with the
+    file's evidence (None: this body's own alone), then the radii set and leftover facets absorbed. Returns the number
+    of features changed, the axes' included."""
+    from .sizing import roundness, INCH
+    mesh, features, points, fits, round_unit = st.mesh, st.features, st.points, st.fits, st.round_unit
+    changed = st.changed
+    radii = st.radii
+    if EXACT_RIMS:
+        if st.rows is not None:
+            own = [c["target"] for c in st.clusters]
+            _bridge_apply(st.clusters, st.rows, evidence if evidence is not None else [(label, st.rows)], label, INCH)
+            if _bridge_recording:
+                _bridge_seen.append((label, st.rows, own, [c["target"] for c in st.clusters]))
+        flags = []
+        fixed, groups = _rim_finish(radii, st.rims, st.clusters, flags)
+        for (target, group), rounded in zip(fixed, flags):
+            for r, k in group:
+                if r == target:
+                    continue
+                new = _with_radius(features[k].model, points[k], target)
+                if fits(new, points[k]) or (SNAP_NO_WORSE and rounded and _snap_better(new, features[k].model, points[k])):
+                    g = _rebuilt(mesh, features[k], new)
+                    if g:
+                        features[k], changed = g, changed + 1
+    else:
+        groups, current = [], []
+        for r, k in radii:
+            if current and r - current[-1][0] > 2e-3 * r:
+                groups.append(current)
+                current = []
+            current.append((r, k))
+        if current:
             groups.append(current)
-            current = []
-        current.append((r, k))
-    if current:
-        groups.append(current)
     for group in groups:
         weights = np.array([mesh.farea[features[k].facets].sum() for _, k in group])
         target = float(np.average([r for r, _ in group], weights=weights))
@@ -2175,15 +3347,15 @@ def _holds(mesh, model, facets, tol, convex):
     return bool(((facing if convex else -facing) >= math.cos(math.radians(NORMAL_DEG))).all())
 
 
-def _described(mesh, model, fids, convex):
+def _described(mesh, model, fids, convex, rim=None):
     """_feature, else the same with its outline rules waived: for a patch whose surface
     is pinned down already (taking in its neighbours: see _merge_same_surface)."""
     global _loose, _anchored
-    got = _feature(mesh, model, fids, convex)
+    got = _feature(mesh, model, fids, convex, rim)
     if got is None:
         _loose, _anchored = True, True
         try:
-            got = _feature(mesh, model, fids, convex)
+            got = _feature(mesh, model, fids, convex, rim)
         finally:
             _loose, _anchored = False, False
     return got
@@ -2263,6 +3435,46 @@ def _sure(f):
     return len(f.facets) >= SAME_FACETS or bool(f.__dict__.get("rolled"))
 
 
+MERGE_OUTLINE = os.environ.get("EFF_MERGE_OUTLINE", "0") == "1"    # speed only (2026-12-30, standing on): see _Outlines
+OUTLINE_FACETS = 500        # facets in the two patches together from which on that wins (on a housing of 245,000 triangles they are thousands; below, counting is as quick)
+
+
+class _Outlines:
+    """(EFF_MERGE_OUTLINE) The outline edges of the patches being joined, each patch's kept: a hole in eighty pieces was counted out from all its
+    triangles at every joining, twice, and the time of _merge_same_surface went with the pieces times the triangles.
+
+    Where every edge of the mesh has two triangles at most, an edge on the outline of the two patches together is on the outline of just one of
+    them; elsewhere, or where the two share a facet, None is said, and the edges are counted as before. An edge goes by one number, as in _edge_counts, and in
+    its order."""
+
+    def __init__(self, mesh):
+        self.mesh, self.kept = mesh, {}
+        self.m = np.int64(len(mesh.pts)) + 1
+        self.plain = None       # whether every edge of the mesh has two triangles at most, once asked
+
+    def of(self, f):
+        got = self.kept.get(id(f))
+        if got is None:
+            uniq, counts = _edge_counts(np.concatenate([self.mesh.tris[self.mesh.ftris[x]] for x in f.facets]), len(self.mesh.pts))
+            rim = uniq[counts == 1].astype(np.int64)
+            got = self.kept[id(f)] = f, rim[:, 0] * self.m + rim[:, 1]      # (the patch with it, so that its number stays its own)
+        return got[1]
+
+    def together(self, a, b):
+        """The outline of patches a and b as one, as _edge_counts' rows; or None."""
+        if self.plain is None:
+            self.plain = bool(_edge_counts(self.mesh.tris, len(self.mesh.pts))[1].max(initial=0) <= 2)
+        if not self.plain or np.intersect1d(a.facets, b.facets).size:
+            return None
+        keys = np.setxor1d(self.of(a), self.of(b), assume_unique=True)
+        return np.stack([keys // self.m, keys % self.m], axis=1).astype(self.mesh.tris.dtype)
+
+    def put(self, f, rim):
+        """A joint patch's outline, known by now."""
+        if rim is not None:
+            self.kept[id(f)] = f, rim[:, 0].astype(np.int64) * self.m + rim[:, 1]
+
+
 def _merge_same_surface(mesh, features):
     """Join neighbouring patches that lie on the same surface (a hole split in two by a
     seam in the mesh, say), so each becomes one face. Pairs are tried in order (each
@@ -2281,6 +3493,7 @@ def _merge_same_surface(mesh, features):
     for x, vs in zip(features, verts):
         for v in vs:
             users.setdefault(v, set()).add(id(x))
+    outlines = _Outlines(mesh) if MERGE_OUTLINE else None
     index = {id(x): k for k, x in enumerate(features)}     # (merged-away patches leave a None)
     features = list(features)
 
@@ -2323,11 +3536,14 @@ def _merge_same_surface(mesh, features):
             # r 2 bottom fillet came as 26 and 12 facets of one cylinder, their
             # long triangles interleaved, and together failed the outline rules;
             # the 12, touching one another only at corners, then couldn't be cut
-            if _simple_outline(mesh, fids):
+            rim = outlines.together(a, b) if outlines is not None and len(fids) >= OUTLINE_FACETS else None
+            if _simple_outline(mesh, fids, rim):
                 other = b if holder is a else a
                 sure = _sure(holder) or (
                     other.convex == holder.convex and _holds(mesh, other.model, holder.facets, _tol(), other.convex))
-                both = (_described if sure else _feature)(mesh, holder.model, fids, holder.convex)
+                both = (_described if sure else _feature)(mesh, holder.model, fids, holder.convex, rim)
+                if both is not None and rim is not None:
+                    outlines.put(both, rim)
             if both is not None:
                 new_verts = verts[i] | verts[j]
         if both is None:
@@ -2435,6 +3651,37 @@ def _joint_surface(mesh, a, b):
     return model, keep
 
 
+def _file_limit(mesh):
+    """How far a corner may stand off the surface it was drawn on by what the file states: eight of its floors, or the scatter of the mesh's own flat
+    facets where that is more (precision.of_mesh). Kept with the mesh."""
+    got = mesh.__dict__.get("file_limit")
+    if got is None:
+        from mmm import precision as _P
+        p = _P.of_mesh(mesh.pts, mesh.tris, list(mesh.ftris), name="our mesh")
+        got = mesh.__dict__["file_limit"] = max(p.limit_j(), p.limit_e_or_scatter())
+    return got
+
+
+def _inner_corners(mesh, f):
+    """The corners inside a flat facet: on none of its border edges."""
+    T = mesh.tris[mesh.ftris[f]]
+    uniq, counts = _edge_counts(T, len(mesh.pts))
+    return np.setdiff1d(np.unique(T), np.unique(uniq[counts == 1]))
+
+
+def _drawn_flat(mesh, f):
+    """The plane of a flat facet, (a point, its direction), if the mesh states it: it has FLAT_SPARE corners beyond the three a plane takes, and all of
+    them lie on it within what the file states; or None."""
+    P = mesh.pts[np.unique(mesh.fverts[f])]
+    if len(P) < 3 + FLAT_SPARE:
+        return None
+    c = P.mean(axis=0)
+    n = np.linalg.svd(P - c, full_matrices=False)[2][2]
+    if float(np.abs((P - c) @ n).max()) > _file_limit(mesh):
+        return None
+    return c, (n if n @ mesh.fn[f] >= 0 else -n)
+
+
 def _absorb_straddlers(mesh, features):
     """Hand each leftover facet that lies on a neighbouring patch's surface to it.
 
@@ -2468,7 +3715,7 @@ def _absorb_straddlers(mesh, features):
             got = corners[k] = (features[k], set(np.concatenate([mesh.fverts[a] for a in features[k].facets]).tolist()))
         return got[1]
 
-    joined, again = True, None
+    joined, again, kept = True, None, set()
     while joined:
         joined, again = False, again is not None
         for g in np.nonzero(owner < 0)[0]:
@@ -2485,6 +3732,14 @@ def _absorb_straddlers(mesh, features):
                     continue
                 if np.abs(f.model.signed(V)).max() > STRADDLE_STEPS * _tol(f.model):
                     continue
+                if STRADDLE_FILE:
+                    # (a corner inside a flat facet is the facet's own: a chord of a curve has corners on its border only, and so has a facet that is a
+                    # strip of one round and a sliver of the next. A flat 0.2 wide beside a cylinder of 5, its middle row of corners 0.001 off it, 16
+                    # times what the file states, went to it and was taken for a row of its corners: 00001187)
+                    own = _inner_corners(mesh, g)
+                    if len(own) and np.abs(f.model.signed(mesh.pts[own])).max() > _file_limit(mesh) and _drawn_flat(mesh, g) is not None:
+                        kept.add(int(g))
+                        continue
                 if again and not set(mesh.fverts[g].tolist()) <= corners_of(k):
                     continue
                 if not needle and abs(mesh.fn[g] @ f.model.normal(mesh.fcent[g][None])[0]) < math.cos(math.radians(NORMAL_DEG)):
@@ -2505,6 +3760,8 @@ def _absorb_straddlers(mesh, features):
                     owner[g] = k
                     joined = True
                     break
+    if STRADDLE_FILE:
+        mesh.__dict__["kept_flats"] = sorted(g for g in kept if owner[g] < 0)      # (handed over as faces of their own: merged.part_seeds)
     return features
 
 
@@ -2573,7 +3830,7 @@ def _measure_statement(mesh):
     diag = float(np.linalg.norm(V.max(0) - V.min(0)))
     tol = auto_tolerance(diag, "cad", 0.7 if KIND_QUALITY is None else KIND_QUALITY)
     M = fidelity.mesh_surface(V, F)[0]
-    kind = fidelity.mesh_kind(M, tol)
+    kind = fidelity.kind_of(M, tol, V, F)
     # (the groups are MMM's own exactly flat groups: planar_regions at the Segmenter's fine tolerance, so this is
     # the same quantity the stated rule later reads, measured earlier; this front end's facets, joined within
     # 0.05 deg and by grid noise, read 3 to 15 times higher on 00000492, 00001334, 00001703 and 00004273)
@@ -2583,26 +3840,21 @@ def _measure_statement(mesh):
     fn, fa = face_normals_areas(V, F)
     fine = min(tol * 0.05, 2e-6 * diag)
     lab, _ = planar_regions(V, F, topo, fn, fa, max(fine, 1e-9))
-    counts = np.bincount(lab)
-    big = np.nonzero(counts >= 4)[0]
-    order = np.argsort(lab, kind="stable")
-    starts = np.r_[0, np.cumsum(counts)]
-    worst = []
-    for g in big[np.argsort(-counts[big], kind="stable")][:400]:
-        gf = order[starts[g]:starts[g + 1]]
+    def strip(gf):
+        # (a chord's strip on a round: flat only to the grouping's limit; this front end's own test, kept exactly)
         T = F[gf]
         e = np.sort(np.r_[T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]], axis=1)
         u, c = np.unique(e, axis=0, return_counts=True)
         out = u[c == 1]
-        if len(out):
-            lmax = float(np.linalg.norm(V[out[:, 0]] - V[out[:, 1]], axis=1).max())
-            if lmax > 0 and lmax >= 3.0 * float(fa[gf].sum()) / lmax:
-                continue        # (a chord's strip on a round: flat only to the grouping's limit)
-        P = V[np.unique(T)]
-        q = P - P.mean(0)
-        n = np.linalg.svd(q, full_matrices=False)[2][2]
-        worst.append(float(np.abs(q @ n).max()))
-    rounding = 4.0 * float(np.spacing(np.float32(np.abs(V).max())))
+        if not len(out):
+            return False
+        lmax = float(np.linalg.norm(V[out[:, 0]] - V[out[:, 1]], axis=1).max())
+        return lmax > 0 and lmax >= 3.0 * float(fa[gf].sum()) / lmax
+    from mmm import precision
+    mesh.precision = precision.of_mesh(V, F, lab, strip_like=strip, name="our mesh, MMM's flat groups")
+    worst = list(mesh.precision.worst)
+    # (32-bit rounding always, as before: of_mesh's format-aware rounding would change a 64-bit mesh's value)
+    rounding = 4.0 * mesh.precision.spacing32
     seen = 4.0 * float(np.percentile(worst, 25)) if worst else 0.0
     p = float(min(max(seen, rounding, 2e-5), 0.1 * tol))
     mesh.source_info = dict(kind=kind, precision=p, seen=seen / 4.0, groups=len(worst), tol=tol,
@@ -2625,7 +3877,7 @@ def corner_surface(mesh, facets):
     cylinders with mismatched radii, then a smooth blend (the gutter mount's slope:
     14 facets turning 21 deg, every corner within 0.0036 mm of r 21.04)."""
     import scipy.optimize as so
-    global _loose, _anchored
+    from . import cylinderlook
     fac = np.asarray(facets)
     if len(fac) < CORNER_FIT_FACETS:
         return None
@@ -2636,7 +3888,14 @@ def corner_surface(mesh, facets):
     c0 = P.mean(axis=0)
     out_n = N.mean(axis=0)
     out_n /= max(np.linalg.norm(out_n), 1e-12)
-    guesses = [np.linalg.eigh(N.T @ N)[1][:, 0], _right_vectors(P - c0)[0]]
+    guesses = [np.linalg.eigh(product(N.T, N))[1][:, 0], _right_vectors(P - c0)[0]]
+    tol = CORNER_FIT_DEV + mesh.noise
+    if cylinderlook.LOOK:
+        miss, centre, axis, r, off = cylinderlook.look(P, c0, out_n, [_frame(g) for g in guesses])
+        if not miss <= tol * (cylinderlook.ROOM if cylinderlook.LOOK == 1 else 1.0):
+            return None         # (no cylinder of many holds the corners: the twelve fits below come to the same, as far as measured (cylinderlook.py), a hundred times slower)
+        if cylinderlook.LOOK == 2:
+            return _corner_feature(mesh, fac, centre, axis, r, off)
     best = None
     for g in guesses:
         d, e1, e2 = _frame(g)
@@ -2647,22 +3906,30 @@ def corner_surface(mesh, facets):
             w = P - (c0 + x[2] * e1 + x[3] * e2)
             w -= np.outer(w @ dd, dd)
             return np.linalg.norm(w, axis=1) - x[4]
+        slopes = cylinderlook.nudged(P, c0, d, e1, e2) if cylinderlook.STEPS else "2-point"
         for r0 in (5.0, 20.0, 80.0):
             for side in (1, -1):
                 off = side * r0 * out_n
-                fit = so.least_squares(cylinder, np.r_[0, 0, off @ e1, off @ e2, r0])
+                fit = so.least_squares(cylinder, np.r_[0, 0, off @ e1, off @ e2, r0], jac=slopes)
                 if best is None or np.abs(fit.fun).max() < np.abs(best[0].fun).max():
                     best = (fit, d, e1, e2)
     fit, d, e1, e2 = best
-    tol = CORNER_FIT_DEV + mesh.noise
-    if np.abs(fit.fun).max() > tol or not 0 < fit.x[4] < CORNER_FIT_MAX_R:
+    if np.abs(fit.fun).max() > tol:
         return None
-    p = mesh.__dict__.get("source_p") if SOURCE_CHECK else None
-    if p and float(np.median(np.abs(fit.fun))) > SOURCE_LIM * p:
-        return None     # (DESIGN_SOURCE_CHECK: a mesh that states its surfaces doesn't state this one)
     axis = d + fit.x[0] * e1 + fit.x[1] * e2
     axis /= np.linalg.norm(axis)
-    model = Revolved(c0 + fit.x[2] * e1 + fit.x[3] * e2, axis, line=(float(fit.x[4]), 0))
+    return _corner_feature(mesh, fac, c0 + fit.x[2] * e1 + fit.x[3] * e2, axis, float(fit.x[4]), fit.fun)
+
+
+def _corner_feature(mesh, fac, centre, axis, r, off):
+    """The feature of the cylinder corner_surface found (its corners' misses: off), or None where something else speaks against it."""
+    global _loose, _anchored
+    if not 0 < r < CORNER_FIT_MAX_R:
+        return None
+    p = mesh.__dict__.get("source_p") if SOURCE_CHECK else None
+    if p and float(np.median(np.abs(off))) > SOURCE_LIM * p:
+        return None     # (DESIGN_SOURCE_CHECK: a mesh that states its surfaces doesn't state this one)
+    model = Revolved(centre, axis, line=(r, 0))
     if (np.abs(model.signed(mesh.fcent[fac])) > MAX_SAG).any():
         return None
     region = Region(mesh, fac)
@@ -2716,7 +3983,7 @@ def _same_axis(a, d, B, E):
     (All at once: a grid with 2,100 small cylinders asked this of each about 4 million times, in 180 s.)"""
     if not len(B):
         return None
-    k = np.flatnonzero((np.abs(E @ d) > math.cos(math.radians(0.5))) & (np.linalg.norm(np.cross(a - B, E), axis=1) < TOL * 4))
+    k = np.flatnonzero((np.abs(E @ d) > math.cos(math.radians(0.5))) & (np.linalg.norm(np.cross(a - B, E), axis=1) < (_tol() if FRONT_TOL else TOL) * 4))
     return int(k[0]) if len(k) else None
 
 
@@ -2746,6 +4013,8 @@ def _near(axes, pts, most=6):
         _near.cache = {"key": key, "A": np.array([a for a, _, _ in axes]),
                        "D": np.array([d for _, d, _ in axes]), "R": np.array([r for _, _, r in axes]),
                        "axes": axes}
+    elif keptcheck.ON:
+        keptcheck.same("axes near a patch", [_near.cache[n] for n in "ADR"], [np.array([x[n] for x in axes]) for n in range(3)])
     c = _near.cache
     dist = np.linalg.norm(np.cross(pts.mean(axis=0) - c["A"], c["D"]), axis=1)
     ok = np.nonzero(dist <= c["R"])[0]
@@ -2828,12 +4097,114 @@ def _uneven_steps(mesh, model, fids):
     return bool(big.sum() >= UNEVEN_MIN_RUNS)
 
 
-def _feature(mesh, model, fids, convex):
+def _net_precision(mesh):
+    p = getattr(mesh, "precision", None)
+    if p is None:
+        from mmm import precision as _P
+        p = _P.of_mesh(mesh.pts, mesh.tris, list(mesh.ftris), name="our mesh")
+        try:
+            mesh.precision = p
+        except AttributeError:
+            pass        # (measured again next time)
+    return p
+
+
+def _flat_net(mesh, model, fids, where, refuse=True, made=None):
+    """DESIGN_FLATNET, the "is it simply flat" net (2026-12-03): does one plane hold every corner of the facets this
+    curved surface is about to take, at the file's precision (precision.of_mesh's limit, the corners' least-squares plane:
+    the same test as the facet merge)? If so the curve is refused (refuse=True) and the facets stay flat, and a note is
+    written either way. It should never act once the facets are grouped right; each note names a hole upstream. It speaks
+    only when the corners outnumber a plane's three freedoms. A curved surface over one facet (a facet is flat by
+    construction) is noted as a fault of another kind."""
+    kind = getattr(model, "kind", type(model).__name__)
+    if kind == "plane":
+        return False
+    fids = np.asarray(fids, dtype=np.int64)
+    if not len(fids):
+        return False
+    tids = np.concatenate([np.asarray(mesh.ftris[f], dtype=np.int64) for f in fids])
+    P = mesh.pts[_uniq(mesh.tris[tids].ravel())]
+    if len(P) <= 3:
+        return False
+    c = P.mean(axis=0)
+    n = np.linalg.svd(P - c, full_matrices=False)[2][2]
+    off = float(np.abs((P - c) @ n).max())
+    lim = _net_precision(mesh).limit_e_or_scatter()
+    if off > lim:
+        return False
+    try:
+        held = float(np.abs(np.asarray(model.signed(P), float)).max())
+    except Exception as e:
+        faults.caught(e)
+        held = float("nan")
+    size = getattr(model, "r", None)
+    if size is None and getattr(model, "line", None):
+        size = model.line[0]
+    if size is None and getattr(model, "circle", None):
+        size = model.circle[2]
+    import sys as _sys
+    chain, f_ = [], _sys._getframe(1)
+    while f_ is not None and len(chain) < 6:
+        chain.append(f_.f_code.co_name)
+        f_ = f_.f_back
+    row = dict(where=where, made=made, callers=chain, kind=kind, size=(float(size) if size is not None else None),
+               single_facet=bool(len(fids) == 1), refused=bool(refuse), facets=int(len(fids)), triangles=int(len(tids)),
+               area=float(mesh.tarea[tids].sum()), plane_miss=off, curve_miss=held, precision=lim,
+               point=[round(float(x), 6) for x in c], pid=__import__("os").getpid())
+    path = __import__("os").environ.get(FLATNET_FILE)
+    if path:
+        try:
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(__import__("json").dumps(row) + "\n")
+        except OSError:
+            pass        # (a note lost to the disk; the refusal itself stands)
+    return bool(refuse)
+
+
+def flat_net_filter(mesh, features, stage):
+    """DESIGN_FLATNET at the point a stage's features are accepted (the end of the feature passes, the end of the blends):
+    each curved feature whose facets' corners one plane holds at the file's precision is refused (left out: its facets stay
+    flat) and noted. Not on the candidates a pass tries while it grows a seed: three small triangles of a real round lie on
+    a plane within the precision, and refusing there kills the seed (test part 13: 12,742 candidates refused, 163 features left
+    of 176). Blends (no fitted surface) are not asked."""
+    kept = []
+    for f in features:
+        if f.kind == "blend" or not hasattr(f.model, "signed") or not _flat_net(mesh, f.model, f.facets, stage, made=f"{getattr(f, 'label', '')}: {getattr(f, 'detail', '')} ({f.kind})"):
+            kept.append(f)
+    return kept
+
+
+def flatnet_report():
+    """In the main process, at the end of the front end: every note the net wrote, here or in a worker, as one FLATNET line
+    each in the progress report (the line after "FLATNET " is the note as JSON), then the file emptied for the next part."""
+    import json as _json, os as _os
+    path = _os.environ.get(FLATNET_FILE)
+    if not FLATNET or not path or not _os.path.exists(path):
+        return 0
+    rows = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            try:
+                rows.append(_json.loads(line))
+            except ValueError:
+                pass        # (a line being written)
+    for r in rows:
+        progress.step("FLATNET " + _json.dumps(r))
+    try:
+        open(path, "w").close()
+    except OSError:
+        pass
+    return len(rows)
+
+
+def _feature(mesh, model, fids, convex, rim_edges=None):
+    """rim_edges: the outline's edges, where they are known already (_Outlines)."""
     tids = np.concatenate([mesh.ftris[f] for f in fids])
     T = mesh.tris[tids]
     P = mesh.pts[_uniq(T.ravel())]
-    uniq, counts = _edge_counts(T, len(mesh.pts))
-    rim_edges = uniq[counts == 1]
+    if rim_edges is None:
+        uniq, counts = _edge_counts(T, len(mesh.pts))
+        rim_edges = uniq[counts == 1]
     rim = mesh.pts[_uniq(rim_edges.ravel())]
 
     # How far each facet sits from the true surface, sampled at its edge midpoints
@@ -2916,6 +4287,71 @@ def _enough_for_trimmed(mesh, fids, P, free_edges):
         if mine and other and mesh.fn[mine[0]] @ mesh.fn[other[0]] > crease:
             smooth += length
     return smooth <= 0.25 * total
+
+
+def _proves_itself(mesh, model, fids, rim):
+    """(DESIGN_PROVED_PATCH) Whether a patch's own corners state its surface, whatever its outline looks like.
+
+    The least turns (MIN_SPAN_DEG, TRIMMED_MIN_TURN_DEG) guess that a patch of a few degrees fits because there is
+    little to fit. ABC 00006562: a ring round the part's axis, cut into 20 tiles of 7 degrees by grooves. The search
+    found the designer's ring on every facet of a tile, 105 corners at the file's precision, and let it go for its
+    turn; each tile was then fitted alone, and 24 of 40 came out as rings of their own, 9 to 40 times that precision off.
+
+    A free surface is a ring too, over a short enough stretch, and a leftover beside a patch already taken, or a strip
+    in the middle of a soft fillet, holds its corners as well as a designed ring does. What tells them apart is what
+    lies beyond: only a patch with a crease all round, a whole smooth area of the mesh, can prove itself.
+
+    Then its corners are asked: those inside by the file's loose limit; those of its outline, which lie on an edge the
+    CAD program worked out to a tolerance of its own (00006562: up to 1.4 limits), by PROVED_OUTLINE times that, for a
+    free face may curl at its edge alone. Those inside stand in PROVED_PLACES places
+    round the axis, on twice as many circles as the profile has unknowns, and far enough apart to state its radii: a
+    radius r seen over an angle t can change by a share q before a corner moves by more than about q r t^2 / 16. Where
+    the mesh's tolerance is hardly wider than that limit (a file written to few decimals) nothing is proved, nor is a
+    ring whose tube crosses its own axis, which no later stage can take (fitting.ring_radius)."""
+    own = set(np.asarray(fids).tolist())
+    if any(g not in own for f in own for g in mesh.nbrs[f]):
+        return False
+    P = mesh.pts[np.setdiff1d(_uniq(mesh.tris[np.concatenate([mesh.ftris[f] for f in fids])].ravel()), _uniq(rim.ravel()))]
+    circles = 2 if model.kind == "cylinder" else 4 if model.kind != "torus" else 6
+    if len(P) < 2 * PROVED_PLACES:
+        return False
+    lim = _net_precision(mesh).limit_j()
+    if (PROVED_ROOM * lim > _tol(model) or float(np.abs(model.signed(P)).max()) > lim
+            or len(rim) and float(np.abs(model.signed(mesh.pts[_uniq(rim.ravel())])).max()) > PROVED_OUTLINE * lim):
+        return False
+    if model.kind == "torus":
+        from mmm.fitting import ring_radius
+        if ring_radius(model.circle[0], model.circle[2], _net_precision(mesh).floor()) is None:
+            return False
+    rho, z, w = model.local(P)
+    turn = _arc(model.angle(w))
+    if turn is None:
+        return False
+    r = float(np.median(rho))
+
+    def places(x):
+        return 1 + int((np.diff(np.sort(x)) > 2 * lim).sum())
+
+    def stated(radius, angle):
+        return bool(PROVED_SHARE * radius * min(angle, math.pi) ** 2 / 16 > lim)
+
+    if places(np.mod(model.angle(w) - turn[0], TWO_PI) * r) < PROVED_PLACES or not stated(r, turn[1]):
+        return False
+    if model.line:
+        return places(z) >= circles
+    rc, zc, tube = model.circle
+    ring = _arc(np.arctan2(z - zc, rho - rc))
+    return ring is not None and places(np.mod(np.arctan2(z - zc, rho - rc) - ring[0], TWO_PI) * tube) >= circles and stated(tube, ring[1])
+
+
+def proved(mesh, feature):
+    """(DESIGN_PROVED_PATCH) Whether a feature proves itself (_proves_itself), for the step after the search that takes small patches for scraps of a
+    freeform surface by their turn and size (blends._scrap). Asked anew each time: a later step may give a feature more facets. A ball found as a ball (Sphere)
+    is not asked and goes as before, on purpose: its own rules hold it; one found round an axis is a Revolved and is."""
+    if not PROVED_PATCH or not isinstance(feature.model, Revolved):
+        return False
+    e, counts = _edge_counts(mesh.tris[np.concatenate([mesh.ftris[a] for a in feature.facets])], len(mesh.pts))
+    return _proves_itself(mesh, feature.model, feature.facets, e[counts == 1])
 
 
 def _great_circles(model, P, pts, rim_edges):
@@ -3003,6 +4439,14 @@ def _revolved_feature(mesh, model, P, rim, rim_edges, base):
     # Every outline edge must run along one of the patch's natural boundary lines
     # (both of its ends on the same line), so the outline traces the patch exactly.
     lines = [at(lo), at(hi)]
+    proved = None                       # (whether the patch proves itself, asked once, where a rule below would refuse it)
+
+    def proves():
+        nonlocal proved
+        if proved is None:
+            proved = PROVED_PATCH and _proves_itself(mesh, model, base["facets"], rim_edges)
+        return proved
+
     if span < TWO_PI:
         on_axis = r_rho <= tol
         lines += [(_angle_gap(r_u, u0) * r_rho <= tol) | on_axis,
@@ -3016,14 +4460,15 @@ def _revolved_feature(mesh, model, P, rim, rim_edges, base):
         if not along.all():
             # the outline leaves the natural edges: only OK as a well-supported trimmed patch
             vouched = _axis_vouched and len(base["facets"]) >= TRIMMED_MIN_FACETS
-            if not _loose and not vouched and not _enough_for_trimmed(mesh, base["facets"], P, rim_edges[~along]):
+            if (not _loose and not vouched and not _enough_for_trimmed(mesh, base["facets"], P, rim_edges[~along])
+                    and not proves()):
                 return None
             trimmed = True
     if not _loose:
         if len(P) < MIN_CORNERS[model.kind]:
             return None                 # too few points to be sure of the shape
         min_span = math.radians(MIN_SPAN_DEG)
-        if span < min_span or (not model.line and hi - lo < min_span):
+        if (span < min_span or (not model.line and hi - lo < min_span)) and not proves():
             return None
         if model.kind == "cone" and not _creased(mesh, base["facets"], z, lo, hi, model, tol):
             return None

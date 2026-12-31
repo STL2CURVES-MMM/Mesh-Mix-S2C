@@ -1,5 +1,5 @@
 """Small custom-drawn controls that give the app the same look as the Mac version."""
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QScrollArea,
                                QSizePolicy, QVBoxLayout, QWidget)
@@ -18,10 +18,39 @@ def rounded(rect, r):
     return p
 
 
+BY_KEY = (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason)
+# the focus comes back to where it was, however it had got there
+CAME_BACK = (Qt.FocusReason.ActiveWindowFocusReason, Qt.FocusReason.PopupFocusReason, Qt.FocusReason.MenuBarFocusReason)
+
+
+class KeyFocus:
+    """For the controls that paint themselves: a line round the one the keyboard is on. Only when the keyboard brought it
+    there: a click shows itself what was pressed. In the colour of the words, as the accent marks what is chosen."""
+
+    by_key = False
+
+    def focusInEvent(self, e):
+        if e.reason() not in CAME_BACK:
+            self.by_key = e.reason() in BY_KEY
+        super().focusInEvent(e)
+        self.update()
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        self.update()
+
+    def draw_ring(self, p, radius):
+        if self.by_key and self.hasFocus():
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(QPen(theme.TEXT, 1.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), radius, radius)
+
+
 class Card(QFrame):
     """Rounded card with a hairline border; highlighted cards get an accent border."""
 
-    def __init__(self, parent=None, padding=12, radius=theme.R_BIG, highlighted=False, accent=None, spacing=8, vertical=True):
+    def __init__(self, parent=None, padding=theme.PAD, radius=theme.R_BIG, highlighted=False, accent=None, spacing=theme.GAP, vertical=True):
         super().__init__(parent)
         self.radius = radius
         self.highlighted = highlighted
@@ -60,8 +89,8 @@ class SectionLabel(QLabel):
 
     def __init__(self, text, parent=None):
         super().__init__(text.upper(), parent)
-        f = theme.font(10, SEMIBOLD)
-        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.2)
+        f = theme.font(11, SEMIBOLD)
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.0)
         self.setFont(f)
         self.retheme()
 
@@ -160,7 +189,7 @@ class Pill(QWidget):
         self.color = color or theme.TEXT_DIM
         self.icon = icon
         self.filled = filled
-        self.setFont(theme.font(10.5, SEMIBOLD))
+        self.setFont(theme.font(11, SEMIBOLD))
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
@@ -200,7 +229,7 @@ class Pill(QWidget):
         p.drawText(QRectF(x, 0, self.width() - x - 6, self.height()), Qt.AlignmentFlag.AlignVCenter, self._text)
 
 
-class _Button(QPushButton):
+class _Button(KeyFocus, QPushButton):
     def __init__(self, text="", icon=None, parent=None):
         super().__init__(text, parent)
         self.icon_name = icon
@@ -240,16 +269,17 @@ class GhostButton(_Button):
 
     def __init__(self, text="", icon=None, tint=None, parent=None, checkable=False):
         super().__init__(text, icon, parent)
-        self.tint = tint  # None: dim text color; "accent": the theme accent
+        self.tint = tint  # None: dim text color; "accent": the theme accent; or a theme color by its name ("BAD")
+        self.quiet = False  # on looks pressed in, without the accent color: for a switch that is nearly always on
         self.setFont(theme.font(12, MEDIUM))
         self.setCheckable(checkable)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
 
     def color(self):
-        if self.tint == "accent" or (self.isCheckable() and self.isChecked()):
-            c = theme.accent()
+        if self.isCheckable() and self.isChecked():
+            c = theme.TEXT if self.quiet else theme.accent()
         else:
-            c = self.tint or theme.TEXT_DIM
+            c = theme.color_of(self.tint or "TEXT_DIM")
         if not self.isEnabled():
             c = theme.with_alpha(c, 0.35)
         return c
@@ -262,7 +292,9 @@ class GhostButton(_Button):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        if self.isCheckable() and self.isChecked():
+        if self.quiet and self.isChecked():
+            fill, border = theme.ink(0.16), theme.STROKE_STRONG
+        elif self.isCheckable() and self.isChecked():
             fill = theme.with_alpha(theme.accent(), 0.2 if self.isDown() else 0.14)
             border = theme.with_alpha(theme.accent(), 0.5)
         else:
@@ -272,6 +304,7 @@ class GhostButton(_Button):
         p.setBrush(fill)
         p.drawRoundedRect(r, theme.R_SMALL, theme.R_SMALL)
         self._draw_content(p, self.color(), 13)
+        self.draw_ring(p, theme.R_SMALL)
 
 
 class AccentButton(_Button):
@@ -309,10 +342,11 @@ class AccentButton(_Button):
             fg = a if on else theme.with_alpha(a, 0.4)
         p.drawRoundedRect(r, theme.R_SMALL, theme.R_SMALL)
         self._draw_content(p, fg, 14)
+        self.draw_ring(p, theme.R_SMALL)
 
 
-class IconButton(QAbstractButton):
-    """Small round icon button (row actions)."""
+class IconButton(KeyFocus, QAbstractButton):
+    """Small icon button (row actions), square like the other buttons."""
 
     def __init__(self, icon, tooltip, parent=None, size=22):
         super().__init__(parent)
@@ -323,6 +357,7 @@ class IconButton(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
         self.setFixedSize(size, size)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.color = None
 
     def paintEvent(self, _):
@@ -331,23 +366,24 @@ class IconButton(QAbstractButton):
         a = 0.16 if self.isDown() else (0.12 if self.underMouse() else 0.07)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(theme.ink(a))
-        p.drawEllipse(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5))
-        s = round(self._size * 0.46)
-        pm = icons.pixmap(self.icon_name, self.color or (theme.TEXT if self.underMouse() else theme.TEXT_DIM), s, _dpr(self), 2.6)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), theme.R_SMALL, theme.R_SMALL)
+        s = round(self._size * 0.56)
+        pm = icons.pixmap(self.icon_name, self.color or (theme.TEXT if self.underMouse() else theme.TEXT_DIM), s, _dpr(self), 2.0)
         p.drawPixmap(QPointF((self.width() - s) / 2, (self.height() - s) / 2), pm)
+        self.draw_ring(p, theme.R_SMALL)
 
 
 class IconLabel(QWidget):
-    """Just an icon."""
+    """Just an icon. line: the height of the line of text it stands beside, where that text may go on below it."""
 
-    def __init__(self, icon, color, size=14, parent=None, weight=2.0):
+    def __init__(self, icon, color, size=14, parent=None, weight=2.0, line=None):
         super().__init__(parent)
         self.icon_name = icon
         self.color = color
         self._token = theme.token_of(color)
         self.size_ = size
         self.weight = weight
-        self.setFixedSize(size, size)
+        self.setFixedSize(size, max(size, line or 0))
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
     def set(self, icon=None, color=None):
@@ -365,7 +401,7 @@ class IconLabel(QWidget):
         if not self.icon_name:
             return
         p = QPainter(self)
-        p.drawPixmap(0, 0, icons.pixmap(self.icon_name, self.color, self.size_, _dpr(self), self.weight))
+        p.drawPixmap(QPointF(0, (self.height() - self.size_) / 2), icons.pixmap(self.icon_name, self.color, self.size_, _dpr(self), self.weight))
 
 
 class ThinProgress(QWidget):
@@ -425,76 +461,111 @@ class ThinProgress(QWidget):
 
 
 class StatChip(QWidget):
-    def __init__(self, label, value, accent=False, parent=None):
+    """One figure: the number, and below it in small print what it is."""
+
+    def __init__(self, label, value, parent=None):
         super().__init__(parent)
-        self.label = label.upper()
+        self.label = label
         self.value = value
-        self.accent = accent
-        self.lf = theme.font(8.5, SEMIBOLD)
-        self.lf.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.8)
-        self.vf = theme.font(11.5, SEMIBOLD, mono=True)
+        self.lf = theme.font(11)
+        self.vf = theme.font(13, SEMIBOLD)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.setToolTip(f"{label}: {value}")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
     def sizeHint(self):
         a, b = QFontMetrics(self.lf), QFontMetrics(self.vf)
-        return QSize(max(a.horizontalAdvance(self.label), b.horizontalAdvance(self.value)) + 18, a.height() + b.height() + 11)
+        return QSize(max(a.horizontalAdvance(self.label), b.horizontalAdvance(self.value)) + 2, a.height() + b.height())
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QPen(theme.STROKE, 1))
-        p.setBrush(theme.with_alpha(theme.CARD, 0.92))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), theme.R_MED, theme.R_MED)
-        a = QFontMetrics(self.lf)
+        h = QFontMetrics(self.vf).height()
+        p.setFont(self.vf)
+        p.setPen(theme.TEXT)
+        p.drawText(QRectF(0, 0, self.width(), h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.value)
         p.setFont(self.lf)
         p.setPen(theme.TEXT_FAINT)
-        p.drawText(QRectF(9, 5, self.width() - 18, a.height()), Qt.AlignmentFlag.AlignLeft, self.label)
-        p.setFont(self.vf)
-        p.setPen(theme.accent() if self.accent else theme.TEXT)
-        p.drawText(QRectF(9, 6 + a.height(), self.width() - 18, self.height() - a.height() - 8),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, self.value)
+        p.drawText(QRectF(0, h, self.width(), self.height() - h), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.label)
 
 
-class FeatureChip(QWidget):
-    def __init__(self, icon, text, parent=None):
+class ChipRow(QWidget):
+    """The figures of a file on one strip, the most wanted first. One that doesn't fit whole is left out; the tooltip has them
+    all. (In a scroll area without a bar they were cut through the middle, and nobody could know.)"""
+
+    PAD, GAP, HIGH = theme.PAD, 20, 6       # at the strip's ends, between two figures, above and below them
+
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.icon_name = icon
-        self.text = text
-        self.setFont(theme.font(11, MEDIUM))
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.chips = []
+        self.end = 0        # where the last figure shown ends, with its margin
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+
+    def set_chips(self, figures):
+        """figures: (label, value)."""
+        for c in self.chips:
+            discard(c)
+        self.chips = [StatChip(*f, parent=self) for f in figures]
+        words = "\n".join(f"{label}: {value}" for label, value in figures)
+        self.setToolTip(words)
+        for c in self.chips:
+            c.setToolTip(words)
+        self.updateGeometry()
+        self._place()
 
     def sizeHint(self):
-        fm = QFontMetrics(self.font())
-        return QSize(fm.horizontalAdvance(self.text) + 36, fm.height() + 12)
+        sizes = [c.sizeHint() for c in self.chips]
+        if not sizes:
+            return QSize(0, 40)
+        return QSize(sum(s.width() + self.GAP for s in sizes) - self.GAP + 2 * self.PAD, sizes[0].height() + 2 * self.HIGH)
+
+    def minimumSizeHint(self):
+        return QSize(0, self.sizeHint().height())
+
+    def _place(self):
+        x, fits, self.end = self.PAD, True, 0
+        for c in self.chips:
+            s = c.sizeHint()
+            fits = fits and x + s.width() + self.PAD <= self.width()
+            c.setGeometry(x, self.HIGH, s.width(), s.height())
+            c.setVisible(fits)
+            if fits:
+                self.end = x + s.width() + self.PAD
+            x += s.width() + self.GAP
+        self.update()
 
     def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        p.setPen(QPen(theme.STROKE, 1))
-        p.setBrush(theme.CARD)
-        p.drawRoundedRect(r, theme.R_MED, theme.R_MED)
-        p.drawPixmap(QPointF(10, (self.height() - 10) / 2), icons.pixmap(self.icon_name, theme.accent(), 10, _dpr(self)))
-        p.setFont(self.font())
-        p.setPen(theme.TEXT)
-        p.drawText(QRectF(26, 0, self.width() - 30, self.height()), Qt.AlignmentFlag.AlignVCenter, self.text)
+        if self.end:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(QPen(theme.STROKE, 1))
+            p.setBrush(theme.with_alpha(theme.CARD, 0.92))
+            p.drawRoundedRect(QRectF(0.5, 0.5, self.end - 1, self.height() - 1), theme.R_MED, theme.R_MED)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._place()
 
 
-class FileTab(QAbstractButton):
-    """A tab in the preview header: a file, or one part of a 3MF project."""
+class FileTab(KeyFocus, QAbstractButton):
+    """A tab in the preview header: a file, or one part of a 3MF project. alone: there is nothing to choose from, so it is a
+    name and not a choice, and has no accent color."""
 
-    def __init__(self, title, icon, icon_color=None, selected=False, badge=None, max_width=260, parent=None):
+    def __init__(self, title, icon, icon_color=None, selected=False, badge=None, max_width=260, alone=False, parent=None):
         super().__init__(parent)
         self.title = title
         self.icon_name = icon
         self.icon_color = icon_color or theme.TEXT_DIM
         self.selected = selected
+        self.alone = alone
         self.badge = badge
         self.max_w = max_width
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
-        self.bf = theme.font(9.5, SEMIBOLD, mono=True)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName(title)
+        if alone:
+            self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        self.bf = theme.font(11, MEDIUM)
         self._fonts()
 
     def _fonts(self):
@@ -523,7 +594,9 @@ class FileTab(QAbstractButton):
         return QSize(min(self.max_w, w), fm.height() + 12)
 
     def minimumSizeHint(self):
-        return self.sizeHint()
+        # (a name alone gets shorter where the window is narrow; arrows to other tabs would lead nowhere)
+        s = self.sizeHint()
+        return QSize(min(80, s.width()), s.height()) if self.alone else s
 
     def is_truncated(self):
         return self.sizeHint().width() >= self.max_w or self.width() < self.sizeHint().width()
@@ -533,7 +606,9 @@ class FileTab(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         a = theme.accent()
-        if self.selected:
+        if self.alone:
+            fill, border = theme.with_alpha(theme.CARD, 0.92), theme.STROKE
+        elif self.selected:
             fill, border = theme.with_alpha(a, 0.14), theme.with_alpha(a, 0.7)
         else:
             fill = theme.ink(0.06) if self.underMouse() else theme.with_alpha(theme.CARD, 0.7)
@@ -561,6 +636,7 @@ class FileTab(QAbstractButton):
             p.setFont(self.bf)
             p.setPen(theme.TEXT_DIM)
             p.drawText(br, Qt.AlignmentFlag.AlignCenter, self.badge)
+        self.draw_ring(p, theme.R_MED)
 
 
 class TabScroller(QWidget):
@@ -572,13 +648,14 @@ class TabScroller(QWidget):
         super().__init__(parent)
         self.area = QScrollArea()
         self.area.setWidgetResizable(True)
+        self.area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.area.setFrameShape(QScrollArea.Shape.NoFrame)
         self.area.setStyleSheet("background: transparent;")
         self.holder = QWidget()
         self.holder.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.lay = hbox(spacing=4)
+        self.lay = hbox(spacing=theme.TIGHT)
         self.holder.setLayout(self.lay)
         self.area.setWidget(self.holder)
         self.area.setFixedHeight(height)
@@ -592,7 +669,7 @@ class TabScroller(QWidget):
         for b in (self.back, self.more):
             b.setAutoRepeat(True)
             b.hide()
-        self.setLayout(hbox(self.back, self.area, self.more, spacing=4))
+        self.setLayout(hbox(self.back, self.area, self.more, spacing=theme.TIGHT))
         self.layout().setStretch(1, 1)
         bar = self.area.horizontalScrollBar()
         bar.rangeChanged.connect(lambda *_: self._arrows())
@@ -600,11 +677,16 @@ class TabScroller(QWidget):
 
     def _arrows(self):
         bar = self.area.horizontalScrollBar()
-        over = bar.maximum() > bar.minimum()
+        # (measured without the arrows: once there they took the room themselves, and stayed beside a row that fits)
+        over = self.holder.minimumSizeHint().width() > self.width()
         self.back.setVisible(over)
         self.more.setVisible(over)
         self.back.setEnabled(bar.value() > bar.minimum())
         self.more.setEnabled(bar.value() < bar.maximum())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._arrows()
 
     def step(self, direction):
         """Moves the row by most of what is in view."""
@@ -625,7 +707,7 @@ class TabScroller(QWidget):
         return super().eventFilter(obj, ev)
 
 
-class Segmented(QWidget):
+class Segmented(KeyFocus, QWidget):
     """Two-way switch (Mesh | STEP)."""
 
     changed = Signal(int)
@@ -637,6 +719,8 @@ class Segmented(QWidget):
         self.setFont(theme.font(12, MEDIUM))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedSize(120, 26)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName(" or ".join(options) + " view")
 
     def set_index(self, i, emit=False):
         if i != self.index:
@@ -648,6 +732,15 @@ class Segmented(QWidget):
     def mousePressEvent(self, e):
         i = min(len(self.options) - 1, int(e.position().x() / (self.width() / len(self.options))))
         self.set_index(i, emit=True)
+
+    def keyPressEvent(self, e):
+        last = len(self.options) - 1
+        to = {Qt.Key.Key_Left: max(0, self.index - 1), Qt.Key.Key_Right: min(last, self.index + 1),
+              Qt.Key.Key_Space: (self.index + 1) % (last + 1)}.get(e.key())
+        if to is None:
+            super().keyPressEvent(e)
+        else:
+            self.set_index(to, emit=True)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -665,10 +758,11 @@ class Segmented(QWidget):
         for i, o in enumerate(self.options):
             p.setPen(theme.TEXT if i == self.index else theme.TEXT_DIM)
             p.drawText(QRectF(r.x() + w * i, r.y(), w, r.height()), Qt.AlignmentFlag.AlignCenter, o)
+        self.draw_ring(p, theme.R_SMALL)
 
 
-class Clickable(Card):
-    """A card that reacts to clicks and hover (preset cards, job rows)."""
+class Clickable(KeyFocus, Card):
+    """A card that reacts to clicks and hover (preset cards, job rows), and to Space and Enter when Tab brought the focus."""
 
     clicked = Signal()
     right_clicked = Signal(object)
@@ -676,6 +770,7 @@ class Clickable(Card):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.hover = False
 
     def enterEvent(self, e):
@@ -691,6 +786,16 @@ class Clickable(Card):
     def on_hover(self, on):
         self.update()
 
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        self.draw_ring(QPainter(self), self.radius)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter) and not e.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(e)
+
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
             self.clicked.emit()
@@ -701,7 +806,7 @@ class Clickable(Card):
 
 class PresetCard(Clickable):
     def __init__(self, preset, parent=None):
-        super().__init__(parent, padding=10, vertical=False, spacing=10)
+        super().__init__(parent, vertical=False, spacing=theme.PAD)
         self.preset = preset
         self.selected = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -712,46 +817,33 @@ class PresetCard(Clickable):
         col.setSpacing(2)
         col.setContentsMargins(0, 0, 0, 0)
         self.title = Label(preset.title, 13, SEMIBOLD)
-        self.sub = Label(preset.subtitle, 10.5, color=theme.TEXT_DIM, wrap=True)
-        col.addWidget(self.title)
+        self.sub = Label(preset.subtitle, 11, color=theme.TEXT_DIM, wrap=True)
+        # (the check stands beside the name and keeps its place: it took a line from the words, and the panel jumped by a line at
+        # every change)
+        self.check = IconLabel("check-circle", theme.accent(), 16)
+        keep = self.check.sizePolicy()
+        keep.setRetainSizeWhenHidden(True)
+        self.check.setSizePolicy(keep)
+        col.addLayout(hbox(self.title, None, self.check))
         col.addWidget(self.sub)
         self.lay.addLayout(col, 1)
-        self.picked = Pill("Auto used", filled=True)
-        self.picked.hide()
-        col.addWidget(self.picked, 0, Qt.AlignmentFlag.AlignLeft)
-        self.check = IconLabel("check-circle", theme.accent(), 16)
-        self.lay.addWidget(self.check, 0, Qt.AlignmentFlag.AlignVCenter)
-        # marked when the Auto preset chose this one for the selected file
-        self.auto_picked = False
         self.refresh()
 
     def set_selected(self, on):
         self.selected = on
         self.refresh()
 
-    def set_auto_picked(self, on, tip=""):
-        if on != self.auto_picked or tip != self.toolTip():
-            self.auto_picked = on
-            self.setToolTip(tip if on else "")
-            self.refresh()
-
     def on_hover(self, on):
         self.refresh()
 
     def refresh(self):
         a = theme.accent()
-        pick = theme.auto_pick()
         self.icon_box.selected = self.selected
-        self.icon_box.color = pick if (self.auto_picked and not self.selected) else None
         self.icon_box.update()
         self.check.setVisible(self.selected)
         self.check.set(color=a)
-        self.picked.color = pick
-        self.picked.setVisible(self.auto_picked and not self.selected)
         if self.selected:
             self.set_highlighted(True, a)
-        elif self.auto_picked:
-            self.set_highlighted(True, pick)
         else:
             self.set_highlighted(self.hover, theme.STROKE_STRONG)
 
@@ -761,14 +853,13 @@ class _IconBox(QWidget):
         super().__init__(parent)
         self.icon_name = icon
         self.selected = False
-        self.color = None  # a color of its own (the preset Auto chose)
         self.setFixedSize(32, 32)
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        a = self.color or theme.accent()
-        on = self.selected or self.color is not None
+        a = theme.accent()
+        on = self.selected
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(theme.with_alpha(a, 0.18) if on else theme.ink(0.05))
         p.drawRoundedRect(QRectF(self.rect()), theme.R_MED, theme.R_MED)
@@ -803,14 +894,24 @@ def _fill(lay, items, spacing, margins):
     return lay
 
 
-def hbox(*items, spacing=8, margins=(0, 0, 0, 0)):
+def hbox(*items, spacing=theme.GAP, margins=(0, 0, 0, 0)):
     """Row of widgets / layouts; None = stretch, int = fixed space."""
     return _fill(QHBoxLayout(), items, spacing, margins)
 
 
-def vbox(*items, spacing=8, margins=(0, 0, 0, 0)):
+def vbox(*items, spacing=theme.GAP, margins=(0, 0, 0, 0)):
     """Column of widgets / layouts; None = stretch, int = fixed space."""
     return _fill(QVBoxLayout(), items, spacing, margins)
+
+
+def fit_height(window):
+    """A window as high as its words need at its width. (adjustSize guesses for the ones that wrap, and left a gap.)"""
+    lay = window.layout()
+    # (what was just shown or hidden deeper inside is only told to the layouts around it by an event still waiting)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest.value)
+    lay.activate()
+    window.resize(window.width(), max(lay.heightForWidth(window.width()), lay.minimumSize().height())
+                  if lay.hasHeightForWidth() else lay.sizeHint().height())
 
 
 def discard(w):

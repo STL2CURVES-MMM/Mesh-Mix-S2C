@@ -27,7 +27,7 @@ def _started_flags():
 
 def test_every_flag_the_engine_starts_itself_with_is_handled():
     flags = _started_flags()
-    assert {"--mesh-child", "--remesh-child", "--run-module"} <= set(flags)     # (the search itself works)
+    assert {"--mesh-child", "--remesh-child"} <= set(flags)     # (the search itself works)
     with open(ENTRY, encoding="utf-8") as f:
         entry = f.read()
     missing = {f: where for f, where in flags.items() if f'sys.argv[1] == "{f}"' not in entry}

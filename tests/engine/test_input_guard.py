@@ -82,7 +82,12 @@ def test_a_well_formed_stl_reads_as_before(tmp_path):
     rec = np.frombuffer(data, offset=84, count=12, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)),
                                                                      ("a", "<u2")]))
     verts = rec["v"].reshape(-1, 3).astype(float)
-    uniq, inv = np.unique(np.round(verts * 1e4).astype(np.int64), axis=0, return_inverse=True)
+    uniq, idx, inv = np.unique(np.round(verts * 1e4).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    inv = inv.ravel()
+    if features._file_order():      # (DESIGN_FILE_ORDER, or DESIGN_REPAIR_SCALED: numbered by first appearance in the file)
+        pos = np.empty(len(uniq), dtype=np.int64)
+        pos[np.argsort(idx, kind="stable")] = np.arange(len(uniq))
+        inv = pos[inv]
     assert np.array_equal(tris, inv.reshape(-1, 3))
     assert np.allclose(pts[tris].reshape(-1, 3), verts)
 

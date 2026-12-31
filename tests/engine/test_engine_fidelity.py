@@ -586,6 +586,86 @@ def test_a_result_that_only_just_passes_is_compared_with_another_method(tmp_path
     assert any("too (the first result only just passed)" in t for t in rep.said)
 
 
+@pytest.mark.parametrize("on,preset,first,tried", [(True, "smooth", "just", 1), (False, "smooth", "just", 2), (True, "auto", "just", 2),
+                                                    (True, "smooth", "unknown", 2), (True, "smooth", "fails", 2), (True, "smooth", "a face off", 1)])
+def test_smooth_stops_at_a_result_that_passes(tmp_path, monkeypatch, on, preset, first, tried):
+    """With the preset Smooth a first result that passes, even only just, is the one saved, and the user is told how close it is. With
+    the switch off, with another preset, and after a first result that fails or couldn't be compared, other methods are tried as before."""
+    from mmm import pipeline
+    from mmm.report import Reporter
+
+    judged = []
+
+    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None):
+        judged.append(1)
+        v = _FakeVerdict(-2.5, 0.3) if len(judged) == 1 else _FakeVerdict(-1.0, 1.0)
+        if len(judged) == 1 and first == "unknown":
+            v.r, v.certainty = {"unknown": True}, 0.0
+        if len(judged) == 1 and first == "fails":
+            v.ok = False
+        v.face_poor = first == "a face off"
+        return v
+
+    monkeypatch.setattr(fidelity, "judge", fake_judge)
+    monkeypatch.setattr(pipeline, "SMOOTH_STOPS", on)
+
+    class Rec(Reporter):
+        def __init__(self):
+            super().__init__(quiet=True)
+            self.said, self.warned = [], []
+
+        def warn(self, message):
+            self.warned.append(message)
+
+        def log(self, message):
+            self.said.append(message)
+
+    V, F = _box_mesh((20, 10, 5))
+    path = str(tmp_path / "box.stl")
+    trimesh.Trimesh(V, F).export(path)
+    rep = Rec()
+    pipeline.convert(path, str(tmp_path / "box.step"), pipeline.Options(preset=preset, quality=0.7), rep)
+    assert (len(judged) == 1) == (tried == 1)
+    # (a face that stands off gets a warning of its own: beside it this sentence goes into the log alone)
+    kept = "but only just: test. They are kept, as Smooth was chosen"
+    assert any(kept in t for t in rep.warned) == (tried == 1 and first != "a face off")
+    assert any(kept in t for t in rep.said) == (first == "a face off")
+
+
+@pytest.mark.parametrize("preset, first, asked", [("cad", "passes", True), ("smooth", "passes", False), ("smooth", "fails", True)])
+def test_few_flat_sides_are_asked_about_only_where_they_were_made_round(tmp_path, monkeypatch, preset, first, asked):
+    """Smooth surfaces keep a column's twelve sides, so there is nothing to ask the user; where Smooth's result fails and CAD faces are saved instead, there is."""
+    from mms2c import kinds
+    from mmm import pipeline
+    from mmm.report import Reporter
+
+    judged, said = [], []
+
+    def fake_judge(shape, shells, tol, n_points=None, recheck=True, on_recheck=None):
+        judged.append(1)
+        v = _FakeVerdict(-1.0, 1.0)
+        v.ok = first == "passes" or len(judged) > 1
+        return v
+
+    class Rec(Reporter):
+        def __init__(self):
+            super().__init__(quiet=True)
+
+        def log(self, message):
+            said.append(message)
+
+    monkeypatch.setattr(fidelity, "judge", fake_judge)
+    monkeypatch.setattr(kinds, "COARSE_SIDES", True)
+    from mmm import quicksweep, smooth
+    monkeypatch.setattr(quicksweep, "ON", False)        # (one try with Smooth, not one with and one without its flats apart)
+    monkeypatch.setattr(smooth, "BORDER", False)
+    path = str(tmp_path / "column.stl")
+    trimesh.creation.cylinder(radius=10, height=8, sections=12).export(path)
+    res = pipeline.convert(path, str(tmp_path / "column.step"), pipeline.Options(preset=preset, quality=0.7), Rec())
+    assert (res["preset"] == "smooth") == (not asked)
+    assert sum("only 12 flat sides" in t for t in said) == asked
+
+
 def test_when_nothing_follows_the_mesh_both_versions_are_offered(tmp_path, monkeypatch):
     """No method follows the mesh, and the closest result's file has errors:
     it is saved, and the valid (less close) one is saved next to it, so

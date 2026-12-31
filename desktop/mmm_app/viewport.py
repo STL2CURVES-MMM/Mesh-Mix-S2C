@@ -29,6 +29,25 @@ GL_ONE_MINUS_SRC_ALPHA = 0x0303
 GL_MULTISAMPLE = 0x809D
 GL_CULL_FACE = 0x0B44
 
+# The kinds of surface a result's preview can name for each face (the engine's facekind.KINDS, in that order), with
+# the name the legend shows and the color the "by surface type" view paints it. Flat faces, most of a part, are a quiet
+# grey. The others were searched for with a palette checker (OKLab, 2026-12-29): any two of the eleven differ by 14.7 or
+# more in full color vision and by 7.2 or more in the two common kinds of color blindness, where cylinder and sphere, and
+# thread and a green, could not be told apart before. The legend's counts say the rest.
+KINDS = (
+    ("plane", "Flat", (0.749, 0.765, 0.800)),
+    ("cylinder", "Cylinder", (0.176, 0.373, 0.682)),
+    ("cone", "Cone", (0.255, 0.894, 0.490)),
+    ("sphere", "Sphere", (0.529, 0.212, 0.867)),
+    ("torus", "Torus", (0.882, 0.314, 0.824)),
+    ("fillet", "Fillet", (0.980, 0.404, 0.180)),
+    ("thread", "Thread or helix", (0.757, 0.176, 0.404)),
+    ("turned", "Turned", (0.525, 0.278, 0.176)),
+    ("extruded", "Extruded", (0.310, 0.639, 1.000)),
+    ("freeform", "Freeform", (0.980, 0.918, 0.176)),
+    ("other", "Other", (0.706, 0.514, 0.541)),
+)
+
 FOV = 35.0
 VIEW_DIR = (0.9, -1.25, 0.85)
 
@@ -41,7 +60,11 @@ class PreviewMesh:
         indices u32[t*3], line points f32[l*3] (pairs = segments)
     """
 
-    def __init__(self, P, N, C, I, L):
+    def __init__(self, P, N, C, I, L, kinds=None, kind_faces=None):
+        # kinds: each vertex's face's kind (an index into KINDS), or None when the file doesn't say (an input mesh,
+        # or a preview from an older engine); kind_faces: how many faces of each kind
+        self.kinds = kinds
+        self.kind_faces = kind_faces
         self.positions = P
         self.normals = N
         self.colors = C
@@ -84,7 +107,31 @@ class PreviewMesh:
             return None  # damaged file: indices outside the vertex list
         if nv and not np.isfinite(P).all():
             P = np.nan_to_num(P)
-        return cls(P, N, C, I, L)
+        kinds = kind_faces = None
+        o += nl * 12
+        if d[o:o + 4] == b"KIND" and len(d) >= o + 8:
+            (nk,) = struct.unpack_from("<I", d, o + 4)
+            if 0 < nk <= 255 and len(d) >= o + 8 + nk * 4 + nv:
+                kind_faces = np.frombuffer(d, np.uint32, nk, o + 8)
+                kinds = np.frombuffer(d, np.uint8, nv, o + 8 + nk * 4)
+        return cls(P, N, C, I, L, kinds, kind_faces)
+
+    def legend(self):
+        """The kinds of surface this result has, as (name, color, faces), most faces first; empty if unknown."""
+        if self.kind_faces is None:
+            return []
+        faces = [0] * len(KINDS)
+        for i, n in enumerate(self.kind_faces):
+            faces[min(i, len(KINDS) - 1)] += int(n)   # (a kind a newer engine added counts as Other)
+        rows = [(KINDS[i][1], KINDS[i][2], n) for i, n in enumerate(faces) if n]
+        return sorted(rows, key=lambda r: -r[2])
+
+    def kind_colors(self):
+        """Per-vertex colors for the "by surface type" view, or None."""
+        if self.kinds is None:
+            return None
+        table = np.array([[*[int(round(v * 255)) for v in k[2]], 255] for k in KINDS], dtype=np.uint8)
+        return table[np.minimum(self.kinds, len(KINDS) - 1)]
 
 
 def _shader_src(es, kind, body):
@@ -176,7 +223,9 @@ class Viewport(QOpenGLWidget):
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.mesh = None
         self.mesh_key = None
+        self.reverse_zoom = False      # (Settings > Controls: scrolling up zooms out, as in Fusion)
         self.face_colors = False
+        self.type_colors = False
         self.show_edges = True
         self.tint = QVector3D(0.62, 0.66, 0.72)
         self.gl_ok = None
@@ -215,8 +264,11 @@ class Viewport(QOpenGLWidget):
                 self.frame()
         self.update()
 
-    def set_style(self, face_colors, show_edges, tint):
+    def set_style(self, face_colors, show_edges, tint, type_colors=False):
+        """face_colors: every face its own color; type_colors: every face the color of its kind of surface (it wins
+        when both are asked for, and falls back to face_colors' answer when the preview doesn't name the kinds)."""
         self.face_colors = face_colors
+        self.type_colors = type_colors
         self.show_edges = show_edges
         self.tint = QVector3D(*tint)
         self.update()
@@ -287,6 +339,8 @@ class Viewport(QOpenGLWidget):
 
     def wheelEvent(self, e):
         steps = e.angleDelta().y() / 120.0 or e.pixelDelta().y() / 60.0
+        if self.reverse_zoom:
+            steps = -steps
         if steps:
             self.dist = max(self.size * 0.05, min(self.size * 30, self.dist * (0.88 ** steps)))
             self.update()
@@ -362,11 +416,16 @@ class Viewport(QOpenGLWidget):
         flat = m.indices.reshape(-1)
         if len(flat) == m.vertex_count and np.array_equal(flat, np.arange(m.vertex_count, dtype=flat.dtype)):
             P, N, C = m.positions, m.normals, m.colors
+            K = m.kind_colors()
         else:
             P, N, C = m.positions[flat], m.normals[flat], m.colors[flat]
+            K = m.kind_colors()
+            K = K[flat] if K is not None else None
         self._bufs["pos"] = self._make_buffer(np.ascontiguousarray(P).tobytes())
         self._bufs["nrm"] = self._make_buffer(np.ascontiguousarray(N).tobytes())
         self._bufs["col"] = self._make_buffer(np.ascontiguousarray(C).tobytes())
+        if K is not None:
+            self._bufs["kind"] = self._make_buffer(np.ascontiguousarray(K).tobytes())
         if m.line_count >= 2:
             self._bufs["lines"] = self._make_buffer(np.ascontiguousarray(m.lines).tobytes())
         self._counts = (len(flat), m.line_count - (m.line_count % 2))
@@ -420,7 +479,9 @@ class Viewport(QOpenGLWidget):
         p.setUniformValue("u_mvp", mvp)
         p.setUniformValue("u_view", view)
         p.setUniformValue("u_tint", self.tint)
-        p.setUniformValue1f("u_use_col", 1.0 if self.face_colors else 0.0)
+        by_type = self.type_colors and "kind" in self._bufs
+        p.setUniformValue1f("u_use_col", 1.0 if self.face_colors or by_type else 0.0)
+        # (the owner chose this light over a brighter, evener one on 2026-12-30: the shade gives a part its depth, in Colors too)
         # key light follows the camera (from the upper right front); the
         # others are fixed in the scene
         p.setUniformValue("u_key", QVector3D(0.35, 0.78, 0.51).normalized())
@@ -428,7 +489,7 @@ class Viewport(QOpenGLWidget):
         p.setUniformValue("u_env", view.mapVector(QVector3D(0.0, 0.81, -0.59)).normalized())
         locs = [self._attr(p, "a_pos", self._bufs["pos"], GL_FLOAT, 3),
                 self._attr(p, "a_nrm", self._bufs["nrm"], GL_FLOAT, 3),
-                self._attr(p, "a_col", self._bufs["col"], GL_UNSIGNED_BYTE, 4)]
+                self._attr(p, "a_col", self._bufs["kind" if by_type else "col"], GL_UNSIGNED_BYTE, 4)]
         f.glDrawArrays(GL_TRIANGLES, 0, n_idx)
         for loc in locs:
             if loc >= 0:

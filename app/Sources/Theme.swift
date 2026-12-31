@@ -21,22 +21,23 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The colour in the current theme: on Light, pale accents get a deeper
-    /// shade for text, outlines and thin lines (matte blue its own darker one,
-    /// the others about a third black).
+    /// The colour in the current theme: on Light the same hues, as vivid as they can be while still dark
+    /// enough to be read as small text and to carry the white words of a button
+    /// (LIGHT_ACCENTS in the Windows and Linux app, whose tests hold the contrast).
     var color: Color {
         guard Theme.palette.light else { return baseColor }
-        if self == .matte { return Color(red: 0x3F / 255.0, green: 0x7F / 255.0, blue: 0xB3 / 255.0) }
-        let c = NSColor(baseColor).usingColorSpace(.sRGB) ?? NSColor(baseColor)
-        return Color(red: Double(c.redComponent) * 0.66, green: Double(c.greenComponent) * 0.66,
-                     blue: Double(c.blueComponent) * 0.66)
+        switch self {
+        case .matte: return hex(0x17669E)
+        case .cyan: return hex(0x006C7C)
+        case .mint: return hex(0x00704A)
+        case .violet: return hex(0x6E34EF)
+        case .orange: return hex(0xA93F00)
+        case .pink: return hex(0xBB0F59)
+        case .lime: return hex(0x486D00)
+        }
     }
 
     var nsColor: NSColor { NSColor(color) }
-
-    /// The color that marks the preset Auto chose: one that stands apart
-    /// from the accent color.
-    var autoPick: Color { (self == .violet || self == .pink) ? AccentChoice.mint.color : AccentChoice.violet.color }
 
     var title: String { self == .matte ? "Matte blue" : rawValue.capitalized }
 }
@@ -97,24 +98,24 @@ struct Palette: Equatable {
     static let dark = Palette(
         name: "dark", light: false, bg: hex(0x0E1116), panel: hex(0x141920), card: hex(0x1A2029),
         cardHover: hex(0x212936), stroke: Color.white.opacity(0.08), strokeStrong: Color.white.opacity(0.15),
-        text: hex(0xE8EDF3), textDim: hex(0x9AA6B4), textFaint: hex(0x66717F),
+        text: hex(0xE8EDF3), textDim: hex(0x9AA6B4), textFaint: hex(0x86919E),
         good: hex(0x5CC98A), warn: hex(0xE3B04F), bad: hex(0xE06B6E),
         viewportTop: nsHex(0x1A2029), viewportBottom: nsHex(0x0B0E12))
 
     static let light = Palette(
         name: "light", light: true, bg: hex(0xEEF1F5), panel: hex(0xF6F8FA), card: hex(0xFFFFFF),
         cardHover: hex(0xF1F4F8), stroke: Color.black.opacity(0.08), strokeStrong: Color.black.opacity(0.15),
-        text: hex(0x1A1F26), textDim: hex(0x5A6573), textFaint: hex(0x8B95A2),
-        good: hex(0x1E9E57), warn: hex(0xB7791F), bad: hex(0xD64545),
+        text: hex(0x1A1F26), textDim: hex(0x505A67), textFaint: hex(0x636E7C),
+        good: hex(0x15713E), warn: hex(0x865917), bad: hex(0xB72828),
         viewportTop: nsHex(0xF4F6F9), viewportBottom: nsHex(0xDCE2E9))
 
-    /// Manifold Mesh Mix 1.6.0's look, colour for colour.
+    /// Manifold Mesh Mix 1.6.0's look, colour for colour but the faintest text, which was too faint to read (36%).
     static let original = Palette(
         name: "original", light: false, bg: Color(red: 0.039, green: 0.043, blue: 0.055),
         panel: Color(red: 0.063, green: 0.070, blue: 0.086), card: Color(red: 0.090, green: 0.098, blue: 0.118),
         cardHover: Color(red: 0.115, green: 0.125, blue: 0.150), stroke: Color.white.opacity(0.07),
         strokeStrong: Color.white.opacity(0.14), text: Color.white.opacity(0.93), textDim: Color.white.opacity(0.58),
-        textFaint: Color.white.opacity(0.36), good: Color(red: 0.30, green: 0.88, blue: 0.55),
+        textFaint: Color.white.opacity(0.47), good: Color(red: 0.30, green: 0.88, blue: 0.55),
         warn: Color(red: 1.00, green: 0.75, blue: 0.25), bad: Color(red: 1.00, green: 0.38, blue: 0.40),
         viewportTop: NSColor(red: 0.085, green: 0.092, blue: 0.112, alpha: 1),
         viewportBottom: NSColor(red: 0.035, green: 0.038, blue: 0.048, alpha: 1))
@@ -154,6 +155,15 @@ enum Theme {
     static let rSmall: CGFloat = 4    // buttons, inputs, menus
     static let rTiny: CGFloat = 2     // progress bars
 
+    // The one spacing grid, as in the Windows and Linux app
+    static let tight: CGFloat = 4     // small print below its name
+    static let gap: CGFloat = 8       // things that belong together
+    static let pad: CGFloat = 12      // inside a card, and between its rows
+    static let edge: CGFloat = 16     // the margin of a column or a window, and between cards
+
+    // The text sizes: 11 small print, 12 text, 13 names and buttons, 16 titles, 20 the one headline of the start screen
+
+    /// For the conversion log alone: everything else, paths and figures too, is in the app's own font.
     static func mono(_ size: CGFloat = 11, _ weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }
@@ -189,8 +199,8 @@ struct SectionLabel: View {
     let text: String
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(1.2)
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(1)
             .foregroundStyle(Theme.textFaint)
     }
 }
@@ -205,7 +215,7 @@ struct Pill: View {
     var body: some View {
         HStack(spacing: 4) {
             if let icon { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
-            Text(text).font(.system(size: 10.5, weight: .semibold))
+            Text(text).font(.system(size: 11, weight: .semibold))
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
@@ -224,21 +234,30 @@ struct AccentButtonStyle: ButtonStyle {
     var prominent: Bool = true
     @Environment(\.isEnabled) private var isEnabled
 
+    private var words: Color {
+        if prominent { return Theme.onAccent.opacity(isEnabled ? 0.88 : 0.5) }
+        return accent.opacity(isEnabled ? 1 : 0.4)
+    }
+
+    private func ground(pressed: Bool) -> Color {
+        if prominent { return accent.opacity(isEnabled ? (pressed ? 0.75 : 1) : 0.3) }
+        return accent.opacity(isEnabled ? (pressed ? 0.22 : 0.12) : 0.05)
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
             .padding(.vertical, 9)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity)
-            .foregroundStyle(prominent ? Theme.onAccent.opacity(isEnabled ? 0.88 : 0.5) : accent)
+            .foregroundStyle(words)
             .background(
                 RoundedRectangle(cornerRadius: Theme.rSmall, style: .continuous)
-                    .fill(prominent ? accent.opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.3)
-                                    : accent.opacity(configuration.isPressed ? 0.22 : 0.12))
+                    .fill(ground(pressed: configuration.isPressed))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.rSmall, style: .continuous)
-                    .strokeBorder(prominent ? Color.clear : accent.opacity(0.35), lineWidth: 1)
+                    .strokeBorder(prominent ? Color.clear : accent.opacity(isEnabled ? 0.35 : 0.15), lineWidth: 1)
             )
             .shadow(color: prominent && isEnabled ? accent.opacity(0.35) : .clear, radius: 10, y: 2)
             .contentShape(Rectangle())
@@ -248,10 +267,12 @@ struct AccentButtonStyle: ButtonStyle {
 /// Subtle icon button.
 struct GhostButtonStyle: ButtonStyle {
     var tint: Color = Theme.textDim
+    @Environment(\.isEnabled) private var isEnabled
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(tint)
+            .foregroundStyle(tint.opacity(isEnabled ? 1 : 0.35))
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(

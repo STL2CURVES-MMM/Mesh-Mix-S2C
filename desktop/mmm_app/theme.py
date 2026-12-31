@@ -4,6 +4,7 @@ Match system, which follows the computer), all with the same layout and corners.
 import atexit
 import os
 import shutil
+import sys
 import tempfile
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
@@ -34,9 +35,14 @@ ACCENT_COLORS = {
     "pink": rgbf(1.00, 0.33, 0.62),
     "lime": rgbf(0.70, 0.95, 0.20),
 }
-# accents for text, outlines and thin lines on a light background, where the colours
-# above are too pale (matte blue's own darker shade; the others with about a third black)
-LIGHT_ACCENTS = {"matte": hexc("#3F7FB3")}
+# accents on a light background, where the colours above are too pale: the same hues, dark enough to be read as small text and
+# to carry the white words of a button (CONTRAST)
+LIGHT_ACCENTS = {"matte": hexc("#17669E"), "cyan": hexc("#006C7C"), "mint": hexc("#00704A"), "violet": hexc("#6E34EF"),
+                 "orange": hexc("#A93F00"), "pink": hexc("#BB0F59"), "lime": hexc("#486D00")}
+
+# the least contrast between small words and what they stand on, in every theme (WCAG 2 AA); tests/test_contrast.py holds the
+# colours below to it
+CONTRAST = 4.5
 
 # Every colour of a theme. Widgets read these as theme.NAME when they paint, so
 # apply_theme() changing them here changes the whole app (with a repaint).
@@ -44,20 +50,20 @@ THEMES = {
     "dark": dict(
         light=False, BG=hexc("#0E1116"), PANEL=hexc("#141920"), CARD=hexc("#1A2029"),
         CARD_HOVER=hexc("#212936"), STROKE=white(0.08), STROKE_STRONG=white(0.15),
-        TEXT=hexc("#E8EDF3"), TEXT_DIM=hexc("#9AA6B4"), TEXT_FAINT=hexc("#66717F"),
+        TEXT=hexc("#E8EDF3"), TEXT_DIM=hexc("#9AA6B4"), TEXT_FAINT=hexc("#86919E"),
         GOOD=hexc("#5CC98A"), WARN=hexc("#E3B04F"), BAD=hexc("#E06B6E"),
         VIEWPORT_TOP=hexc("#1A2029"), VIEWPORT_BOTTOM=hexc("#0B0E12")),
     "light": dict(
         light=True, BG=hexc("#EEF1F5"), PANEL=hexc("#F6F8FA"), CARD=hexc("#FFFFFF"),
         CARD_HOVER=hexc("#F1F4F8"), STROKE=rgbf(0, 0, 0, 0.08), STROKE_STRONG=rgbf(0, 0, 0, 0.15),
-        TEXT=hexc("#1A1F26"), TEXT_DIM=hexc("#5A6573"), TEXT_FAINT=hexc("#8B95A2"),
-        GOOD=hexc("#1E9E57"), WARN=hexc("#B7791F"), BAD=hexc("#D64545"),
+        TEXT=hexc("#1A1F26"), TEXT_DIM=hexc("#505A67"), TEXT_FAINT=hexc("#636E7C"),
+        GOOD=hexc("#15713E"), WARN=hexc("#865917"), BAD=hexc("#B72828"),
         VIEWPORT_TOP=hexc("#F4F6F9"), VIEWPORT_BOTTOM=hexc("#DCE2E9")),
-    # Manifold Mesh Mix 1.6.0's look, colour for colour
+    # Manifold Mesh Mix 1.6.0's look, colour for colour but the faintest text, which was too faint to read (36%)
     "original": dict(
         light=False, BG=rgbf(0.039, 0.043, 0.055), PANEL=rgbf(0.063, 0.070, 0.086),
         CARD=rgbf(0.090, 0.098, 0.118), CARD_HOVER=rgbf(0.115, 0.125, 0.150), STROKE=white(0.07),
-        STROKE_STRONG=white(0.14), TEXT=white(0.93), TEXT_DIM=white(0.58), TEXT_FAINT=white(0.36),
+        STROKE_STRONG=white(0.14), TEXT=white(0.93), TEXT_DIM=white(0.58), TEXT_FAINT=white(0.47),
         GOOD=rgbf(0.30, 0.88, 0.55), WARN=rgbf(1.00, 0.75, 0.25), BAD=rgbf(1.00, 0.38, 0.40),
         VIEWPORT_TOP=rgbf(0.085, 0.092, 0.112), VIEWPORT_BOTTOM=rgbf(0.035, 0.038, 0.048)),
 }
@@ -68,6 +74,11 @@ R_BIG = 8       # cards, panels, the sidebar, dialogs
 R_MED = 6       # banners, pills, list rows, overlays
 R_SMALL = 4     # buttons, combo boxes, inputs, menus, checkboxes
 R_TINY = 2      # scroll bars, sliders, progress bars
+
+# The one spacing grid, in pixels: small print below its name; things that belong together; inside a card and between its rows;
+# the margin of a column or a window, and between cards
+TIGHT, GAP, PAD, EDGE = 4, 8, 12, 16
+EDGES = (EDGE,) * 4
 
 BG = PANEL = CARD = CARD_HOVER = STROKE = STROKE_STRONG = None
 TEXT = TEXT_DIM = TEXT_FAINT = GOOD = WARN = BAD = VIEWPORT_TOP = VIEWPORT_BOTTOM = None
@@ -145,7 +156,7 @@ def token_of(c):
     return "accent" if c == accent() else None
 
 
-def color_of(token, fallback):
+def color_of(token, fallback=None):
     """The current theme's colour for a token from token_of (fallback when there is none)."""
     if token == "accent":
         return accent()
@@ -164,14 +175,16 @@ _accent_name = "matte"
 
 
 def _for_theme(name):
-    c = QColor(ACCENT_COLORS[name])
-    if _light:
-        c = QColor(LIGHT_ACCENTS.get(name) or QColor.fromRgbF(c.redF() * 0.66, c.greenF() * 0.66, c.blueF() * 0.66))
-    return c
+    return QColor((LIGHT_ACCENTS if _light else ACCENT_COLORS)[name])
 
 
 def accent():
     return _for_theme(_accent_name)
+
+
+def accent_named(name):
+    """An accent as this theme shows it."""
+    return _for_theme(name)
 
 
 def set_accent(name):
@@ -185,12 +198,6 @@ def on_accent():
     return QColor(255, 255, 255) if _light else QColor(10, 11, 14)
 
 
-def auto_pick():
-    """The color that marks the preset Auto chose: one that stands apart
-    from the accent color."""
-    return _for_theme("mint" if _accent_name in ("violet", "pink") else "violet")
-
-
 def with_alpha(c, a):
     c = QColor(c)
     c.setAlphaF(max(0.0, min(1.0, a)))
@@ -202,9 +209,18 @@ def css(c):
     return f"rgba({c.red()},{c.green()},{c.blue()},{c.alpha()})"
 
 
+# The app's text sizes, in pixels: small print, text, names and buttons, titles, the one headline of the start screen.
+# (Thirteen were asked for all over the code, down to 8 and 10, and nine of them came out.)
+TEXT_SIZES = (11, 12, 13, 16, 20)
+
+
 def font(size=12.0, weight=QFont.Weight.Normal, mono=False):
+    """The app's font in the nearest of its sizes. mono: for the conversion log alone; everything else, paths and figures too,
+    is in the app's own font."""
     f = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont) if mono else QFont()
-    f.setPixelSize(max(6, round(size)))
+    if mono and sys.platform == "win32":
+        f.setFamilies(["Cascadia Mono", "Consolas", f.family()])        # (what Windows calls its fixed font is Courier New)
+    f.setPixelSize(min(TEXT_SIZES, key=lambda s: (abs(s - size), -s)))
     f.setWeight(weight)
     return f
 
@@ -298,6 +314,7 @@ def stylesheet():
     QComboBox {{ background: {css(ink(0.06))}; border: 1px solid {css(STROKE_STRONG)}; border-radius: {R_SMALL}px;
         padding: 3px 8px; color: {css(TEXT)}; font-size: 12px; min-height: 18px; }}
     QComboBox:hover {{ background: {css(ink(0.09))}; }}
+    QComboBox:focus {{ border: 1px solid {css(with_alpha(a, 0.8))}; }}
     QComboBox::drop-down {{ border: none; width: 18px; }}
     QComboBox::down-arrow {{ image: url("{chevron}"); width: 10px; height: 10px; }}
     QComboBox QAbstractItemView {{ background: {css(CARD)}; border: 1px solid {css(STROKE_STRONG)};
@@ -310,13 +327,14 @@ def stylesheet():
     QCheckBox::indicator:checked {{ background: {css(a)}; border: 1px solid {css(a)}; image: url("{check}"); }}
     QCheckBox::indicator:disabled {{ border: 1px solid {css(ink(0.12))}; }}
     QCheckBox::indicator:checked:disabled {{ background: {css(with_alpha(a, 0.35))}; }}
-    QRadioButton::indicator {{ width: 14px; height: 14px; border-radius: 7px; border: 1px solid {css(ink(0.28))};
+    QRadioButton::indicator {{ width: 14px; height: 14px; border-radius: 8px; border: 1px solid {css(ink(0.28))};
         background: {css(ink(0.05))}; }}
     QRadioButton::indicator:checked {{ background: {css(a)}; border: 1px solid {css(a)}; image: url("{dot}"); }}
     QSlider::groove:horizontal {{ height: 4px; background: {css(ink(0.1))}; border-radius: 2px; }}
     QSlider::sub-page:horizontal {{ background: {css(a)}; border-radius: 2px; }}
-    QSlider::handle:horizontal {{ background: {"#ffffff" if _light else "#f2f3f5"}; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px;
+    QSlider::handle:horizontal {{ background: {"#ffffff" if _light else "#f2f3f5"}; width: 14px; height: 14px; margin: -6px 0; border-radius: 8px;
         border: 1px solid {css(ink(0.3))}; }}
+    QSlider::handle:horizontal:focus {{ border: 2px solid {css(a)}; margin: -7px 0; border-radius: 9px; }}
     QProgressBar {{ background: {css(ink(0.07))}; border: none; border-radius: {R_TINY}px; height: 6px; text-align: center;
         color: transparent; }}
     QProgressBar::chunk {{ background: {css(a)}; border-radius: {R_TINY}px; }}
@@ -329,8 +347,4 @@ def stylesheet():
     QMessageBox QPushButton:default {{ background: {css(a)}; color: {dark}; border: 1px solid {css(a)}; }}
     QTextBrowser, QPlainTextEdit {{ background: {css(CARD)}; border: 1px solid {css(STROKE)}; border-radius: {R_MED}px;
         color: {css(TEXT)}; padding: 6px; }}
-    QGroupBox {{ border: 1px solid {css(STROKE)}; border-radius: {R_BIG}px; margin-top: 18px; padding: 10px;
-        background: {css(CARD)}; }}
-    QGroupBox::title {{ subcontrol-origin: margin; left: 4px; top: 0px; color: {css(TEXT_FAINT)};
-        font-size: 10px; font-weight: 600; }}
     """

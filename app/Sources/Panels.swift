@@ -16,6 +16,7 @@ struct PreviewPanel: View {
     }
 }
 
+/// The start screen: one thing to press.
 struct EmptyPreview: View {
     @EnvironmentObject var settings: Settings
     @EnvironmentObject var model: AppModel
@@ -24,7 +25,7 @@ struct EmptyPreview: View {
             LinearGradient(colors: [Color(nsColor: Theme.viewportTop), Color(nsColor: Theme.viewportBottom)],
                            startPoint: .top, endPoint: .bottom)
             GridPattern().stroke(Theme.ink(0.035), lineWidth: 1)
-            VStack(spacing: 14) {
+            VStack(spacing: Theme.gap) {
                 ZStack {
                     Circle().fill(settings.accent.color.opacity(0.10)).frame(width: 110, height: 110)
                     Circle().strokeBorder(settings.accent.color.opacity(0.35), lineWidth: 1).frame(width: 110, height: 110)
@@ -33,34 +34,22 @@ struct EmptyPreview: View {
                         .foregroundStyle(settings.accent.color)
                 }
                 Text("Convert 3D-print meshes into editable STEP files")
+                    .multilineTextAlignment(.center)
                     .font(.system(size: 20, weight: .bold))
-                Text("Drop STL or 3MF files (or a whole folder) anywhere in this window.\nChoose a preset on the right, then press Convert.")
+                    .padding(.top, Theme.gap)
+                Text("Drop STL, 3MF, OBJ or PLY files, or a whole folder, anywhere in this window.")
                     .multilineTextAlignment(.center)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.textDim)
-                HStack(spacing: 10) {
-                    FeatureChip(icon: "cube.transparent", text: "Editable CAD faces")
-                    FeatureChip(icon: "drop.fill", text: "Smooth surfaces")
-                    FeatureChip(icon: "checkmark.seal", text: "Every file checked")
+                Button { model.openPanel() } label: {
+                    Label("Add Files…", systemImage: "plus").padding(.horizontal, 4)
                 }
-                .padding(.top, 6)
+                .buttonStyle(AccentButtonStyle(accent: settings.accent.color))
+                .fixedSize()
+                .padding(.top, Theme.pad)
             }
+            .padding(Theme.edge)
         }
-    }
-}
-
-struct FeatureChip: View {
-    @EnvironmentObject var settings: Settings
-    let icon: String
-    let text: String
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 10)).foregroundStyle(settings.accent.color)
-            Text(text).font(.system(size: 11, weight: .medium))
-        }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).fill(Theme.card))
-        .overlay(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).strokeBorder(Theme.stroke))
     }
 }
 
@@ -114,6 +103,7 @@ struct JobPreview: View {
                      showEdges: mode == .result && showEdges,
                      tint: mode == .result ? NSColor(white: 0.78, alpha: 1) : NSColor(red: 0.62, green: 0.66, blue: 0.72, alpha: 1),
                      resetToken: resetToken,
+                     reverseZoom: settings.reverseZoom,
                      meshID: "\(mode.rawValue)-\(mode == .result ? outURL?.path ?? "" : inURL?.path ?? "")")
             topBar
             VStack {
@@ -199,8 +189,8 @@ struct JobPreview: View {
     /// Two rows so it fits any window width: the tabs with the view controls,
     /// then where the file lives, its check result and "Split to parts".
     var topBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.gap) {
+            HStack(spacing: Theme.gap) {
                 tabStrip
                     .frame(maxWidth: .infinity, alignment: .leading)
                 viewControls
@@ -208,9 +198,8 @@ struct JobPreview: View {
             }
             HStack(spacing: 8) {
                 Text(job.url.path)
-                    .font(Theme.mono(10)).foregroundStyle(Theme.textFaint).lineLimit(1).truncationMode(.head)
+                    .font(.system(size: 11)).foregroundStyle(Theme.textFaint).lineLimit(1).truncationMode(.head)
                     .helpIfTruncated(job.url.path)
-                    .padding(.leading, 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if mode == .mesh, let mc = job.meshCheck {
                     meshPill(mc)
@@ -224,7 +213,7 @@ struct JobPreview: View {
                             .fixedSize()
                             .help("Saved to:\n" + job.exportedFiles.map(\.path).joined(separator: "\n"))
                     } else {
-                        Pill(text: "Not exported yet", color: settings.accent.color, icon: "clock")
+                        Pill(text: "Not exported yet", color: Theme.textDim, icon: "clock")
                             .fixedSize()
                             .help("The STEP \(job.isSplit ? "files are" : "file is") ready. Look it over, then press Export to save it.")
                     }
@@ -232,7 +221,7 @@ struct JobPreview: View {
                 if job.canSplit && model.splitAvailable {
                     Toggle(isOn: Binding(get: { job.split }, set: { model.setSplit(job, $0) })) {
                         Label("Split to parts", systemImage: "square.split.2x1")
-                            .font(.system(size: 11.5, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                     }
                     .toggleStyle(.button)
                     .controlSize(.small)
@@ -244,13 +233,13 @@ struct JobPreview: View {
                 }
             }
         }
-        .padding(12)
+        .padding(Theme.edge)
         .frame(maxWidth: .infinity)
         .background(LinearGradient(colors: [Theme.bg.opacity(0.9), Theme.bg.opacity(0)], startPoint: .top, endPoint: .bottom))
     }
 
     var viewControls: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Theme.gap) {
             Picker("", selection: $mode) {
                 ForEach(PreviewMode.allCases) { m in Text(m.rawValue).tag(m) }
             }
@@ -260,7 +249,7 @@ struct JobPreview: View {
             if mode == .result {
                 Toggle(isOn: $settings.colorFaces) { Image(systemName: "paintpalette") }
                     .toggleStyle(.button).help("Give every face its own color, to see how the surfaces were split up")
-                Toggle(isOn: $showEdges) { Image(systemName: "square.dashed") }
+                Toggle(isOn: $showEdges) { Image(systemName: "cube") }
                     .toggleStyle(.button).help("Show edges")
             }
             Button { resetToken += 1 } label: { Image(systemName: "scope") }
@@ -299,7 +288,8 @@ struct JobPreview: View {
                     icon: job.canSplit ? "square.stack.3d.up" : "doc",
                     iconColor: Theme.textDim,
                     selected: true,
-                    badge: job.canSplit ? "\(job.partList.count) parts" : nil) {}
+                    badge: job.canSplit ? "\(job.partList.count) parts" : nil,
+                    alone: true) {}
                 .help(job.canSplit ? "This 3MF has \(job.partList.count) parts, saved together in one STEP file." : job.fileName)
         }
     }
@@ -330,8 +320,7 @@ struct JobPreview: View {
 
     private func fitLine(_ r: ConversionResult) -> String {
         guard let f = r.fidelity else { return "" }
-        return "\nCompared with the mesh: \(f.summary(unit: modelUnit))."
-            + (f.ok ? "" : " It doesn't follow the mesh closely everywhere.")
+        return "\nCompared with the mesh: \(f.summary(unit: modelUnit))." + f.trouble
     }
 
     @ViewBuilder func checkBadge(_ r: ConversionResult) -> some View {
@@ -346,7 +335,10 @@ struct JobPreview: View {
         } else if let f = r.fidelity, !f.ok {
             Pill(text: "Doesn't match the mesh everywhere", color: Theme.warn, icon: "exclamationmark")
                 .fixedSize()
-                .help("The shape was compared with the mesh: \(f.summary(unit: modelUnit)).\nNo method followed it closely everywhere; this is the closest result. A higher quality, or another preset, may do better.")
+                // (the engine says why, when it can: the figures alone can look close, as when a repair moved the mesh)
+                .help(f.reasons.isEmpty
+                      ? "The shape was compared with the mesh: \(f.summary(unit: modelUnit)).\nNo method followed it closely everywhere; this is the closest result. The other preset may do better."
+                      : "The shape was compared with the mesh: \(f.summary(unit: modelUnit))." + f.trouble.replacingOccurrences(of: " But ", with: "\nBut ", options: [], range: f.trouble.range(of: " But ")))
         } else if r.faceted {
             Pill(text: "Saved as flat faces", color: settings.accent.color, icon: "info.circle")
                 .fixedSize()
@@ -433,22 +425,22 @@ struct JobPreview: View {
     @ViewBuilder var meshCard: some View {
         if mode == .mesh, job.status != .inspecting, let mc = job.meshCheck,
            !mc.issues.isEmpty || !mc.problems.isEmpty || job.mergeError != nil {
-            VStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Theme.gap) {
+                VStack(alignment: .leading, spacing: Theme.tight) {
                     ForEach(Array(mc.issues.enumerated()), id: \.offset) { _, issue in
-                        HStack(alignment: .top, spacing: 7) {
+                        HStack(alignment: .top, spacing: Theme.gap) {
                             Image(systemName: issueIcon(issue.status))
                                 .font(.system(size: 11))
                                 .foregroundStyle(issueColor(issue.status))
                                 .padding(.top, 1)
                             issueText(issue)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 12))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     if let e = job.mergeError {
                         Text("Merging the overlapping pieces didn't work: \(e)")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12))
                             .foregroundStyle(Theme.warn)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -459,9 +451,18 @@ struct JobPreview: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if mc.hasOverlaps || mc.fixedAnything || job.mergeOverlaps || !job.touching.isEmpty {
+                if mc.hasOverlaps || mc.fixedAnything || job.mergeOverlaps || !job.touching.isEmpty || model.unitCanChange(job) {
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
+                        if model.unitCanChange(job) {
+                            Button { model.askUnitAgain(job) } label: {
+                                Label("Change Unit…", systemImage: "ruler").lineLimit(1).fixedSize()
+                            }
+                            .buttonStyle(GhostButtonStyle())
+                            .fixedSize()
+                            .disabled(job.status.isBusy || job.status == .queued)
+                            .help("Which unit this file was made in. The file doesn't say, and it is so small that millimeters are unlikely.")
+                        }
                         if !job.touching.isEmpty {
                             touchingToggle
                         }
@@ -475,39 +476,48 @@ struct JobPreview: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .card(padding: 10)
+            .card()
         }
+    }
+
+    private var mergeHelp: String {
+        if job.mergeOverlaps {
+            return "The overlapping pieces are joined. Click to keep them separate again."
+        }
+        return "Join the pieces that overlap each other into one solid (the file is read again). Pieces that overlap on purpose, like parts of an assembly, are better kept separate."
+    }
+
+    private var touchingHelp: String {
+        if job.touchingChoice == "merge" {
+            return "The touching parts are merged. Click to keep them as separate parts again."
+        }
+        return "Merge the parts that touch each other into one solid (the file is read again)."
     }
 
     var mergeToggle: some View {
         Toggle(isOn: Binding(get: { job.mergeOverlaps }, set: { model.setMergeOverlaps(job, $0) })) {
             Label("Merge Overlapping Pieces", systemImage: "square.stack")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
         }
         .toggleStyle(.button)
         .controlSize(.small)
         .fixedSize()
         .disabled(job.status.isBusy || job.status == .queued)
-        .help(job.mergeOverlaps
-              ? "The overlapping pieces are joined into one solid. Click to keep them as separate solids again."
-              : "Join the pieces that overlap each other into one solid (the file is read again). Pieces that overlap on purpose, like parts of an assembly, are better kept separate.")
+        .help(mergeHelp)
     }
 
     /// 3MF parts that touch each other: separate parts, or merged into one solid
     var touchingToggle: some View {
-        let merged = job.touchingChoice == "merge"
-        return Toggle(isOn: Binding(get: { job.touchingChoice == "merge" },
-                                    set: { model.setTouchingChoice(job, $0 ? "merge" : "split") })) {
+        Toggle(isOn: Binding(get: { job.touchingChoice == "merge" },
+                             set: { model.setTouchingChoice(job, $0 ? "merge" : "split") })) {
             Label("Merge Touching Parts", systemImage: "square.on.square")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
         }
         .toggleStyle(.button)
         .controlSize(.small)
         .fixedSize()
         .disabled(job.status.isBusy || job.status == .queued)
-        .help(merged
-              ? "The touching parts are merged into one solid. Click to keep them as separate parts again."
-              : "Merge the parts that touch each other into one solid (the file is read again)")
+        .help(touchingHelp)
     }
 
     var saveFixedButton: some View {
@@ -524,10 +534,56 @@ struct JobPreview: View {
     /// A failed conversion: what went wrong and why, and a report to send.
     private var showsErrorCard: Bool { job.status == .failed && job.readable && job.error != nil }
 
+    private func hintWords(_ hint: Bool) -> String {
+        if hint { return "This looks like a sculpture or a rough scan: Smooth may suit it better." }
+        if job.status == .done { return "This file was converted with Smooth, as you chose for it." }
+        return "This file is converted with Smooth."
+    }
+
+    private func hintButton(_ hint: Bool) -> String {
+        let busy = job.status == .converting
+        if hint { return busy ? "Stop and Use Smooth" : "Use Smooth" }
+        if job.status == .done { return "Convert Again with CAD" }
+        return busy ? "Stop and Use CAD" : "Use CAD"
+    }
+
+    /// The engine takes the file for a sculpted shape while it is on CAD: Smooth may suit it better; or, once taken,
+    /// that this file goes with Smooth (as the Windows and Linux app). A sculpture on CAD can run for hours. The card stays on
+    /// a finished file: it is the way back.
+    @ViewBuilder var hintCard: some View {
+        let hint = model.hintSmooth(job)
+        let taken = job.ownPreset(settings) == .smooth && !job.hintDismissed
+        if hint || taken {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(settings.accent.color)
+                Text(hintWords(hint))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button { model.setPresetChoice(job, hint ? .smooth : nil) } label: {
+                    Label(hintButton(hint), systemImage: hint ? "drop" : "cube.transparent")
+                        .lineLimit(1).fixedSize()
+                }
+                .buttonStyle(GhostButtonStyle())
+                .fixedSize()
+                .help(hint ? "Converts this one file with Smooth. The other files keep the preset on the right."
+                           : "Converts this file with the preset on the right again, like the others.")
+                Button { model.dismissHint(job) } label: { Image(systemName: "xmark") }
+                    .buttonStyle(GhostButtonStyle())
+                    .help("Don't show this again for this file")
+                    .accessibilityLabel("Dismiss")
+            }
+            .card()
+        }
+    }
+
     @ViewBuilder var errorCard: some View {
         if showsErrorCard, let e = job.error {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top, spacing: 7) {
+            VStack(alignment: .leading, spacing: Theme.gap) {
+                HStack(alignment: .top, spacing: Theme.gap) {
                     Image(systemName: "xmark.octagon.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.bad)
@@ -539,7 +595,7 @@ struct JobPreview: View {
                 }
                 if let why = job.errorReason {
                     Text(why)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.textDim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -554,7 +610,7 @@ struct JobPreview: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .card(padding: 10)
+            .card()
         }
     }
 
@@ -585,8 +641,8 @@ struct JobPreview: View {
     /// valid one were both saved, and the user picks which to export.
     @ViewBuilder var choiceCard: some View {
         if mode == .result, let base = baseResult, let alt = base.alternative {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: Theme.gap) {
+                HStack(spacing: Theme.gap) {
                     Image(systemName: "square.split.2x1").font(.system(size: 12)).foregroundStyle(Theme.warn)
                     Text("Two versions were made").font(.system(size: 12, weight: .semibold))
                 }
@@ -595,7 +651,7 @@ struct JobPreview: View {
                      + "• Valid solid: \(aboutVersion(alt.result)).\n"
                      + "The one you pick is shown here and exported."
                      + (job.isExported ? " It was already exported: export again to save this one." : ""))
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.textDim)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
@@ -610,34 +666,49 @@ struct JobPreview: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .card(padding: 10)
+            .card()
         }
     }
 
     /// What the check of the saved STEP file found, in plain words.
     @ViewBuilder var issuesCard: some View {
         if mode == .result, let r = shownResult, !r.checks.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Theme.gap) {
                 ForEach(r.checks, id: \.self) { issue in
-                    HStack(alignment: .top, spacing: 7) {
+                    HStack(alignment: .top, spacing: Theme.gap) {
                         Image(systemName: issue.isError ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(issue.isError ? Theme.bad : Theme.warn)
                             .padding(.top, 1)
                         Text(issue.message)
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12))
                             .foregroundStyle(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .card(padding: 10)
+            .card()
+        }
+    }
+
+    /// What the engine is doing, in both views: only the queue's row said so, and in a long queue it could be out of sight.
+    /// (Where there is nothing to look at yet, the middle of the view says it.)
+    @ViewBuilder var workLine: some View {
+        if job.status == .converting && (mode == .mesh || outMesh != nil) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(job.stage.isEmpty ? "Converting" : "Converting · " + job.stage)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                ThinProgress(value: job.progress, accent: settings.accent.color)
+            }
         }
     }
 
     var bottomBar: some View {
         VStack(alignment: .leading, spacing: 8) {
+            hintCard
             meshCard
             errorCard
             choiceCard
@@ -645,23 +716,35 @@ struct JobPreview: View {
             if showLog && (!job.log.isEmpty || !job.warnings.isEmpty) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
-                        ForEach(Array(job.log.enumerated()), id: \.offset) { _, l in
-                            Text(l).font(Theme.mono(10.5)).foregroundStyle(Theme.textDim)
+                        ForEach(Array(job.log.filter { !$0.own }.enumerated()), id: \.offset) { _, l in
+                            Text(l.text).font(Theme.mono(11)).foregroundStyle(Theme.textDim)
                         }
                         ForEach(Array(job.warnings.enumerated()), id: \.offset) { _, w in
-                            Text("⚠ " + w).font(Theme.mono(10.5)).foregroundStyle(Theme.warn)
+                            Text("⚠ " + w).font(Theme.mono(11)).foregroundStyle(Theme.warn)
+                        }
+                        // (the engine's own figures: closed at first; Save Report includes them either way)
+                        if job.log.contains(where: { $0.own }) {
+                            DisclosureGroup("Details for a report") {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    ForEach(Array(job.log.filter { $0.own }.enumerated()), id: \.offset) { _, l in
+                                        Text(l.text).font(Theme.mono(11)).foregroundStyle(Theme.textDim)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 140)
-                .card(padding: 10)
+                .card()
             }
+            workLine
             HStack(spacing: 8) {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) { statChips }
+                // (as many figures as fit whole: scrolled sideways, the last one was cut in half)
+                ViewThatFits(in: .horizontal) {
+                    ForEach(Array(stride(from: figures.count, to: 0, by: -1)), id: \.self) { figureStrip(first: $0) }
                 }
-                .scrollIndicators(.never)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !job.log.isEmpty || !job.warnings.isEmpty {
                     Button { showLog.toggle() } label: {
@@ -691,42 +774,76 @@ struct JobPreview: View {
                         Button { model.requestExport([job]) } label: {
                             Label("Export Again…", systemImage: "square.and.arrow.up").lineLimit(1).fixedSize()
                         }
-                        .buttonStyle(GhostButtonStyle(tint: settings.accent.color))
+                        .buttonStyle(GhostButtonStyle())
                         .fixedSize()
                         .help("Save the STEP \(job.isSplit ? "files" : "file") somewhere else, or under another name")
                     } else {
                         Button { model.requestExport([job]) } label: {
-                            Label(job.isSplit ? "Export \(job.resultFiles.count) Files…" : "Export…", systemImage: "square.and.arrow.up")
-                                .lineLimit(1).padding(.horizontal, 4)
+                            Label(job.isSplit ? "Export \(job.resultFiles.count) Files…" : "Export This File…", systemImage: "square.and.arrow.up")
+                                .lineLimit(1).fixedSize()
                         }
-                        .buttonStyle(AccentButtonStyle(accent: settings.accent.color))
+                        .buttonStyle(GhostButtonStyle(tint: settings.accent.color))
                         .fixedSize()
                         .help("Choose where to save the STEP \(job.isSplit ? "files" : "file") (⌘E)")
                     }
                 }
             }
         }
-        .padding(12)
+        .padding(Theme.edge)
         .frame(maxWidth: .infinity)
         .background(LinearGradient(colors: [Theme.bg.opacity(0), Theme.bg.opacity(0.85)], startPoint: .top, endPoint: .bottom))
     }
 
-    @ViewBuilder var statChips: some View {
-                if let t = part?.triangles ?? job.triangles { StatChip(label: "Triangles", value: t.formatted()) }
-                if let bb = part?.bboxSize ?? job.bboxSize, bb.count == 3 {
-                    StatChip(label: "Size", value: bb.map { String(format: $0 >= 100 ? "%.0f" : "%.1f", $0) }.joined(separator: "×") + " " + settings.unit.rawValue)
+    private func sizeText(_ sides: [Double]) -> String {
+        let unit = shownResult != nil ? modelUnit : model.fileUnit(job).rawValue
+        let words = sides.map { $0 >= 100 ? String(format: "%.0f", $0) : plainNumber($0) }
+        return words.joined(separator: " × ") + " " + unit
+    }
+
+    /// The file's figures, the most wanted first (the last ones are left out where the window is narrow).
+    private var figures: [(label: String, value: String)] {
+        let triangles = part?.triangles ?? job.triangles
+        var out: [(label: String, value: String)] = []
+        if let r = shownResult {
+            let n = r.solids > 0 ? r.solids : r.shells
+            let kind = r.solids > 0 ? "Solid" : "Shell"
+            out.append((label: "Faces", value: r.faces.formatted()))
+            out.append((label: n == 1 ? kind : kind + "s", value: "\(n)"))
+        } else if let t = triangles {
+            out.append((label: "Triangles", value: t.formatted()))
+        }
+        if let bb = part?.bboxSize ?? job.bboxSize, bb.count == 3 {
+            out.append((label: "Size", value: sizeText(bb)))
+        }
+        if let r = shownResult {
+            out.append((label: "STEP file", value: formatBytes(r.fileSize)))
+            out.append((label: "Time", value: formatTime(r.seconds)))
+            out.append((label: "Preset", value: r.presetTitle))
+            if let t = triangles { out.append((label: "Triangles", value: t.formatted())) }
+        }
+        return out
+    }
+
+    /// The first figures on one strip; the tooltip has them all.
+    @ViewBuilder func figureStrip(first count: Int) -> some View {
+        let list = figures
+        if !list.isEmpty {
+            HStack(spacing: 20) {
+                ForEach(Array(list.prefix(count).enumerated()), id: \.offset) { _, f in
+                    StatChip(label: f.label, value: f.value)
                 }
-                if let r = shownResult {
-                    StatChip(label: "Preset", value: r.presetTitle, accent: true)
-                    StatChip(label: "Faces", value: r.faces.formatted(), accent: true)
-                    StatChip(label: r.solids > 0 ? "Solids" : "Shells", value: "\(r.solids > 0 ? r.solids : r.shells)")
-                    StatChip(label: "STEP", value: formatBytes(r.fileSize))
-                    StatChip(label: "Time", value: String(format: "%.1fs", r.seconds))
-                }
+            }
+            .padding(.horizontal, Theme.pad)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).fill(Theme.card.opacity(0.92)))
+            .overlay(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).strokeBorder(Theme.stroke))
+            .help(list.map { $0.label + ": " + $0.value }.joined(separator: "\n"))
+        }
     }
 }
 
-/// A tab in the preview header: a file, or one part of a 3MF project.
+/// A tab in the preview header: a file, or one part of a 3MF project. alone: there is nothing to choose from, so it is a name
+/// and not a choice, and has no accent color.
 struct FileTab: View {
     @EnvironmentObject var settings: Settings
     let title: String
@@ -735,8 +852,17 @@ struct FileTab: View {
     let selected: Bool
     var badge: String? = nil
     var maxWidth: CGFloat = 260
+    var alone: Bool = false
     let action: () -> Void
     @LocalState private var hover = false
+
+    private var tabFill: Color {
+        if alone { return Theme.card.opacity(0.92) }
+        if selected { return settings.accent.color.opacity(0.14) }
+        return hover ? Theme.ink(0.06) : Theme.card.opacity(0.7)
+    }
+
+    private var tabLine: Color { selected && !alone ? settings.accent.color.opacity(0.7) : Theme.stroke }
 
     var body: some View {
         Button(action: action) {
@@ -752,7 +878,7 @@ struct FileTab: View {
                     .helpIfTruncated(title)
                 if let badge {
                     Text(badge)
-                        .font(Theme.mono(9.5, .semibold))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Theme.textDim)
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(RoundedRectangle(cornerRadius: Theme.rSmall, style: .continuous).fill(Theme.ink(0.07)))
@@ -763,11 +889,11 @@ struct FileTab: View {
             .frame(maxWidth: maxWidth)
             .background(
                 RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous)
-                    .fill(selected ? settings.accent.color.opacity(0.14) : (hover ? Theme.ink(0.06) : Theme.card.opacity(0.7)))
+                    .fill(tabFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous)
-                    .strokeBorder(selected ? settings.accent.color.opacity(0.7) : Theme.stroke, lineWidth: 1)
+                    .strokeBorder(tabLine, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
@@ -777,20 +903,17 @@ struct FileTab: View {
     }
 }
 
+/// One figure: the number, and below it in small print what it is.
 struct StatChip: View {
-    @EnvironmentObject var settings: Settings
     let label: String
     let value: String
-    var accent: Bool = false
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(label.uppercased()).font(.system(size: 8.5, weight: .semibold)).tracking(0.8).foregroundStyle(Theme.textFaint)
-            Text(value).font(Theme.mono(11.5, .semibold)).foregroundStyle(accent ? settings.accent.color : Theme.text)
-                .lineLimit(1).helpIfTruncated(value)
+            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(label).font(.system(size: 11)).foregroundStyle(Theme.textFaint)
         }
-        .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).fill(Theme.card.opacity(0.92)))
-        .overlay(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).strokeBorder(Theme.stroke))
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
@@ -803,17 +926,6 @@ struct SettingsPanel: View {
 
     var accent: Color { settings.accent.color }
 
-    /// With Auto selected, marks the preset Auto actually used for the
-    /// selected file (each one when its parts used different ones): the
-    /// card's tooltip, or nil when it isn't marked. Only for a file whose
-    /// last conversion was asked to use Auto. Flat faces have no card: the
-    /// result's badge explains them.
-    private func autoPickTip(for p: Preset) -> String? {
-        guard settings.preset == .auto, p != .auto, let j = model.selectedJob, j.status == .done,
-              j.runSettings?.preset == .auto, let r = j.result, r.usedKinds.contains(p.rawValue) else { return nil }
-        return r.preset == "mixed" ? "Auto used \(r.presetTitle) for “\(j.fileName)”." : "Auto used \(p.title) for “\(j.fileName)”."
-    }
-
     func qualityWord(_ q: Double) -> String {
         switch q {
         case ..<0.25: return "Fastest"
@@ -825,17 +937,61 @@ struct SettingsPanel: View {
     }
 
     var qualityHint: String {
-        "How much surface detail the smooth surfaces keep: more detail follows the mesh more closely, with more surfaces and a bigger file."
+        "Toward Better the surfaces follow the mesh more closely, which often takes longer."
+    }
+
+    /// Beside the tolerance's field: its unit, or what 0 stands for.
+    private var toleranceNote: String {
+        if settings.customTolerance <= 0 { return "0 stands for Automatic" }
+        return settings.unit == .in ? "inches" : settings.unit.rawValue
+    }
+
+    private var waitingCount: Int { model.jobs.filter { $0.status == .queued }.count }
+    private var converting: Bool { model.runningCount + waitingCount > 0 }
+    private var anyDone: Bool { model.jobs.contains(where: { $0.status == .done }) }
+    private var unreadableCount: Int { model.jobs.filter { !$0.readable }.count }
+    /// STEP files that are ready and not exported yet
+    private var exportCount: Int { model.unexportedJobs.reduce(0) { $0 + $1.resultFiles.count } }
+
+    /// Whether converting is the next thing to do, rather than exporting. (Files that only failed can be tried again, but the
+    /// results that are there come first.)
+    private var convertNext: Bool {
+        guard model.pendingCount > 0 else { return false }
+        return exportCount == 0 || model.jobs.contains(where: { $0.canConvert && $0.status != .failed })
+    }
+
+    /// The line above the buttons: how far the run is, or what comes next ("" for nothing to say).
+    private var stateWords: String {
+        let running = model.runningCount
+        let waiting = waitingCount
+        if running + waiting > 0 {
+            var out: [String] = []
+            if running > 0 { out.append(running == 1 ? "Converting 1 file" : "Converting \(running) files") }
+            if waiting > 0 { out.append("\(waiting) waiting") }
+            return out.joined(separator: " · ")
+        }
+        if model.pendingCount > 0 || model.jobs.isEmpty || model.jobs.contains(where: { $0.status == .inspecting }) { return "" }
+        let unreadable = unreadableCount
+        if unreadable > 0 {
+            return (anyDone ? "Done · " : "") + (unreadable == 1 ? "1 file couldn't be read" : "\(unreadable) files couldn't be read")
+        }
+        return exportCount > 0 ? "Look the results over, then export" : "Everything is exported"
+    }
+
+    /// The tip of "Convert selected file again": the preset it will use.
+    private func againHelp(_ job: Job) -> String {
+        guard let own = job.ownPreset(settings) else { return "Convert the selected file again with the current preset and settings" }
+        return "Convert the selected file again with \(own.title), which you chose for this file, and the current settings"
     }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Theme.edge) {
                     SectionLabel(text: "Preset")
                     VStack(spacing: 8) {
                         ForEach(Preset.allCases) { p in
-                            PresetCard(preset: p, selected: settings.preset == p, autoPickTip: autoPickTip(for: p))
+                            PresetCard(preset: p, selected: settings.preset == p)
                                 .onTapGesture { settings.preset = p }
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityLabel("\(p.title) preset")
@@ -848,7 +1004,7 @@ struct SettingsPanel: View {
                             HStack {
                                 SectionLabel(text: "Speed ↔ Quality")
                                 Spacer()
-                                Text(qualityWord(settings.quality)).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(accent)
+                                Text(qualityWord(settings.quality)).font(.system(size: 11, weight: .semibold)).foregroundStyle(accent)
                             }
                             Slider(value: $settings.quality, in: 0...1)
                                 .controlSize(.small)
@@ -858,10 +1014,10 @@ struct SettingsPanel: View {
                                 Spacer()
                                 Label("Better", systemImage: "sparkles").labelStyle(.titleAndIcon)
                             }
-                            .font(.system(size: 10))
+                            .font(.system(size: 11))
                             .foregroundStyle(Theme.textFaint)
                             Text(qualityHint)
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 11))
                                 .foregroundStyle(Theme.textDim)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let warning = FineDetail.warning(jobs: model.jobs, quality: { settings.quality(for: $0.triangles) },
@@ -869,7 +1025,7 @@ struct SettingsPanel: View {
                                 HStack(alignment: .top, spacing: 8) {
                                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12))
                                     Text(warning)
-                                        .font(.system(size: 10.5))
+                                        .font(.system(size: 11))
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                                 .foregroundStyle(Theme.warn)
@@ -880,7 +1036,7 @@ struct SettingsPanel: View {
                         .card()
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Theme.pad) {
                         SectionLabel(text: "Export to")
                         Picker("", selection: $settings.outputMode) {
                             ForEach(OutputMode.allCases) { m in Text(m.title).tag(m) }
@@ -889,19 +1045,19 @@ struct SettingsPanel: View {
                         .labelsHidden()
                         .font(.system(size: 12))
                         if settings.outputMode == .subfolder {
-                            HStack(spacing: 6) {
+                            HStack(spacing: Theme.gap) {
                                 Image(systemName: "folder").foregroundStyle(Theme.textDim)
                                 TextField("Folder name", text: $settings.subfolderName)
                                     .textFieldStyle(.roundedBorder)
                                     .font(.system(size: 12))
                             }
                             Text("When you export, a folder with this name is made next to each original file.")
-                                .font(.system(size: 10.5)).foregroundStyle(Theme.textFaint)
+                                .font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if settings.outputMode == .custom {
                             HStack {
                                 Text(settings.outputFolder.isEmpty ? "No folder chosen yet" : (settings.outputFolder as NSString).abbreviatingWithTildeInPath)
-                                    .font(Theme.mono(10.5))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(settings.outputFolder.isEmpty ? Theme.warn : Theme.textDim)
                                     .lineLimit(1).truncationMode(.head)
                                     .helpIfTruncated(settings.outputFolder)
@@ -910,15 +1066,6 @@ struct SettingsPanel: View {
                             }
                         }
                         Divider().overlay(Theme.stroke)
-                        HStack {
-                            Text("Units").font(.system(size: 12))
-                            Spacer()
-                            Picker("", selection: $settings.unit) {
-                                ForEach(OutputUnit.allCases) { u in Text(u.title).tag(u) }
-                            }
-                            .labelsHidden().frame(width: 130)
-                        }
-                        .help("The unit your STL files were made in. 3D-printing files are almost always millimeters.")
                         Toggle("Replace existing files", isOn: $settings.replaceExisting)
                             .font(.system(size: 12))
                             .help("When off, the app asks before replacing a file that has the same name, and lets you rename the new one.")
@@ -946,28 +1093,29 @@ struct SettingsPanel: View {
                                     }
                                 }
                                 Text(settings.plateLayout.help)
-                                    .font(.system(size: 10.5)).foregroundStyle(Theme.textFaint)
+                                    .font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
+                            // (Units moved here in 5.0.0, as on Windows and Linux; the Mesh repair setting is gone)
                             HStack {
-                                Text("Mesh repair").font(.system(size: 12))
+                                Text("Units").font(.system(size: 12))
                                 Spacer()
-                                Picker("", selection: $settings.repair) {
-                                    ForEach(RepairLevel.allCases) { r in Text(r.title).tag(r) }
+                                Picker("", selection: $settings.unit) {
+                                    ForEach(OutputUnit.allCases) { u in Text(u.title).tag(u) }
                                 }
-                                .labelsHidden().frame(width: 120)
-                                .onChange(of: settings.repair) { _, _ in model.recheck() }
+                                .labelsHidden().frame(width: 130)
+                                .onChange(of: settings.unit) { _, _ in model.unitsChanged() }
                             }
-                            .help("Closes holes and fixes broken triangles before converting.")
+                            .help("The unit your STL, OBJ and PLY files were made in: almost always millimeters. When a part is so small that it can hardly be, the app asks about that file. A 3MF file states its own unit.")
                             Toggle("Remove tiny floating pieces", isOn: $settings.removeDebris).font(.system(size: 12))
                                 .onChange(of: settings.removeDebris) { _, _ in model.recheck() }
                             Toggle("Custom fit tolerance", isOn: $settings.useCustomTolerance).font(.system(size: 12))
-                                .help("How far the CAD surfaces may deviate from the mesh. Normally chosen automatically from the part size.")
+                                .help("How far the surfaces may stray from the mesh, with CAD and with Smooth. Normally chosen automatically from the part's size.")
                             if settings.useCustomTolerance {
                                 HStack {
                                     TextField("", value: $settings.customTolerance, format: .number)
                                         .textFieldStyle(.roundedBorder).frame(width: 90)
-                                    Text(settings.unit == .in ? "inches" : settings.unit.rawValue).font(.system(size: 11)).foregroundStyle(Theme.textDim)
+                                    Text(toleranceNote).font(.system(size: 11)).foregroundStyle(Theme.textDim)
                                 }
                             }
                             HStack {
@@ -987,15 +1135,27 @@ struct SettingsPanel: View {
                                 Text("Files at once").font(.system(size: 12))
                                 Spacer()
                                 Stepper("\(settings.parallelJobs)", value: $settings.parallelJobs, in: 1...6)
-                                    .font(Theme.mono(11))
+                                    .font(.system(size: 12))
                             }
                             .help("How many files convert at the same time. Big meshes need a lot of memory; 1–2 is safest.")
                             Toggle("Convert as soon as files are added", isOn: $settings.convertOnDrop).font(.system(size: 12))
                             Toggle("Show in Finder after exporting", isOn: $settings.revealWhenDone).font(.system(size: 12))
+                            Divider().overlay(Theme.stroke)
+                            FusionAddinRow()
                         }
                         .padding(.top, 8)
                     } label: {
-                        SectionLabel(text: "Advanced")
+                        // (the whole row opens and closes the section, not only the small arrow: a click on the word opens
+                        // it as on every other row of this panel, 2026-12-14)
+                        HStack {
+                            SectionLabel(text: "Advanced")
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeInOut(duration: 0.15)) { showAdvanced.toggle() } }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint(showAdvanced ? "Hides the advanced settings" : "Shows the advanced settings")
                     }
                     .card()
                 }
@@ -1006,52 +1166,62 @@ struct SettingsPanel: View {
             VStack(spacing: 8) {
                 Divider().overlay(Theme.stroke)
                 let n = model.pendingCount
-                let toExport = model.unexportedJobs
-                let exportFiles = toExport.reduce(0) { $0 + $1.resultFiles.count }
-                Button {
-                    model.convertAll()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "bolt.fill")
-                        Text(n > 0 ? "Convert \(n) file\(n == 1 ? "" : "s")" : "Convert")
+                let state = stateWords
+                if !state.isEmpty {
+                    HStack(spacing: Theme.gap) {
+                        if unreadableCount > 0 && !converting {
+                            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(Theme.warn)
+                        } else if exportCount == 0 && !converting {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(Theme.good)
+                        }
+                        Text(state)
+                            .font(.system(size: 12))
+                            .foregroundStyle(unreadableCount > 0 && !converting ? Theme.warn : Theme.textDim)
                     }
+                    .padding(.horizontal, Theme.edge)
                 }
-                .buttonStyle(AccentButtonStyle(accent: accent, prominent: n > 0 || exportFiles == 0))
-                .disabled(n == 0)
-                .keyboardShortcut(.return, modifiers: .command)
-                .padding(.horizontal, 16)
-                .help(n == 0 ? "Add files to convert" : "Convert all files that are ready (⌘↩)")
-                if exportFiles > 0 {
+                if n > 0 || (!converting && !anyDone) {
                     Button {
-                        model.requestExport(toExport)
+                        model.convertAll()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "bolt.fill")
+                            Text(n > 0 ? "Convert \(n) file\(n == 1 ? "" : "s")" : "Convert")
+                        }
+                    }
+                    .buttonStyle(AccentButtonStyle(accent: accent, prominent: convertNext))
+                    .disabled(n == 0)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .padding(.horizontal, Theme.edge)
+                    .help(n == 0 ? "Add files to convert" : "Convert all files that are ready (⌘↩)")
+                }
+                if exportCount > 0 {
+                    Button {
+                        model.requestExport(model.unexportedJobs)
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "square.and.arrow.up")
-                            Text("Export \(exportFiles) STEP file\(exportFiles == 1 ? "" : "s")…")
+                            Text("Export \(exportCount) STEP file\(exportCount == 1 ? "" : "s")…")
                         }
                     }
-                    .buttonStyle(AccentButtonStyle(accent: accent, prominent: n == 0))
-                    .padding(.horizontal, 16)
+                    .buttonStyle(AccentButtonStyle(accent: accent, prominent: !convertNext))
+                    .padding(.horizontal, Theme.edge)
                     .help("Choose where to save the converted files that haven't been exported yet (⇧⌘E)")
-                }
-                if n == 0 && !model.jobs.isEmpty && model.runningCount == 0 && !model.jobs.contains(where: { $0.status == .inspecting || $0.status == .queued }) {
-                    let unreadable = model.jobs.filter { !$0.readable }.count
-                    Text(unreadable > 0 ? "Done · \(unreadable) file\(unreadable == 1 ? "" : "s") couldn't be read"
-                         : (exportFiles > 0 ? "Converted · look the results over, then export" : "Everything is converted"))
-                        .font(.system(size: 10.5)).foregroundStyle(unreadable > 0 ? Theme.warn : Theme.textFaint)
                 }
                 if let j = model.selectedJob, j.status == .done {
                     Button { model.reconvert(j) } label: {
                         HStack(spacing: 6) { Image(systemName: "arrow.clockwise"); Text("Convert selected file again") }
+                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(AccentButtonStyle(accent: accent, prominent: false))
-                    .padding(.horizontal, 16)
-                    .help("Convert the selected file again with the current preset and settings")
+                    .buttonStyle(GhostButtonStyle())
+                    .padding(.horizontal, Theme.edge)
+                    .help(againHelp(j))
                 }
             }
             .padding(.bottom, 16)
         }
         .background(Theme.panel)
+        .onChange(of: settings.parallelJobs) { _, _ in model.startWaiting() }
     }
 }
 
@@ -1059,53 +1229,33 @@ struct PresetCard: View {
     @EnvironmentObject var settings: Settings
     let preset: Preset
     let selected: Bool
-    /// Set when the Auto preset chose this one for the selected file (its tooltip)
-    var autoPickTip: String? = nil
     @LocalState private var hover = false
 
-    /// Marked in a color of its own: the preset Auto chose
-    private var picked: Bool { autoPickTip != nil && !selected }
-    private var pickColor: Color { settings.accent.autoPick }
-
-    /// The icon and border color: the accent when selected, the Auto color when picked
-    private var markColor: Color? {
-        if selected { return settings.accent.color }
-        return picked ? pickColor : nil
-    }
-
-    private var iconBackground: Color {
-        if let c = markColor { return c.opacity(0.18) }
-        return Theme.ink(0.05)
-    }
-
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Theme.pad) {
             ZStack {
                 RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous)
-                    .fill(iconBackground)
+                    .fill(selected ? settings.accent.color.opacity(0.18) : Theme.ink(0.05))
                 Image(systemName: preset.icon)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(markColor ?? Theme.textDim)
+                    .foregroundStyle(selected ? settings.accent.color : Theme.textDim)
             }
             .frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(preset.title).font(.system(size: 13, weight: .semibold))
-                Text(preset.subtitle).font(.system(size: 10.5)).foregroundStyle(Theme.textDim)
-                    .fixedSize(horizontal: false, vertical: true)
-                if picked {
-                    Pill(text: "Auto used", color: pickColor, filled: true)
-                        .fixedSize()
-                        .padding(.top, 3)
+                // (the check keeps its place when it isn't there: it took a line from the words, and the panel jumped at every change)
+                HStack(spacing: Theme.gap) {
+                    Text(preset.title).font(.system(size: 13, weight: .semibold))
+                    Spacer(minLength: 0)
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(settings.accent.color)
+                        .opacity(selected ? 1 : 0)
                 }
-            }
-            Spacer(minLength: 0)
-            if selected {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(settings.accent.color)
+                Text(preset.subtitle).font(.system(size: 11)).foregroundStyle(Theme.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .card(highlighted: selected || picked || hover, accent: markColor ?? Theme.strokeStrong, padding: 10)
+        .card(highlighted: selected || hover, accent: selected ? settings.accent.color : Theme.strokeStrong)
         .onHover { hover = $0 }
         .contentShape(Rectangle())
-        .help(picked ? (autoPickTip ?? "") : "")
     }
 }
