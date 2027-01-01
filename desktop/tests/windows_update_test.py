@@ -8,7 +8,8 @@
    web server, starts the installed app with MMM_SELFTEST_INSTALL_UPDATE and
    checks that it downloaded the installer, ran it silently and started
    again.
-3. Uninstalls silently and checks that the app is gone.
+3. Starts the app and uninstalls silently: nothing may be gone while it is open.
+4. Closes it, uninstalls silently and checks that the app is gone.
 
 With --from, the published version is installed first and updates itself to the new build, as it will on every user's
 computer: the new engine must answer afterwards, and the user's settings must still be there.
@@ -17,6 +18,7 @@ It replaces, stops and removes the Mesh Mix-S2C installed for the current user, 
 (CI is set there), or with --on-this-computer from someone who means it.
 """
 import csv
+import ctypes
 import functools
 import hashlib
 import http.server
@@ -48,6 +50,57 @@ def processes():
 
 def kill_all():
     subprocess.run(["taskkill", "/F", "/IM", "ManifoldMeshMix.exe"], capture_output=True)
+
+
+def app_is_open():
+    """Whether the app holds the mark that installing and removing look for (mmm_app/updater.py hold_windows_mutex)."""
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenMutexW.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k32.OpenMutexW(0x00100000, False, "ManifoldMeshMixRunning")     # (SYNCHRONIZE: enough to see that it is there)
+    if h:
+        k32.CloseHandle(h)
+    return bool(h)
+
+
+def installed_files():
+    """Every file of the installed app with its size."""
+    return {os.path.relpath(os.path.join(d, f), APP): os.path.getsize(os.path.join(d, f)) for d, _, names in os.walk(APP) for f in names}
+
+
+def in_windows_list():
+    """Whether Windows lists the app among the programs that can be removed."""
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall") as k:
+        return any(winreg.EnumKey(k, i).startswith("{6B7D3C2A-4E1F-4C8B-9A5E-2F0D8C1B7E43}") for i in range(winreg.QueryInfoKey(k)[0]))
+
+
+def uninstall():
+    return subprocess.run([os.path.join(APP, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=600).returncode
+
+
+def remove_while_open(problems):
+    """The app is open and is removed: the files in use stayed behind, the others were gone, and so was the way to remove the rest."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MMM_")}
+    p = subprocess.Popen([EXE], env=dict(env, MMM_UPDATE_URL="http://127.0.0.1:9/latest"))
+    end = time.time() + 120
+    while not app_is_open() and p.poll() is None and time.time() < end:
+        time.sleep(0.5)
+    if not app_is_open():
+        problems.append(f"the app didn't open for the test of removing it (exit {p.poll()})")
+        return
+    before, started = installed_files(), time.time()
+    code = uninstall()
+    # (it waits a minute for the app to close; should the program started here end before the copy of itself that does the work, wait as long)
+    time.sleep(max(0.0, 75 - (time.time() - started)))
+    now = installed_files()
+    gone = sorted(f for f in before if f not in now)
+    print("removed while open: exit code", code, "|", len(gone), "of", len(before), "files gone | the app is open:", app_is_open(), "| in Windows' list:", in_windows_list())
+    if gone:
+        problems.append(f"removing the app while it was open took {len(gone)} of its {len(before)} files: {gone[:5]}")
+    if not in_windows_list():
+        problems.append("removing the app while it was open took it out of Windows' list")
+    if p.poll() is not None or not app_is_open():
+        problems.append("removing the app while it was open ended it")
 
 
 def engine_version():
@@ -182,16 +235,23 @@ def main():
         else:
             print("the user's settings are still there")
 
-    # 3. uninstall
+    # 3. uninstall while the app is open
     time.sleep(2)
-    r = subprocess.run([os.path.join(APP, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=600)
+    remove_while_open(problems)
+    kill_all()
+
+    # 4. uninstall
+    time.sleep(2)
+    print("uninstaller exit code", uninstall())
     end = time.time() + 60
     while os.path.exists(EXE) and time.time() < end:
         time.sleep(1)  # the uninstaller finishes in a copy of itself
     if os.path.exists(EXE):
         problems.append("the app is still there after uninstalling")
+    elif in_windows_list():
+        problems.append("Windows still lists the app after uninstalling")
     else:
-        print("uninstalled")
+        print("uninstalled; files left behind:", len(installed_files()))
     report(problems)
 
 

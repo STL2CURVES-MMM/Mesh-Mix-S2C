@@ -99,13 +99,19 @@ struct JobPreview: View {
     var body: some View {
         ZStack(alignment: .top) {
             Viewport(mesh: mode == .result ? outMesh : inMesh,
-                     faceColors: mode == .result && settings.colorFaces,
+                     coloring: mode == .result ? settings.coloring : .one,
                      showEdges: mode == .result && showEdges,
                      tint: mode == .result ? NSColor(white: 0.78, alpha: 1) : NSColor(red: 0.62, green: 0.66, blue: 0.72, alpha: 1),
                      resetToken: resetToken,
                      reverseZoom: settings.reverseZoom,
                      meshID: "\(mode.rawValue)-\(mode == .result ? outURL?.path ?? "" : inURL?.path ?? "")")
-            topBar
+            VStack(alignment: .leading, spacing: 0) {
+                topBar
+                // (a preview made by an older engine doesn't name the kinds: no legend, and the view stays one color)
+                if mode == .result, settings.coloring == .byKind, let rows = outMesh?.legend, !rows.isEmpty {
+                    KindLegend(rows: rows).padding(.leading, Theme.edge)
+                }
+            }
             VStack {
                 Spacer()
                 bottomBar
@@ -247,14 +253,31 @@ struct JobPreview: View {
             .frame(width: 120)
             .labelsHidden()
             if mode == .result {
-                Toggle(isOn: $settings.colorFaces) { Image(systemName: "paintpalette") }
-                    .toggleStyle(.button).help("Give every face its own color, to see how the surfaces were split up")
+                colorsMenu
                 Toggle(isOn: $showEdges) { Image(systemName: "cube") }
                     .toggleStyle(.button).help("Show edges")
             }
             Button { resetToken += 1 } label: { Image(systemName: "scope") }
                 .buttonStyle(GhostButtonStyle()).help("Reset view")
         }
+    }
+
+    /// One named button for the ways to color the faces, lit while a coloring is on.
+    var colorsMenu: some View {
+        Menu {
+            ForEach(FaceColoring.allCases, id: \.self) { c in
+                Toggle(isOn: Binding(get: { settings.coloring == c }, set: { _ in settings.coloring = c })) { Text(c.name) }
+                    .help(c.tip)
+            }
+        } label: {
+            Label("Colors", systemImage: "paintpalette")
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(GhostButtonStyle(tint: settings.coloring == .one ? Theme.textDim : settings.accent.color))
+        .fixedSize()
+        .help("Color the faces by their kind of surface, with a legend, or give every face its own color")
+        .accessibilityLabel("Colors of the faces")
     }
 
     /// One tab per part (each STL in the 3MF and its STEP), or a single tab

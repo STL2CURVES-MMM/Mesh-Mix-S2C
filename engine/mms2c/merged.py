@@ -2555,7 +2555,7 @@ def _parts_in_processes(jobs, at_once, quality_, preset, report, forward=True):
                         told(i, *data)
                     else:
                         heard(i, what, data)
-                    if lines.get(i) is not conn or not conn.poll():
+                    if lines.get(i) is not conn or not _more_on(conn):
                         break
             while cur < len(jobs) and said[cur]:
                 what, data = said[cur].popleft()
@@ -2591,6 +2591,16 @@ def _parts_in_processes(jobs, at_once, quality_, preset, report, forward=True):
             proc.join()
         for conn in lines.values():
             conn.close()
+
+
+def _more_on(line):
+    """Whether a part's process has said more than was read. On Windows a line whose other end has closed can't be asked (poll
+    raises BrokenPipeError): there is nothing on it, and the next wait hands it on as ended. Asked bare, a process that
+    had ended by the time its last word was read took the whole project's conversion with it (2026-12-31)."""
+    try:
+        return line.poll()
+    except OSError:
+        return False
 
 
 def _stop_part(proc, line):
@@ -3201,6 +3211,7 @@ def main(argv=None):
     global _job
     if argv is None:            # (the command line, not a script or a test calling main)
         _job = _end_with_me()
+        convert.small_meshes_too()
     try:
         asked = {k: v for k, v, usual in (("threads", getattr(a, "threads", "real"), "real"), ("merge_overlaps", a.merge_overlaps, False),
                                           ("touching_parts", a.touching_parts, "ask"), ("remove_debris", not a.keep_debris, True)) if v != usual}

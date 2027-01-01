@@ -55,7 +55,13 @@ profile's), where they lie on a curve; a smooth curve is fitted to them,
 and swept again to give the surface."""
 import struct
 
+import collections
+import hashlib
+import threading
+
 import numpy as np
+# Modified 2026-12-31 (the same files): a long profile's dense points are no longer held by its curve and its surface, nor sent with them: they are
+# laid out again when asked for and the last few kept (_Laid). A turned face held 50 MB of them, 60 such faces 19 GB with the workers' copies.
 # Modified 2026-12-19 (the turned-face reading step 1, DESIGN_TURNED_LIMIT, off by default): fit_turned,
 # a revolution's profile held to the file's limit (DESIGN_TURNED_FLOORS times the body's floor, 8 = the judge's J) about the axis
 # refined on the corners, every corner within it or the reading declined; ProfileCurve.from_spline; geom() approximates such a
@@ -616,7 +622,73 @@ def _on_polyline(tree, S, ts, Q, closed):
     return best_d, best_t
 
 
-class ProfileCurve:
+LAID_HELD = 2048            # points: a polyline of at most this many is held by its curve or surface (84 KB with its search tree)
+LAID_KEPT = 24_000_000      # points of longer ones that the engine's own process keeps laid out, 41 bytes each with the search tree: 1 GB. The passes over the borders ask all
+                            # faces in turn: ABC 00009439's 60 turned faces have 21.6 million, and with 4 million kept 204 million were laid out, 29 s (12-31)
+LAID_KEPT_WORKER = 4_000_000    # and a worker, of which there are many, each asked about a few faces: 164 MB. The longest profile and its surface have 1.2 million together
+_laid = collections.OrderedDict()       # what a polyline is laid out from (its name) -> (points, parameters, search tree), the last asked for at the end
+_laid_lock = threading.Lock()
+
+
+class _Laid:
+    """Holds a dense polyline for nearest points: the points of ``_line()`` at even steps, their parameters and the search
+    tree over them, under the three names of ``LAID``.
+
+    A long one is not held but laid out again when asked for, from the same numbers by the same steps, so to the last bit
+    the same; the process keeps the last few (_laid). A turned face's profile has a point per limit of the file, up to
+    400,000, and its surface twice as many: 50 MB a face. All were held as long as the face, kept once more as bytes for
+    the next segmentation (68 MB) and sent to every worker: ABC 00009439, 30,422 triangles and 60 such faces, took
+    19.2 GB (12-31)."""
+
+    LAID = ("S", "ts", "tree")
+
+    def _lay(self, a, b, n, endpoint=True):
+        """The polyline from parameter a to b in n points. Laid out at once, held or not: a curve that can't be is refused here."""
+        numbers = self._numbers() if n > LAID_HELD else None
+        if numbers is None:
+            self.__dict__.update(zip(self.LAID, self._laid_from(a, b, n, endpoint)))
+            return
+        self.laid = np.array([a, b, n, endpoint], float)
+        self.laid_name = np.frombuffer(hashlib.blake2b(numbers + self.laid.tobytes(), digest_size=16).digest(), np.uint8)
+        self._points()
+
+    def _laid_from(self, a, b, n, endpoint):
+        from scipy.spatial import cKDTree
+
+        ts = np.linspace(a, b, n, endpoint=endpoint)
+        S = self._line().at(ts)
+        return S, ts, cKDTree(S)
+
+    def _points(self):
+        """(points, parameters, search tree)"""
+        if "laid" not in self.__dict__:
+            return tuple(getattr(self, k) for k in self.LAID)
+        name = self.laid_name.tobytes()
+        with _laid_lock:
+            got = _laid.get(name)
+            if got is not None:
+                _laid.move_to_end(name)
+                return got
+        a, b, n, endpoint = self.laid
+        got = self._laid_from(a, b, int(n), bool(endpoint))
+        from mms2c import workers
+
+        most = LAID_KEPT_WORKER if workers._a_worker else LAID_KEPT
+        with _laid_lock:
+            _laid[name] = got
+            _laid.move_to_end(name)
+            held = sum(len(x[1]) for x in _laid.values())
+            while held > most and len(_laid) > 1:
+                held -= len(_laid.popitem(last=False)[1][1])
+        return got
+
+    def __getattr__(self, k):       # (asked only for what the object doesn't hold)
+        if k in type(self).LAID and "laid" in self.__dict__:
+            return self._points()[type(self).LAID.index(k)]
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {k!r}")
+
+
+class ProfileCurve(_Laid):
     """A smooth curve (cubic B-spline by chord length; 2D for a profile, 3D
     for a fillet's spine) through ordered points, with a dense polyline for
     distances. A closed one (the outline
@@ -691,18 +763,27 @@ class ProfileCurve:
             # known-answer ring's top band: 5% past the start the continued cubic stood at rho 1,113 mm, z 5,997 mm, on
             # a ring 47 mm across, and the saved surface fitted to samples of it strayed 270 limits at the corners)
             c.tangent_ends = True
-        from scipy.spatial import cKDTree
-        c.ts = np.linspace(0.0, 1.0, int(samples), endpoint=not closed)
-        c.S = c.at(c.ts)
-        c.tree = cKDTree(c.S)
+        c._lay(0.0, 1.0, int(samples), endpoint=not closed)
         return c
 
     def _finish(self, n):
-        from scipy.spatial import cKDTree
+        self._lay(0.0, 1.0, max(200, 8 * n), endpoint=not self.closed)
 
-        self.ts = np.linspace(0.0, 1.0, max(200, 8 * n), endpoint=not self.closed)
-        self.S = self.at(self.ts)
-        self.tree = cKDTree(self.S)
+    def _line(self):
+        return self
+
+    def _numbers(self):
+        """Every number ``at`` works from, as bytes; None for a curve of another kind, whose polyline is held whatever its length."""
+        if type(self) is not ProfileCurve:
+            return None
+        if self.closed:
+            t, c, k = self.tck
+            c, more = np.asarray(c), b"closed"
+        else:
+            t, c, k = self.spl.t, self.spl.c, self.spl.k
+            more = b"tangent ends" if getattr(self, "tangent_ends", False) else b"open"
+        t = np.asarray(t)
+        return b"|".join([more, repr((t.dtype.str, t.shape, c.dtype.str, c.shape, int(k))).encode(), t.tobytes(), c.tobytes()])
 
     def at(self, t):
         if self.closed:
@@ -726,7 +807,8 @@ class ProfileCurve:
 
     def nearest(self, Q):
         """(distance, curve parameter) of the nearest curve point."""
-        return _on_polyline(self.tree, self.S, self.ts, Q, self.closed)
+        S, ts, tree = self._points()
+        return _on_polyline(tree, S, ts, Q, self.closed)
 
 
 def samples_for(curve, s_range, deg=4.0, most=600):
@@ -808,16 +890,15 @@ def _walk_uv(g, sas, prev, p, target, seat=None, asked=None):
     return q
 
 
-class SweptSurface:
+class SweptSurface(_Laid):
     """A profile curve swept by a motion over a parameter range. Looks like
     a freeform face to the rest of the converter (geom, distance, normal)."""
 
     kind = "freeform"
     rank = 4
+    LAID = ("SS", "ss", "tree")
 
     def __init__(self, motion, curve, s_range, t_range, tol):
-        from scipy.spatial import cKDTree
-
         self.motion = motion
         self.curve = curve
         self.s_range = s_range
@@ -828,12 +909,18 @@ class SweptSurface:
         self.twin = None
         # the profile over the surface's whole range (a little past the
         # patch's ends), densely, for nearest points
-        self.ss = np.linspace(s_range[0], s_range[1], max(400, 2 * len(curve.ts)))
-        self.SS = curve.at(self.ss)
-        self.tree = cKDTree(self.SS)
+        self._lay(s_range[0], s_range[1], max(400, 2 * (int(curve.laid[2]) if "laid" in curve.__dict__ else len(curve.ts))))
+
+    def _line(self):
+        return self.curve
+
+    def _numbers(self):
+        numbers = getattr(self.curve, "_numbers", None)
+        return numbers() if numbers is not None else None
 
     def _nearest(self, Q):
-        return _on_polyline(self.tree, self.SS, self.ss, Q, False)
+        SS, ss, tree = self._points()
+        return _on_polyline(tree, SS, ss, Q, False)
 
     def X(self, s, t):
         return self.motion.from_profile(self.curve.at(s), t)

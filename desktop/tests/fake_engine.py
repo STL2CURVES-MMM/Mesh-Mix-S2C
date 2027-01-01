@@ -11,6 +11,7 @@ same JSON events. What it does depends on words in the input file name:
     issues  - the check finds a problem
     holes   - the mesh check fixes holes and flipped triangles
     overlap - the mesh check finds overlapping pieces (merged with --merge-overlaps)
+    told    - convert's log says how many files at once it was told of
     mergefail - merging the overlapping pieces fails
     touching  - a project whose two parts touch each other (one part after
                 --touching-parts merge)
@@ -184,6 +185,8 @@ def main():
     if "figures" in name:
         emit({"event": "log", "message": "TIER1 4 of our surfaces", "own": True})
         emit({"event": "log", "message": "1 thread placed"})
+    if "told" in name:
+        emit({"event": "log", "message": f"files at once: {os.environ.get('MM_S2C_FILES_AT_ONCE')}"})
     if "slow" in name:
         for k in range(600):
             time.sleep(0.1)

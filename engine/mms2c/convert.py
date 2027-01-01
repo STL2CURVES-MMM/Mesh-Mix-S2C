@@ -130,7 +130,7 @@ TIDY_SECONDS = 120      # a final tidy-up taking longer than this is given up (t
 TIDY_WORKER_FACES = 20000   # ...on a part of at least this many faces (smaller ones are tidied in place)
 TIDY_TRIES = 3          # tidy-ups tried, each keeping apart the faces whose merge came out invalid
 BARE_AHEAD = 5000       # facets from which the bare-facet build is made ahead, in a worker process
-WORKERS_FROM = 5000     # triangles from which a part is worth starting worker processes for
+WORKERS_FROM = 5000     # triangles from which a part is worth starting worker processes for (every one, from the merged engine's command: small_meshes_too)
 BARE_DRIFT = 1e-4       # share of a sound mesh's volume its bare facets may differ by and still be a reference
 TESS_DEFLECTION = 0.0005    # mm: how closely a solid's faces are tessellated to measure its volume
 UV_LIMIT = 1e5              # a face's parameters (mm, or radians) beyond this: broken, not tessellated
@@ -160,6 +160,20 @@ AUTO_SIMPLIFY = 1000000 # meshes with more triangles than this are thinned out f
                         # 1,101 vs 3,663; the instrument body 205 vs 20,881), the tenth (the toolbox,
                         # 2,446 thinned vs 5,801) only because its dropped fillets cost fewer faces)
 SIMPLIFY_ERROR = 0.005  # ... moving the surface by at most this (mm)
+
+
+def small_meshes_too():
+    """(EFF_POOL_SMALL=1) Called by the merged engine's command lines: from now on every mesh has worker processes from the start. The limit of 5,000 is from
+    2026-09-30, when hardly anything was shared out on a smaller mesh and a part waited for every worker to be up. By 12-31 the thread search, the comparison
+    and the building rounds were, and 235 of 251 recorded conversions under 5,000 triangles did them all on one core: 306 triangles took 87 s, 40 with
+    workers.
+
+    Only there: a script that calls the engine may lack the guard workers need (its own start would run again in each), and the front end alone builds with
+    steps that don't ask whether the workers' last digits are its own. And only where the free memory can be read, as few workers then start, or none, where
+    there is little: a Mac doesn't tell it here (workers._free_memory)."""
+    global WORKERS_FROM
+    if os.environ.get("EFF_POOL_SMALL", "0") == "1" and workers._free_memory() is not None:
+        WORKERS_FROM = 1
 
 
 def count(shape, kind):

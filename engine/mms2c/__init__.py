@@ -1,7 +1,7 @@
 """stl2curves: convert STL meshes and 3MF projects into solid STEP files with true
 curved surfaces (see README.md). The command line is `stl2curves` (convert.main)."""
 
-__version__ = "5.0.0-test.1"
+__version__ = "5.0.0-test.2"
 
 import os as _os
 import platform as _platform
@@ -606,6 +606,7 @@ STANDING = {
     "EFF_SEED_TURNS": "1",
     # the thread search's coming axes are tested ahead of their turn (axesahead.py)
     "EFF_AXES_AHEAD": "1",
+    "EFF_POOL_SMALL": "1",
     # the search for rounded edges between flat faces judges a long border before it searches the mesh, so it no longer grows by the square (fillets.py)
     "EFF_FILLETS_LARGE": "1",
     # its tries are made ahead in the workers, and the second round asks only what changed (fillettries.py)
@@ -685,6 +686,9 @@ STANDING = {
     # (2026-12-31, for release 5.0.0) speed only, the same file: freeform cells are cut and fitted over arrays, and a face's soundness is
     # carried while its edge curves are drawn again (mmm/smootharrays.py, mmm/freeform.py, mmm/cad.py _redraw_through). "0" is the way back
     "EFF_SMOOTH_ARRAYS": "1",
+    # (2026-12-31, for release 5.0.0) a ball or ring on two rows of corners becomes the cylinder or cone through them unless something in the mesh speaks for
+    # a round: walls were saved as balls bulging up to 0.4 mm, and called right (mmm/tworows.py, mmm/cad.py _two_rows_asked). "0" is the way back
+    "DESIGN_TWO_ROWS": "1",
 }
 
 

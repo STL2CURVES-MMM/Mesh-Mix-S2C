@@ -128,7 +128,7 @@ def main():
             fail(problems, f"Smooth was offered for {sculpted['files']}, not for {sorted(want)}")
         else:
             print("offered Smooth:", sculpted["files"])
-    colors = ev.get("colors")       # (the Windows/Linux app: the Mac app has no such view)
+    colors = ev.get("colors")       # (all the apps; a report from a Mac app before this view has none)
     if colors is not None:
         if not colors.get("legend") or sum(n for _, n in colors["legend"]) != colors.get("faces"):
             fail(problems, f"the colors by kind of surface: {colors}")

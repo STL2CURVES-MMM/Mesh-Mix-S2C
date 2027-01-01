@@ -1,3 +1,5 @@
+# Modified 2026-12-31 (for EFF_POOL_SMALL): on a small mesh the workers are counted by what they take there, and this process with them (_workers_for);
+# a pool that breaks down while it is still being filled is no fault of the program (_start).
 # Modified 2026-12-30: answers() waits for the workers' answers as long as any come back.
 # Modified 2026-12-30 (MM_S2C_FILES_AT_ONCE, not set by default): a program that converts several files at a time says how many, and each engine takes its share of the free memory only.
 # Modified 2026-12-30 (DESIGN_READING_SHARED, standing on): what is shared carries how the file wrote its numbers, so that a worker measures a mesh as this process does (share, load).
@@ -47,7 +49,13 @@ WORKERS = max(1, min(16, (os.cpu_count() or 2) - 2))     # processes working at 
 WORKER_MB = 300             # MB a worker takes besides the mesh (its working set, imports done)
 WORKER_KB = 2.6             # KB a worker takes per triangle of the part (2.34 GB seen at 920k)
 MAIN_KB = 6.0               # KB this process takes per triangle (4.6 GB seen at 920k)
-MEMORY_SHARE = 0.75         # share of the free memory the conversion may take
+MEMORY_SHARE = ONE_SHARE = 0.75     # share of the free memory the conversion may take (the first is cut into parts below and in a split project's processes)
+# (on a mesh of a few thousand triangles at most, where the mesh itself is nothing. From 303 recorded conversions, 2026-12-31: a worker takes 282 MB at the fullest
+# moment, the most 429 on the average of a run's; this process grows by up to 950 in 95 of 100 once it has started, by 1,560 in 99. Counted as above, 2 GB free
+# gave 5 workers)
+SMALL_UNDER = 5000          # triangles
+SMALL_WORKER_MB = 390       # MB
+SMALL_MAIN_MB = 950         # MB this process, and each other one converting at this time, may yet grow by
 
 
 def _files_at_once():
@@ -107,6 +115,9 @@ def _workers_for(triangles):
     free = _free_memory()
     if free is None:
         return WORKERS
+    if 0 < triangles < SMALL_UNDER:
+        at_once = ONE_SHARE / MEMORY_SHARE      # (files and parts being converted now, this one counted)
+        return max(1, min(WORKERS, int(MEMORY_SHARE * (free - at_once * SMALL_MAIN_MB * 2**20) // (SMALL_WORKER_MB * 2**20))))
     each = WORKER_MB * 2**20 + WORKER_KB * 2**10 * triangles
     return max(1, min(WORKERS, int((MEMORY_SHARE * free - MAIN_KB * 2**10 * triangles) // each)))
 
@@ -168,7 +179,9 @@ def _start(n):
                 if _pool is None and not _cancel:
                     pool.submit(int).result()
                     _pool = pool
-        except Exception as fault:
+        except Exception as fault:      # not engine work: broken() may end the pool while it is still being filled, and has said so then
+            if getattr(pool, "_stopping_on_purpose", False):
+                return
             faults.caught(fault)
             if _pool is None and _stopped_unguarded(seen):
                 raise faults.UnguardedScript(faults.UNGUARDED) from fault

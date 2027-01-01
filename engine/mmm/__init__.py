@@ -4,7 +4,7 @@
 # side by side, so without this line the app's engine (mmm_engine.py, mmm/cli.py) and the tests, which import mmm
 # directly, ran with none of the standing settings.
 import mms2c  # noqa: F401
-__version__ = "5.0.0-test.1"
+__version__ = "5.0.0-test.2"
 
 
 def build_id():

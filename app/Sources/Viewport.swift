@@ -1,8 +1,64 @@
 import SceneKit
 import SwiftUI
 
-/// Geometry decoded from the engine's MMMP preview format.
+/// A kind of surface a result's preview can name for each face, with the word the legend shows and the color the
+/// "By kind of surface" view paints it.
+struct SurfaceKind: Equatable {
+    let id: String
+    let name: String
+    let red, green, blue: Double
+
+    init(_ id: String, _ name: String, _ red: Double, _ green: Double, _ blue: Double) {
+        (self.id, self.name, self.red, self.green, self.blue) = (id, name, red, green, blue)
+    }
+
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
+
+    /// The engine's facekind.KINDS, in that order: the preview file holds places in this list. The same words and
+    /// colors as the Windows and Linux app's (desktop/mmm_app/viewport.py says how they were chosen: they stay apart
+    /// for color-blind people too); desktop/tests/test_mac_app.py holds the two lists together.
+    static let all = [
+        SurfaceKind("plane", "Flat", 0.749, 0.765, 0.800),
+        SurfaceKind("cylinder", "Cylinder", 0.176, 0.373, 0.682),
+        SurfaceKind("cone", "Cone", 0.255, 0.894, 0.490),
+        SurfaceKind("sphere", "Sphere", 0.529, 0.212, 0.867),
+        SurfaceKind("torus", "Torus", 0.882, 0.314, 0.824),
+        SurfaceKind("fillet", "Fillet", 0.980, 0.404, 0.180),
+        SurfaceKind("thread", "Thread or helix", 0.757, 0.176, 0.404),
+        SurfaceKind("turned", "Turned", 0.525, 0.278, 0.176),
+        SurfaceKind("extruded", "Extruded", 0.310, 0.639, 1.000),
+        SurfaceKind("freeform", "Freeform", 0.980, 0.918, 0.176),
+        SurfaceKind("other", "Other", 0.706, 0.514, 0.541),
+    ]
+}
+
+/// The ways the STEP view can color a result.
+enum FaceColoring: CaseIterable {
+    case one, byKind, own
+
+    var name: String {
+        switch self {
+        case .one: return "One color"
+        case .byKind: return "By kind of surface"
+        case .own: return "Every face its own"
+        }
+    }
+
+    var tip: String {
+        switch self {
+        case .one: return "The body in one color, the way a CAD program shows it"
+        case .byKind: return "Flat, cylinder, cone, fillet, thread, turned, extruded, freeform: a color for each kind, with a legend that counts the faces"
+        case .own: return "Every face in a color of its own, to see how the surfaces were split up"
+        }
+    }
+}
+
+/// Geometry decoded from the engine's MMMP preview format (engine/mmm/stepio.py describes it).
 struct PreviewMesh {
+    /// Each vertex's face's kind (a place in SurfaceKind.all), and how many faces of each kind there are. Nil when the
+    /// file doesn't say: an input mesh, or a preview from an older engine.
+    var kinds: Data?
+    var kindFaces: [Int]?
     var positions: Data
     var normals: Data
     var colors: Data
@@ -30,6 +86,17 @@ struct PreviewMesh {
         }
         guard let P = take(nv * 12), let N = take(nv * 12), let C = take(nv * 4),
               let I = take(nt * 12), let L = take(nl * 12) else { return nil }
+        // the kinds of surface, which a file may end with
+        var kinds: Data?
+        var kindFaces: [Int]?
+        if o + 8 <= d.count, d.subdata(in: o..<o + 4) == Data("KIND".utf8) {
+            let nk = u32(o + 4)
+            if (1...255).contains(nk), o + 8 + nk * 4 + nv <= d.count {
+                kindFaces = (0..<nk).map { u32(o + 8 + $0 * 4) }
+                o += 8 + nk * 4
+                kinds = take(nv)
+            }
+        }
         var mn = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
         var mx = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
         P.withUnsafeBytes { raw in
@@ -44,24 +111,29 @@ struct PreviewMesh {
             }
         }
         if nv == 0 { mn = .zero; mx = .zero }
-        return PreviewMesh(positions: P, normals: N, colors: C, indices: I, lines: L,
+        return PreviewMesh(kinds: kinds, kindFaces: kindFaces, positions: P, normals: N, colors: C, indices: I, lines: L,
                            vertexCount: nv, triangleCount: nt, lineCount: nl, bboxMin: mn, bboxMax: mx)
     }
 
-    func node(faceColors: Bool, tint: NSColor, showEdges: Bool, edgeColor: NSColor) -> SCNNode {
-        let root = SCNNode()
-        guard vertexCount > 0 else { return root }
-        var sources = [
-            SCNGeometrySource(data: positions, semantic: .vertex, vectorCount: vertexCount,
-                              usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4,
-                              dataOffset: 0, dataStride: 12),
-            SCNGeometrySource(data: normals, semantic: .normal, vectorCount: vertexCount,
-                              usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4,
-                              dataOffset: 0, dataStride: 12),
-        ]
-        if faceColors {
-            // SceneKit wants float colors for reliable results.
-            var fc = Data(count: vertexCount * 16)
+    /// The kinds of surface this result has, most faces first; empty if unknown.
+    var legend: [KindCount] {
+        guard let kindFaces else { return [] }
+        var faces = [Int](repeating: 0, count: SurfaceKind.all.count)
+        // (a kind a newer engine added counts as Other)
+        for (i, n) in kindFaces.enumerated() { faces[min(i, faces.count - 1)] += n }
+        return faces.enumerated().filter { $0.element > 0 }
+            .sorted { ($1.element, $0.offset) < ($0.element, $1.offset) }
+            .map { KindCount(kind: SurfaceKind.all[$0.offset], faces: $0.element) }
+    }
+
+    /// Per-vertex colors (RGBA floats, which SceneKit wants for reliable results), or nil for one color: asked for, or
+    /// the file doesn't name the kinds.
+    private func vertexColors(_ coloring: FaceColoring) -> Data? {
+        var fc = Data(count: vertexCount * 16)
+        switch coloring {
+        case .one:
+            return nil
+        case .own:
             colors.withUnsafeBytes { src in
                 fc.withUnsafeMutableBytes { dst in
                     let s = src.bindMemory(to: UInt8.self)
@@ -74,6 +146,36 @@ struct PreviewMesh {
                     }
                 }
             }
+        case .byKind:
+            guard let kinds else { return nil }
+            // (SceneKit takes a vertex's color as linear light: given as it is written, it came out paler than its
+            // swatch in the legend)
+            func linear(_ v: Double) -> Float { Float(v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)) }
+            let table = SurfaceKind.all.map { SIMD4<Float>(linear($0.red), linear($0.green), linear($0.blue), 1) }
+            kinds.withUnsafeBytes { src in
+                fc.withUnsafeMutableBytes { dst in
+                    for i in 0..<vertexCount {
+                        dst.storeBytes(of: table[min(Int(src[i]), table.count - 1)], toByteOffset: i * 16, as: SIMD4<Float>.self)
+                    }
+                }
+            }
+        }
+        return fc
+    }
+
+    func node(coloring: FaceColoring, tint: NSColor, showEdges: Bool, edgeColor: NSColor) -> SCNNode {
+        let root = SCNNode()
+        guard vertexCount > 0 else { return root }
+        var sources = [
+            SCNGeometrySource(data: positions, semantic: .vertex, vectorCount: vertexCount,
+                              usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4,
+                              dataOffset: 0, dataStride: 12),
+            SCNGeometrySource(data: normals, semantic: .normal, vectorCount: vertexCount,
+                              usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4,
+                              dataOffset: 0, dataStride: 12),
+        ]
+        let painted = vertexColors(coloring)
+        if let fc = painted {
             sources.append(SCNGeometrySource(data: fc, semantic: .color, vectorCount: vertexCount,
                                              usesFloatComponents: true, componentsPerVector: 4, bytesPerComponent: 4,
                                              dataOffset: 0, dataStride: 16))
@@ -82,7 +184,7 @@ struct PreviewMesh {
         let geo = SCNGeometry(sources: sources, elements: [el])
         let m = SCNMaterial()
         m.lightingModel = .physicallyBased
-        m.diffuse.contents = faceColors ? NSColor.white : tint
+        m.diffuse.contents = painted != nil ? NSColor.white : tint
         m.metalness.contents = 0.05
         m.roughness.contents = 0.55
         m.isDoubleSided = true
@@ -114,6 +216,49 @@ struct PreviewMesh {
     }
 }
 
+/// One row of the legend: a kind of surface, and how many of the result's faces are of it.
+struct KindCount: Equatable {
+    let kind: SurfaceKind
+    let faces: Int
+}
+
+/// What each color of the "By kind of surface" view means, with how many faces of each kind the result has. It lets the
+/// mouse through to the 3D view it sits over.
+struct KindLegend: View {
+    let rows: [KindCount]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: Theme.gap, verticalSpacing: 5) {
+            GridRow {
+                Text("SURFACE TYPE").gridCellColumns(2)
+                Text("FACES").gridColumnAlignment(.trailing).padding(.leading, Theme.pad)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Theme.textFaint)
+            ForEach(rows, id: \.kind.id) { r in
+                GridRow {
+                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                        .fill(r.kind.color)
+                        .overlay(RoundedRectangle(cornerRadius: 2.5, style: .continuous).strokeBorder(Theme.ink(0.35)))
+                        .frame(width: 11, height: 11)
+                    Text(r.kind.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.text)
+                    Text(r.faces.formatted()).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.textDim)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .fixedSize()
+        .padding(Theme.pad)
+        .background(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).fill(Theme.bg.opacity(0.82)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.rMed, style: .continuous).strokeBorder(Theme.stroke))
+        .allowsHitTesting(false)
+        // (the self-test notes what is really on screen)
+        .onAppear { SelfTest.legend = rows }
+        .onChange(of: rows) { _, new in SelfTest.legend = new }
+        .onDisappear { SelfTest.legend = [] }
+    }
+}
+
 /// The SceneKit view, with Settings > Controls' "Reverse scroll to zoom": a mouse wheel's scroll is handed
 /// on with its direction flipped, so SceneKit's own camera control zooms the other way at the same speed.
 /// Only a wheel's (line-stepped) scrolls are flipped. On a trackpad SceneKit zooms by pinching and moves the
@@ -139,7 +284,7 @@ final class ZoomView: SCNView {
 /// SceneKit viewport with turntable orbit, zoom and pan.
 struct Viewport: NSViewRepresentable {
     var mesh: PreviewMesh?
-    var faceColors: Bool
+    var coloring: FaceColoring
     var showEdges: Bool
     var tint: NSColor
     var resetToken: Int
@@ -221,14 +366,14 @@ struct Viewport: NSViewRepresentable {
         // the mesh arrives asynchronously after the path is known, so its
         // size is part of the identity
         let meshKey = "\(meshID)#\(mesh?.vertexCount ?? -1)/\(mesh?.triangleCount ?? -1)"
-        let styleKey = "\(faceColors)-\(showEdges)-\(tint.description)"
+        let styleKey = "\(coloring)-\(showEdges)-\(tint.description)"
         let meshChanged = meshKey != c.lastMeshKey
         if meshChanged || styleKey != c.lastKey {
             c.lastKey = styleKey
             c.contentNode.childNodes.forEach { $0.removeFromParentNode() }
             if let mesh {
                 let edge = NSColor(white: 0.02, alpha: 0.85)
-                c.contentNode.addChildNode(mesh.node(faceColors: faceColors, tint: tint, showEdges: showEdges, edgeColor: edge))
+                c.contentNode.addChildNode(mesh.node(coloring: coloring, tint: tint, showEdges: showEdges, edgeColor: edge))
             }
         }
         if let mesh, meshChanged || c.lastReset != resetToken {

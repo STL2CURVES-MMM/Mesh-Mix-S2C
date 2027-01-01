@@ -94,3 +94,19 @@ def test_the_spacing_grid_and_the_text_sizes():
             if float(m.group(1)) not in theme.TEXT_SIZES:
                 odd.append((name, before.count("\n") + 1, m.group(1)))
     assert odd == []
+
+
+def test_the_kinds_of_surface_have_the_same_names_and_colors():
+    """The preview file holds places in this list, so the order counts too."""
+    from mmm_app.viewport import KINDS
+
+    found = re.findall(r'SurfaceKind\("(\w+)", "([^"]+)", ([\d.]+), ([\d.]+), ([\d.]+)\)', swift("Viewport"))
+    assert [(k, name, tuple(float(v) for v in rgb)) for k, name, *rgb in found] == list(KINDS)
+
+
+def test_the_ways_to_color_the_faces_have_the_same_words():
+    from mmm_app.preview import COLORINGS
+
+    body = re.search(r"enum FaceColoring: CaseIterable \{(.*?)\n\}", swift("Viewport"), re.S).group(1)
+    said = re.findall(r'case \.\w+: return "(.*?)"', body)
+    assert said == [c[2] for c in COLORINGS] + [c[3] for c in COLORINGS]

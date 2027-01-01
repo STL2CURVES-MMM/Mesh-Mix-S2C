@@ -22,6 +22,9 @@ enum SelfTest {
     nonisolated static let exportNow = Notification.Name("mmm.selftest.export")
     nonisolated static let renameNow = Notification.Name("mmm.selftest.rename")
 
+    /// The rows of the legend on screen (Viewport.swift's KindLegend says them), empty without one.
+    static var legend: [KindCount] = []
+
     private static var log: [[String: Any]] = []
     private static var frame = NSRect(x: 80, y: 80, width: 1360, height: 860)
     private static var step = 0
@@ -185,6 +188,17 @@ enum SelfTest {
                 }
                 job.selectedPart = 0
             }
+        }
+
+        // the faces of the first result by their kind of surface: the engine names the kinds, the legend counts them
+        if let j = model.jobs.first(where: { $0.result != nil && $0.outputPreview != nil }), let r = j.result {
+            model.selection = j.id
+            settings.coloring = .byKind
+            _ = await wait(timeout: 30) { !legend.isEmpty }
+            await sleep(0.5)
+            shot("colors-by-kind", dir)
+            note("colors", ["file": j.fileName, "faces": r.faces, "legend": legend.map { [$0.kind.name, $0.faces] as [Any] }])
+            settings.coloring = .one
         }
 
         // Export window, then the export itself

@@ -1,5 +1,6 @@
 """The logic behind the window: names, messages, the queue, exporting."""
 import errno
+import inspect
 import os
 import sys
 
@@ -243,6 +244,97 @@ def test_cancel_running_and_queued(model, settings, meshes):
     model.cancel(slow)
     assert wait_until(lambda: slow.status == JobStatus.CANCELLED, 10)
     assert slow.stage == "Stopped"
+
+
+def told_files(tmp_path, n):
+    """Files whose conversion takes long, and whose log says how many files at once the engine was told of."""
+    out = [tmp_path / f"told_slow_{k}.stl" for k in range(n)]
+    for p in out:
+        p.write_text("solid x\nendsolid x\n")
+    return [str(p) for p in out]
+
+
+def told(job):
+    """What the engine of this file was told (waits for its word)."""
+    said = lambda: [x for x in job.log if x.startswith("files at once: ")]      # noqa: E731
+    assert wait_until(lambda: bool(said()))
+    return said()[0].split(": ")[1]
+
+
+@pytest.mark.parametrize("files, setting, number", [(1, 1, "1"), (1, 4, "1"), (2, 1, "1"), (2, 2, "2"), (2, 4, "2"), (4, 2, "2"), (4, 3, "3")])
+def test_each_engine_is_told_how_many_run_beside_it(model, settings, tmp_path, files, setting, number):
+    """Two engines that each count the whole free memory for themselves take twice what there is."""
+    settings.parallelJobs = setting
+    jobs = add_and_read(model, *told_files(tmp_path, files))
+    model.convert_all()
+    first = [j for j in jobs if j.status == JobStatus.CONVERTING]
+    assert len(first) == min(files, setting) and [told(j) for j in first] == [number] * len(first)      # (the very first too: it starts once all are waiting)
+    model.cancel_all()
+    assert wait_until(lambda: model.is_idle, 10)
+
+
+def test_an_engine_that_starts_later_is_told_what_is_there_then(model, settings, tmp_path):
+    settings.parallelJobs = 3
+    one, two, three = told_files(tmp_path, 3)
+    a, = add_and_read(model, one)
+    model.convert_all()
+    assert told(a) == "1"
+    b = add_and_read(model, two)[1]
+    model.convert_all()
+    assert told(b) == "2"
+    model.cancel(a)
+    model.cancel(b)
+    assert wait_until(lambda: model.is_idle, 10)
+    c = add_and_read(model, three)[2]
+    model.enqueue(c)
+    assert told(c) == "1"                       # (alone again: the whole memory is its own)
+    model.cancel(c)
+    assert wait_until(lambda: model.is_idle, 10)
+
+
+def test_files_that_convert_as_they_are_read_are_told_of_each_other(model, settings, tmp_path):
+    settings.parallelJobs, settings.convertOnDrop = 2, True
+    model.add(told_files(tmp_path, 3))
+    assert wait_until(lambda: sum(j.status == JobStatus.CONVERTING for j in model.jobs) == 2)
+    assert [told(j) for j in model.jobs if j.status == JobStatus.CONVERTING] == ["2", "2"]
+    model.cancel_all()
+    assert wait_until(lambda: model.is_idle, 10)
+
+
+@pytest.mark.parametrize("name", ["told_slow_tiny_{}.stl", "told_slow_touching_{}.3mf"])
+@pytest.mark.parametrize("convert", [True, False])
+def test_files_that_wait_for_an_answer_are_told_of_each_other(model, settings, tmp_path, name, convert):
+    """Two files that stop for a question (their unit, or parts that touch) go on one after the other once it is answered."""
+    settings.parallelJobs, settings.convertOnDrop = 2, convert
+    seen = []
+    model.ui.ask_unit = lambda jobs: seen.append(model.files_at_once) or "mm"
+    model.ui.ask_touching = lambda job: seen.append(model.files_at_once) or "split"
+    paths = [tmp_path / name.format(k) for k in range(2)]
+    for p in paths:
+        p.write_text("solid x\nendsolid x\n")
+    model.add([str(p) for p in paths])
+    assert wait_until(lambda: bool(seen) and not model._ask_waiting and not any(j.status == JobStatus.INSPECTING for j in model.jobs))
+    if convert:
+        assert seen[0] == 2 and [told(j) for j in model.jobs] == ["2", "2"]
+    else:
+        assert seen[0] == 1 and all(j.status == JobStatus.READY for j in model.jobs)        # (answered, and not converted by themselves: nobody to share with)
+    model.cancel_all()
+    assert wait_until(lambda: model.is_idle, 10)
+
+
+def test_an_engine_that_cannot_start_fails_each_file_in_turn(model, settings, tmp_path, monkeypatch):
+    """Each start was made inside the failed one before it: with some hundred files that ended in a RecursionError, one of them stuck at Converting."""
+    settings.parallelJobs = 1
+    jobs = add_and_read(model, *told_files(tmp_path, 5))
+    deep = []
+
+    def start(task):
+        deep.append(len(inspect.stack(0)))
+        raise OSError(errno.ENOENT, "No such file")
+    monkeypatch.setattr(M.EngineTask, "start", start)
+    model.convert_all()
+    assert len(deep) == 5 and len(set(deep)) == 1
+    assert all(j.status == JobStatus.FAILED and "couldn't start" in j.error and j.task is None for j in jobs) and model.is_idle
 
 
 def test_parallel_limit(model, settings, meshes):

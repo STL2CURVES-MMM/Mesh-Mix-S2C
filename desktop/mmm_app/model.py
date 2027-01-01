@@ -1089,8 +1089,7 @@ class AppModel(QObject):
                 elif self.unit_is_odd(job) and job.unit_choice is None:
                     # ask which unit it was made in (then convert)
                     self._ask(job)
-                elif job.convert_after_read or (self.settings.convertOnDrop and not job.merge_error
-                                                and not job.reinspecting):
+                elif self._converts_once_read(job):
                     self.enqueue(job)
                 job.convert_after_read = False
                 job.reinspecting = False
@@ -1135,9 +1134,14 @@ class AppModel(QObject):
     def convert_all(self):
         for j in list(self.jobs):
             if j.can_convert:
-                self.enqueue(j)
+                self._queue(j)
+        self._pump()        # (once all are waiting: the first to start is told how many it shares the memory with)
 
     def enqueue(self, job):
+        self._queue(job)
+        self._pump()
+
+    def _queue(self, job):
         if job.status.is_busy or job.status == JobStatus.QUEUED or not job.readable:
             return
         if job.status != JobStatus.DONE:
@@ -1148,7 +1152,6 @@ class AppModel(QObject):
         job.warnings = []
         job.log = []
         self._set_status(job, JobStatus.QUEUED)
-        self._pump()
 
     def reconvert(self, job):
         if job.status.is_busy or job.status == JobStatus.QUEUED:
@@ -1456,9 +1459,27 @@ class AppModel(QObject):
                 j.touch()
         self.state_changed.emit()
 
+    def _converts_once_read(self, job):
+        """Whether a file being read is converted by itself as soon as it is read."""
+        return job.convert_after_read or (self.settings.convertOnDrop and not job.merge_error and not job.reinspecting)
+
+    def _converts_once_answered(self, job):
+        """Whether a file that was read waits for an answer of the user's (_ask) and is converted by itself then."""
+        return (self.settings.convertOnDrop and job in self._ask_waiting
+                and (job.touching and job.touching_choice is None or self.unit_is_odd(job) and job.unit_choice is None))
+
     def start_waiting(self):
         """"Files at once" was changed: more of the waiting files may start now (fewer: the running ones go on)."""
         self._pump()
+
+    @property
+    def files_at_once(self):
+        """How many files are converted side by side now or in a moment: those running, those waiting, and those that
+        convert by themselves once they are read or the user has answered, at most "Files at once"."""
+        there = sum(1 for j in self.jobs if j.status in (JobStatus.CONVERTING, JobStatus.QUEUED)
+                    or j.status == JobStatus.INSPECTING and self._converts_once_read(j)
+                    or j.status == JobStatus.READY and self._converts_once_answered(j))
+        return max(1, min(there, int(self.settings.parallelJobs)))
 
     def _pump(self):
         limit = max(1, int(self.settings.parallelJobs))
@@ -1530,7 +1551,7 @@ class AppModel(QObject):
         if job.touching:
             args += ["--touching-parts", job.touching_choice or "split"]
         try:
-            t = EngineTask(args)
+            t = EngineTask(args, files_at_once=self.files_at_once)
         except EngineMissing:
             job.error = ENGINE_MISSING_MESSAGE
             self._set_status(job, JobStatus.FAILED)
@@ -1623,8 +1644,7 @@ class AppModel(QObject):
         except OSError as e:
             job.task = None
             job.error = f"The converter couldn't start ({e.strerror or e}). Try reinstalling Mesh Mix-S2C."
-            self._set_status(job, JobStatus.FAILED)
-            self._pump()
+            self._set_status(job, JobStatus.FAILED)      # (_pump, which called this, goes on with the next)
 
     def cancel(self, job):
         if job.status == JobStatus.QUEUED:

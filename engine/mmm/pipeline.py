@@ -1,3 +1,5 @@
+# Modified 2026-12-31 (words only): the user is told of a true round that the file draws in eight flat sides or fewer, deep enough to show
+# (_say_few_sides, fewsides.py).
 # Modified 2026-12-30 (with EFF_SAVED_ONCE=1, speed only): the saved file is read once for its two checks (_save_checked), and which way round a shape is
 # isn't measured again of the very shape just measured (orient_like_mesh).
 # Modified 2026-12-30 (words only): American spelling in what the user reads.
@@ -1691,6 +1693,7 @@ def convert(input_path, output_path, opts=None, report=NULL, front=None):
             faults.caught(e)
             report.warn(f"The 3D preview couldn't be made ({e}); the STEP file itself is fine.")
 
+    _say_few_sides(_few_sides(items, shape_bodies, bodies, opts, shape_names if len(shapes) > 1 else [opts.product_name]), unit, report)
     res = {
         "output": output_path,
         "preset": preset,
@@ -1810,6 +1813,28 @@ def _part_output_path(output_path, name, used):
     return path
 
 
+def _few_sides(items, own, bodies, opts, names):
+    """The finished shapes' rounds that the mesh draws in eight flat sides or fewer (fewsides.rounds), each body's at the tolerance it is judged by: beside a cube
+    200 away the whole file's is six times an octagon's, and nothing was said of it. items: (shape, its name); own: the bodies they were made of; names: what each
+    of those is called, or None. It only reads, so its failing stops nothing."""
+    from . import fewsides
+    try:
+        asked = [(np.vstack([s.V for s in bodies[bi]]), max(opts.tolerance or auto_tolerance(max(_diag(bodies[bi]), opts.whole_size), "cad", opts.quality), opts.judge_floor))
+                 for bi in own]
+        return [(n, off, at, asked[k][1], names[k]) for n, off, at, k in fewsides.rounds([shape for shape, _ in items], asked)]
+    except Exception as e:
+        faults.caught(e)
+        return []
+
+
+def _say_few_sides(found, unit, report):
+    """A warning, not a line of the log: the shape may be wrong there and is called good all the same. It moves no verdict and no exit code."""
+    from . import fewsides
+    says = fewsides.sentence(sorted(found, key=lambda f: -f[1]), unit)
+    if says:
+        report.warn(says)
+
+
 def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol, convert_one, convert_alt, verdicts=None,
                    on_swap=None, offered=None, working=None, route_record=None, routed=None, as_well=None):
     """3MF "split to parts": every slicer part becomes its own STEP file
@@ -1825,7 +1850,7 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
     total = max(1, len(bodies))
     done = 0
     used = set(o for o in opts.part_outputs if o)
-    results = []
+    results, few_sides = [], []
     loose_lim = _loose_limit(input_path)
     for k, p in enumerate(order):
         name = info.part_names[p] if p < len(info.part_names) else f"Part {p + 1}"
@@ -1930,9 +1955,11 @@ def _convert_split(input_path, output_path, opts, report, t0, bodies, info, tol,
                 write, verify, float(np.linalg.norm(P.max(0) - P.min(0))), report)
         report.part(r)
         results.append(r)
+        few_sides += _few_sides(items, part_bodies, bodies, opts, names if len(shapes) > 1 else [name])
     if not results:
         raise ConversionError("None of the parts could be converted.")
     presets = [r["preset"] for r in results]
+    _say_few_sides(few_sides, unit, report)
     res = {
         "output": results[0]["output"],
         "outputs": [r["output"] for r in results],

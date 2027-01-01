@@ -148,7 +148,28 @@ final class Settings: ObservableObject {
     /// 3MF projects: one STEP file per part (like "Split to parts" in a slicer)
     @Published var splitParts: Bool { didSet { d.set(splitParts, forKey: "splitParts") } }
     /// STEP view: give every CAD face its own color (off = one color, like a CAD program)
-    @Published var colorFaces: Bool { didSet { d.set(colorFaces, forKey: "colorFaces") } }
+    @Published var colorFaces: Bool {
+        didSet {
+            d.set(colorFaces, forKey: "colorFaces")
+            if colorFaces && colorByType { colorByType = false }
+        }
+    }
+    /// STEP view: give every CAD face the color of its kind of surface (flat, cylinder, fillet, thread, ...), with a
+    /// legend. One or the other: switching one on switches the other off.
+    @Published var colorByType: Bool {
+        didSet {
+            d.set(colorByType, forKey: "colorByType")
+            if colorByType && colorFaces { colorFaces = false }
+        }
+    }
+    /// The two switches above as the one choice they make
+    var coloring: FaceColoring {
+        get { colorByType ? .byKind : (colorFaces ? .own : .one) }
+        set {
+            colorFaces = newValue == .own
+            colorByType = newValue == .byKind
+        }
+    }
     /// Look for a newer version once when the app opens (installing always needs a click)
     @Published var checkUpdates: Bool { didSet { d.set(checkUpdates, forKey: "checkUpdates") } }
     /// The folder the last Add Files window picked from, where the next one opens
@@ -182,6 +203,7 @@ final class Settings: ObservableObject {
         reverseZoom = d.object(forKey: "reverseZoom") as? Bool ?? false
         splitParts = d.object(forKey: "splitParts") as? Bool ?? true
         colorFaces = d.object(forKey: "colorFaces") as? Bool ?? false
+        colorByType = d.object(forKey: "colorByType") as? Bool ?? false
         checkUpdates = d.object(forKey: "checkUpdates") as? Bool ?? true
     }
 

@@ -7,6 +7,7 @@
 """
 # Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
 # Modified 2026-11-04: messages and file metadata users see name the current program (Mesh Mix-S2C).
+# Modified 2026-12-31: with EFF_POOL_SMALL=1 the command asks for worker processes on small meshes too, as merged.main does (the apps start the engine here).
 # Modified 2026-10-26 for the stl2curves merged engine: the error messages are one
 # function, failure(), which mms2c/merged.py's command line shares, and they cover
 # the path and option checks (pipeline.PathError, pipeline.OptionError).
@@ -243,6 +244,10 @@ def main(argv=None):
             return 0
         from .pipeline import Options, convert
 
+        if argv is None and args.preset in ("auto", "cad"):     # (the command line, not a script calling main; in the apps only these two go to the merged engine)
+            from mms2c.convert import small_meshes_too
+
+            small_meshes_too()
         out = args.output or os.path.splitext(args.input)[0] + ".step"
         opts = Options(
             preset=args.preset,

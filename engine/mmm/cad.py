@@ -1,3 +1,6 @@
+# Modified 2026-12-31 (with DESIGN_TWO_ROWS=1, standing on): a ball or
+# ring on two rows of corners becomes the cylinder or cone through them, whoever found it, unless something in the mesh speaks for a round, and only on more corners than that surface
+# has numbers (_straight_where_two_rows, _two_rows_asked, tworows.py). Walls came out as balls bulging up to 0.4 mm, and the check couldn't see it.
 # Modified 2026-12-30 (with EFF_LOOK_CORES=1, off by default, speed only): the second look measures its corners and points in the worker processes (_corners_from, roundcores.corners, nearest_max).
 # Modified 2026-12-30 (with DESIGN_LOOK_BESIDE=1, off by default): where the second look's trial makes another face fail or stray, only the
 # faces fitted again beside that one are given up, not all of them (_second_look).
@@ -465,6 +468,7 @@ from mms2c import threadnames
 from . import threadkept
 from . import screwlook
 from . import piecework
+from . import tworows
 from mms2c.longsum import product
 
 from OCP.BRep import BRep_Tool
@@ -13586,14 +13590,100 @@ CIRCLE_MM = 2e-4        # mm: and this near one circle are on it: a designer's c
                         # export's precision (heatsink's, 063's, the Pi case's: 0.0000); allen's 0.0023 is a spline wall
 TWO_RINGS_OFF = 0.01    # mm: the round surface must stand at least this far (RMS) from its triangles' middles
 TWO_RINGS_WINS = 0.5    # and the straight one at most this share as far (measured 0.00-0.18 where straight, 0.95-1.27 round)
+TWO_ROWS = _os.environ.get("DESIGN_TWO_ROWS") == "1"     # (standing on since 2026-12-31) every ball or ring on two rows of corners is asked, whoever found it (tworows.py)
+
+
+NAMED = 10              # surfaces named in one line of the log; of the others it gives the number (2,000 made a line of 109,000 characters)
+
+
+def _ten_named(names):
+    """The first NAMED of them for a line of the log, and how many more there are."""
+    return "; ".join(names[:NAMED]) + (f"; and {len(names) - NAMED} more" if len(names) > NAMED else "")
+
+
+def _two_rows_asked(seg, own, regions, known):
+    """DESIGN_TWO_ROWS: a ball or ring whose corners lie on two rows becomes the cylinder or cone through them, whoever found it, unless something in the mesh speaks for a round
+    (tworows.speaks). Changes nothing: returns (what to change, for _two_rows_done, or None; why not; whether the step below may still ask). known: kept from one question to the
+    next, whether a ball or ring stands on more than two rows."""
+    from . import faults
+    reg = regions[own]
+    prim = reg.prim
+    if prim.kind not in ("sphere", "torus") or len(reg.faces) < 2 or hasattr(prim, "motion") or hasattr(prim, "geom"):
+        return None, "", True
+    faces = np.asarray(reg.faces, dtype=np.int64)
+    # (up to as far off as the stated pass lets a corner stand, stated.JOIN_LIM: in a file of 4 decimals a chamfer's corners stood 1.4 times the limit off, so
+    # they stood on no rows, and the ball through them was never asked)
+    near = 3 * (getattr(seg, "exact_lim", None) or 0.1 * seg.tol)
+    try:
+        s = tworows.strip(seg.V, seg.F, faces, near, getattr(prim, "d", getattr(prim, "axis", None)))
+        if s is None:
+            return None, "", True
+        q, on = tworows.straight(s, near), tworows.between(s)
+        from .stated import FREEDOMS
+        if tworows.corners(s, seg.V, seg.F, faces, near) <= FREEDOMS[q.kind]:
+            # (a cone has six numbers and goes through the five corners of a tip with four triangles whatever was drawn there. ABC 00001934 has a rod of 0.525 at four such
+            # places: the ball stood 0.054 off it, the cone 0.100. Left as it is: neither is known. A strip of seven triangles has nine corners, and there the cone was the designer's to
+            # 1e-6, so what is asked is more corners than numbers, not stated.SPARE more)
+            return None, "too few corners to know a surface by", False
+        why = tworows.speaks(s, seg.V, seg.F, faces, seg.nb, seg.label, regions, own, near, known)
+        if why:
+            return None, why, True
+        # (a flat piece inside a row has its corners on the round as well, but not on the straight surface: the flat beside it takes it back)
+        flat, home = faces[~on], []
+        g = seg.nb[flat]
+        for j in np.unique(seg.label[g[g >= 0]]).tolist():
+            o = regions[j]
+            if j >= 0 and o.kind == "plane" and len(o.faces):
+                mine = flat[np.asarray(o.prim.distance(seg.V[seg.F[flat]].reshape(-1, 3))).reshape(-1, 3).max(1) <= near]
+                home, flat = home + [(j, mine)], np.setdiff1d(flat, mine)
+        if len(flat):
+            return None, "it holds flat triangles that no flat beside it takes back", True
+        _on_the_grid(q)
+        for key in ("locked", "exact"):
+            if hasattr(prim, key):
+                setattr(q, key, getattr(prim, key))
+        sense = seg.sense_of(q, faces[on])
+    except Exception as e:
+        faults.caught(e)
+        return None, f"it couldn't be asked ({type(e).__name__}: {e})", True       # (it stays as it was found, and the log says so)
+    return (faces[on], q, sense, home), "", False
+
+
+def _two_rows_done(seg, reg, regions, plan):
+    """(DESIGN_TWO_ROWS) what _two_rows_asked found is done"""
+    reg.faces, reg.prim, reg.sense, home = plan
+    for j, mine in home:
+        regions[j].faces, seg.label[mine] = np.concatenate([np.asarray(regions[j].faces, dtype=np.int64), mine]), j
+
+
+def _on_the_grid(straight):
+    """A cylinder made of two rows brought to the designers' grid, as merged._round_radii's near tier does, which these surfaces, made after it, miss: heatsink's came out 3.75000004 and
+    4.49999996 from its corners, and the designer drew 3.75 and 4.5."""
+    if straight.kind == "cylinder":
+        grid = float(_os.environ.get("DESIGN_ROUND_GRID", "0.001"))
+        g = round(straight.r / grid) * grid
+        if g > 0 and abs(g - straight.r) <= float(_os.environ.get("DESIGN_ROUND_NEAR", "1e-5")):
+            straight.r = g
 
 
 def _straight_where_two_rows(seg, regions, report=NULL):
     """Each region of a locked torus or sphere whose corners lie on two rows only: the cylinder or cone through them,
-    when its triangles lie on that (see patch 102). Changes the regions' surfaces in place."""
-    n = 0
-    for reg in regions:
+    when its triangles lie on that. Changes the regions' surfaces in place. DESIGN_TWO_ROWS: also one the
+    segmentation found itself, and at any size (_two_rows_asked)."""
+    n, told, kept, known = 0, [], [], {}
+    # (all are asked before any is changed: a neighbour is read by its surface, and which came first is no reason)
+    asked = [_two_rows_asked(seg, own, regions, known) for own in range(len(regions))] if TWO_ROWS else [(None, "", True)] * len(regions)
+    for reg, (plan, why, ask) in zip(regions, asked):
         prim = reg.prim
+        if plan is not None or why:
+            at = seg.V[seg.F[np.asarray(reg.faces, dtype=np.int64)]].reshape(-1, 3).mean(0)
+            name = f"{prim.kind} r {float(prim.r):.5g} at ({at[0]:.4g}, {at[1]:.4g}, {at[2]:.4g})" + (", ours" if getattr(prim, "locked", False) else "")
+            told.append(f"{name}: a {plan[1].kind}, {len(plan[0])} triangles") if plan is not None else kept.append(f"{name}: {why}")
+        if plan is not None:
+            _two_rows_done(seg, reg, regions, plan)
+            n += 1
+        if plan is not None or not ask:
+            continue
         if not getattr(prim, "locked", False) or prim.kind not in ("torus", "sphere") or len(reg.faces) < 2:
             continue
         faces = np.asarray(reg.faces, dtype=np.int64)
@@ -13612,9 +13702,20 @@ def _straight_where_two_rows(seg, regions, report=NULL):
         reg.prim = new
         reg.sense = seg.sense_of(new, faces)
         n += 1
+        if why:
+            kept[-1] += f" (the older step makes it a {new.kind} all the same)"
     if n:
         report.log(f"{n} sphere(s) or torus(es) whose corners lie on two rows only are the cylinder or cone through "
                    "them, which their triangles lie on")
+    if told:
+        report.log(f"TWOROWS {len(told)} named anew: " + _ten_named(told))
+    if kept:
+        report.log(f"TWOROWS {len(kept)} on two rows not named anew: " + _ten_named(kept))
+        if len(kept) > NAMED:
+            whys = [why for plan, why, _ in asked if plan is None and why]
+            report.log("TWOROWS why not: " + "; ".join(f"{whys.count(w)} x {w}" for w in list(dict.fromkeys(whys))[:NAMED]))
+    if "tie" in known:
+        report.log(f"TWOROWS the closest vote: a rim that spoke {known['tie']:.4f} of its length from half")
 
 
 def _turned_straight(seg, regions, report=NULL, held=()):
@@ -13784,12 +13885,7 @@ def _straight_through_rows(prim, d, T, ring=None, circle=None):
             return None
         straight = Cylinder(c + cx * e1 + cy * e2, d, rr)
     if straight.kind == "cylinder":
-        # (third form: on the designers' grid as merged._round_radii's near tier does, which these surfaces, made after
-        # it, miss: heatsink's came out 3.75000004 and 4.49999996 from its corners, and the designer drew 3.75 and 4.5)
-        grid = float(_os.environ.get("DESIGN_ROUND_GRID", "0.001"))
-        g = round(straight.r / grid) * grid
-        if g > 0 and abs(g - straight.r) <= float(_os.environ.get("DESIGN_ROUND_NEAR", "1e-5")):
-            straight.r = g
+        _on_the_grid(straight)
     C = T.mean(axis=1)
     on_round = float(np.sqrt(np.mean(np.asarray(prim.distance(C)) ** 2)))
     on_straight = float(np.sqrt(np.mean(np.asarray(straight.distance(C)) ** 2)))
