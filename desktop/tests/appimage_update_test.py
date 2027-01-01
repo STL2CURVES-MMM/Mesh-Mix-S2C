@@ -1,11 +1,13 @@
 """End-to-end test of the Linux self-update.
 
-    python appimage_update_test.py path/to/MeshMix-S2C-X-Linux-x86_64.AppImage
+    python appimage_update_test.py path/to/MeshMix-S2C-X-Linux-x86_64.AppImage [--from path/to/the published AppImage]
 
 Publishes a fake "version 9.9.9" release on a local web server (the same
 AppImage plus a few extra bytes, so the file is different), starts the
 AppImage in self-test mode with MMM_SELFTEST_INSTALL_UPDATE, and checks
 that it downloaded the update, replaced itself and started again.
+With --from, the published version is the one that updates itself to the new
+build, as it will on every user's computer.
 Needs a display (run it under xvfb-run on a headless machine).
 """
 import functools
@@ -19,6 +21,8 @@ import sys
 import tempfile
 import threading
 import time
+
+from published import from_argument, offered_as, version_of
 
 
 def sha256(path):
@@ -47,14 +51,16 @@ def running_updated_copies(appimage):
 
 def main():
     src = os.path.abspath(sys.argv[1])
+    published = from_argument(sys.argv)
     work = tempfile.mkdtemp(prefix="mmm-update-test-")
     installed = os.path.join(work, "installed", "ManifoldMeshMix.AppImage")
     os.makedirs(os.path.dirname(installed))
-    shutil.copy2(src, installed)
+    shutil.copy2(published or src, installed)
     os.chmod(installed, 0o755)
     site = os.path.join(work, "site")
     os.makedirs(site)
-    name = "MeshMix-S2C-9.9.9-Linux-x86_64.AppImage"
+    number = offered_as(src, published)
+    name = f"MeshMix-S2C-{number}-Linux-x86_64.AppImage"
     new = os.path.join(site, name)
     shutil.copy2(src, new)
     with open(new, "ab") as fh:
@@ -66,7 +72,7 @@ def main():
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     base = f"http://127.0.0.1:{httpd.server_port}"
     with open(os.path.join(site, "latest"), "w") as fh:
-        json.dump({"tag_name": "v9.9.9", "body": "Test release", "html_url": base,
+        json.dump({"tag_name": f"v{number}", "body": "Test release", "html_url": base,
                    "assets": [{"name": name, "browser_download_url": f"{base}/{name}", "size": os.path.getsize(new)},
                               {"name": "SHA256SUMS.txt", "browser_download_url": f"{base}/SHA256SUMS.txt"}]}, fh)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -82,7 +88,7 @@ def main():
     problems = []
     check = events.get("update-check", {})
     print("update check:", check)
-    if check.get("state") != "available" or check.get("version") != "9.9.9" or check.get("can_install") != [True, ""]:
+    if check.get("state") != "available" or check.get("version") != number or check.get("can_install") != [True, ""]:
         problems.append(f"the update wasn't offered: {check}")
     if "update-install-started" not in events:
         problems.append("the install didn't start")
@@ -113,6 +119,12 @@ def main():
         except OSError:
             pass
     httpd.shutdown()
+    if published:
+        have = subprocess.run([installed, "--engine", "version"], capture_output=True, text=True, timeout=300,
+                              env=dict(os.environ, APPIMAGE_EXTRACT_AND_RUN="1")).stdout.strip()
+        print("engine after the update:", have)
+        if have != version_of(src):
+            problems.append(f"the engine after the update says {have!r}, not {version_of(src)!r}")
     if problems:
         print("\n".join("FAIL: " + x for x in problems))
         sys.exit(1)

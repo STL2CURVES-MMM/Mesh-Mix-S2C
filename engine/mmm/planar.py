@@ -1,9 +1,13 @@
+# Modified 2026-12-30 (EFF_FLATS_KEPT, standing on, speed only): the flat groups of a mesh, asked for again by each segmentation of it, are kept (planar_regions).
 """Planar region extraction (merging coplanar triangles)."""
+import os
 from collections import deque
 
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
+
+from . import keptcheck
 
 
 def fit_plane(P, weights=None, normal_hint=None):
@@ -56,7 +60,34 @@ def coplanar_edge_mask(V, F, topo, normals, areas, tol, cos_tol=None):
     return f[ok], g[ok]
 
 
+FLATS_KEPT = os.environ.get("EFF_FLATS_KEPT", "0") == "1"
+KEPT = 2            # answers kept: a part's own, and one more for a question at another tolerance in between
+_kept = {}          # digest of everything the answer reads -> (labels, planes), the oldest first
+
+
 def planar_regions(V, F, topo, normals, areas, tol, angle_tol_deg=None, report=None):
+    """_planar_regions, its last answers kept (EFF_FLATS_KEPT). A part is segmented two to four times, each time from the same triangles: on a made housing of
+    244,569 the groups took 4.6 s each time. The key is the bytes of all that is read, so another mesh or another tolerance is another question; topo is made
+    from F alone."""
+    if not FLATS_KEPT:
+        return _planar_regions(V, F, topo, normals, areas, tol, angle_tol_deg, report)
+    import hashlib
+    h = hashlib.blake2b(repr((float(tol), angle_tol_deg, V.shape, F.shape, V.dtype.str, F.dtype.str)).encode(), digest_size=20)
+    for a in (V, F, normals, areas):
+        h.update(np.ascontiguousarray(a))
+    key = h.digest()
+    got = _kept.pop(key, None)
+    if got is None:
+        got = _planar_regions(V, F, topo, normals, areas, tol, angle_tol_deg, report)
+    elif keptcheck.ON:
+        keptcheck.same("flat groups of a mesh", got, _planar_regions(V, F, topo, normals, areas, tol, angle_tol_deg, report), f"{len(F)} triangles")
+    _kept[key] = got
+    while len(_kept) > KEPT:
+        del _kept[next(iter(_kept))]
+    return got[0].copy(), list(got[1])
+
+
+def _planar_regions(V, F, topo, normals, areas, tol, angle_tol_deg=None, report=None):
     """Label faces with planar region ids.
 
     Faces are merged across edges when they are coplanar within ``tol``.

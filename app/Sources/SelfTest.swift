@@ -22,6 +22,9 @@ enum SelfTest {
     nonisolated static let exportNow = Notification.Name("mmm.selftest.export")
     nonisolated static let renameNow = Notification.Name("mmm.selftest.rename")
 
+    /// The rows of the legend on screen (Viewport.swift's KindLegend says them), empty without one.
+    static var legend: [KindCount] = []
+
     private static var log: [[String: Any]] = []
     private static var frame = NSRect(x: 80, y: 80, width: 1360, height: 860)
     private static var step = 0
@@ -101,13 +104,12 @@ enum SelfTest {
         }
         await sleep(1.0)
         // Start from known settings.
-        settings.preset = .auto
+        settings.preset = .cad
         settings.quality = 0.7
         settings.autoQuality = true
         settings.outputMode = .subfolder
         settings.subfolderName = env["MMM_SELFTEST_SUBFOLDER"] ?? "SelfTest STEP"
         settings.replaceExisting = true
-        if let r = env["MMM_SELFTEST_REPAIR"], let level = RepairLevel(rawValue: r) { settings.repair = level }
         let convertOnly = env["MMM_SELFTEST_CONVERT_ONLY"] != nil
         settings.parallelJobs = 2
         settings.convertOnDrop = false
@@ -139,7 +141,7 @@ enum SelfTest {
                 await sleep(0.4)
                 shot("preset-\(p.rawValue)", dir)
             }
-            settings.preset = .auto
+            settings.preset = .cad
             settings.outputMode = .custom
             settings.outputFolder = ""
             await sleep(0.4)
@@ -152,9 +154,20 @@ enum SelfTest {
             await sleep(0.3)
             shot("quality-fast", dir)
             settings.quality = 0.7
-            settings.preset = .auto
+            settings.preset = .cad
         }
 
+        // The hint for a sculpted shape, taken as the Windows and Linux self-test does: with Auto gone, a sculpture on
+        // CAD takes a quarter of an hour or more, on Smooth half a minute.
+        _ = await wait(timeout: 120) { !model.jobs.contains { $0.hintTask != nil } }
+        let taken = model.jobs.filter { model.hintSmooth($0) }
+        note("sculpted", ["files": taken.map(\.fileName)])
+        if let first = taken.first {
+            model.selection = first.id
+            await sleep(0.6)
+            shot("sculpted-hint", dir)
+        }
+        for j in taken { model.setPresetChoice(j, .smooth) }
         model.convertAll()
         note("convert-all")
         await sleep(2.0)
@@ -175,6 +188,17 @@ enum SelfTest {
                 }
                 job.selectedPart = 0
             }
+        }
+
+        // the faces of the first result by their kind of surface: the engine names the kinds, the legend counts them
+        if let j = model.jobs.first(where: { $0.result != nil && $0.outputPreview != nil }), let r = j.result {
+            model.selection = j.id
+            settings.coloring = .byKind
+            _ = await wait(timeout: 30) { !legend.isEmpty }
+            await sleep(0.5)
+            shot("colors-by-kind", dir)
+            note("colors", ["file": j.fileName, "faces": r.faces, "legend": legend.map { [$0.kind.name, $0.faces] as [Any] }])
+            settings.coloring = .one
         }
 
         // Export window, then the export itself
@@ -237,12 +261,20 @@ enum SelfTest {
         model.clearFinished()
         await sleep(0.6)
         shot("after-clear", dir)
+        fusionAddinTest()
         note("finished", ["jobs": jobSummary(model)])
+    }
+
+    /// Install, update and remove of the bundled Fusion add-in, into a temporary
+    /// folder standing in for Fusion's add-ins folder (never the real one).
+    private static func fusionAddinTest() {
+        note("fusion-addin", FusionAddin.selfTest(bundled: FusionAddin.bundledFolder()))
     }
 
     private static func jobSummary(_ model: AppModel) -> [[String: Any]] {
         model.jobs.map { j in
-            var d: [String: Any] = ["file": j.fileName, "status": j.status.title, "stage": j.stage]
+            // ("readable" as in the Windows and Linux summary: check_selftest.py counts the files read by it)
+            var d: [String: Any] = ["file": j.fileName, "status": j.status.title, "stage": j.stage, "readable": j.readable]
             if let e = j.error { d["error"] = e }
             if let r = j.result {
                 d["faces"] = r.faces

@@ -160,14 +160,20 @@ class SelfTest(QObject):
         env = os.environ
         w.resize(*self.size)
         yield 1.0
-        s.preset = "auto"
+        # (the Fusion add-in's install, update and remove, into a stand-in for Fusion's folder; the built app's own
+        # bundled copy, so a build that left it out fails here)
+        from . import fusion_addin
+        self.note("fusion-addin", fusion_addin.self_test(fusion_addin.bundled_folder()))
+        # (the FreeCAD add-on's install, update and remove, into a stand-in for FreeCAD's folder; the built app's own bundled
+        # copy, so a build that left it out fails here)
+        from . import freecad_addon
+        self.note("freecad-addon", freecad_addon.self_test(freecad_addon.bundled_folder()))
+        s.preset = "cad"
         s.quality = 0.7
         s.autoQuality = True
         s.outputMode = "subfolder"
         s.subfolderName = env.get("MMM_SELFTEST_SUBFOLDER") or "SelfTest STEP"
         s.replaceExisting = True
-        if env.get("MMM_SELFTEST_REPAIR"):
-            s.repair = env["MMM_SELFTEST_REPAIR"]
         convert_only = bool(env.get("MMM_SELFTEST_CONVERT_ONLY"))
         s.parallelJobs = 2
         s.convertOnDrop = False
@@ -200,7 +206,7 @@ class SelfTest(QObject):
                 s.preset = p.value
                 yield 0.4
                 self.shot(f"preset-{p.value}")
-            s.preset = "auto"
+            s.preset = "cad"
             s.outputMode = "custom"
             s.outputFolder = ""
             yield 0.4
@@ -213,8 +219,17 @@ class SelfTest(QObject):
             yield 0.3
             self.shot("quality-fast")
             s.quality = 0.7
-            s.preset = "auto"
+            s.preset = "cad"
 
+        yield self.wait(lambda: all(j.hint_task is None for j in m.jobs), 120)
+        taken = [j for j in m.jobs if m.hint_smooth(j)]
+        self.note("sculpted", {"files": [j.file_name for j in taken]})
+        if taken:
+            m.select(taken[0].id)
+            yield 0.6
+            self.shot("sculpted-hint")
+        for j in taken:
+            m.set_preset_choice(j, "smooth")
         m.convert_all()
         self.note("convert-all")
         yield 2.0
@@ -233,6 +248,19 @@ class SelfTest(QObject):
                     self.shot(f"result-{i}-{job.name}-part{k}")
                 job.selected_part = 0
                 job.touch()
+
+        # the faces of the first result by their kind of surface: the engine names the kinds, the legend counts them
+        done = next((j for j in m.jobs if j.result is not None and j.output_preview), None)
+        if done is not None:
+            m.select(done.id)
+            jp = w.preview.preview
+            jp.set_coloring(False, True)
+            yield self.wait(lambda: bool(jp.legend.rows), 30)
+            yield 0.5
+            self.shot("colors-by-kind")
+            self.note("colors", {"file": done.file_name, "faces": done.result.faces,
+                                 "legend": [[name, faces] for name, _rgb, faces in jp.legend.rows]})
+            jp.set_coloring(False, False)
 
         # Export window, then the export itself
         if m.jobs:

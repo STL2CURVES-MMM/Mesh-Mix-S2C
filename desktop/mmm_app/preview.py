@@ -6,17 +6,17 @@ import threading
 from collections import OrderedDict
 
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QLinearGradient, QPainter, QPen
-from PySide6.QtWidgets import QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtGui import QActionGroup, QColor, QFontMetrics, QLinearGradient, QPainter, QPen
+from PySide6.QtWidgets import QBoxLayout, QMenu, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from . import icons, system, theme
-from .model import JobStatus, result_unit
+from .model import JobStatus, own_preset, result_unit, shown_unit
 from .settings import FACETED_TIP
-from .sidebar import format_bytes, format_int
+from .sidebar import format_bytes, format_int, format_time
 from .theme import BOLD, MEDIUM, SEMIBOLD
 from .viewport import PreviewMesh, Viewport
-from .widgets import (AccentButton, Card, ElidedLabel, FeatureChip, FileTab, GhostButton, IconLabel, Label, Pill,
-                      Segmented, StatChip, TabScroller, ThinProgress, clear_layout, hbox, vbox)
+from .widgets import (AccentButton, Card, ChipRow, ElidedLabel, FileTab, GhostButton, IconLabel, Label, Pill,
+                      Segmented, TabScroller, ThinProgress, clear_layout, hbox, vbox)
 
 MESH_TINT = (0.62, 0.66, 0.72)
 STEP_TINT = (0.78, 0.78, 0.78)
@@ -26,18 +26,19 @@ REPAIRED_TIP = ("Reading the STEP file back found small errors, so the app repai
                 "valid solid with the mesh's volume.")
 
 
+# (colors by their names, asked for when they are painted: taken here, they stayed Dark's pale ones in Light)
 MESH_PILL = {
-    "ok": (theme.GOOD, "check"),
-    "fixed": (theme.GOOD, "check"),
-    "action": (theme.accent, "info"),
-    "problems": (theme.WARN, "exclamation"),
+    "ok": ("GOOD", "check"),
+    "fixed": ("GOOD", "check"),
+    "action": ("accent", "info"),
+    "problems": ("WARN", "exclamation"),
 }
 
 ISSUE_ICONS = {
-    "fixed": ("check-circle", theme.GOOD),
-    "not_fixed": ("warning", theme.WARN),
-    "action": ("info", theme.accent),
-    "note": ("info", theme.TEXT_DIM),
+    "fixed": ("check-circle", "GOOD"),
+    "not_fixed": ("warning", "WARN"),
+    "action": ("info", "accent"),
+    "note": ("info", "TEXT_DIM"),
 }
 
 
@@ -104,18 +105,28 @@ class MeshCache(QObject):
 
 
 class EmptyPreview(QWidget):
+    """The start screen: one thing to press."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.ring = _Ring()
-        title = Label("Convert 3D-print meshes into editable STEP files", 20, BOLD)
-        sub = Label("Drop STL or 3MF files (or a whole folder) anywhere in this window.\n"
-                    "Choose a preset on the right, then press Convert.", 13, color=theme.TEXT_DIM)
+        self.title = title = Label("Convert 3D-print meshes into editable STEP files", 20, BOLD, wrap=True)
+        sub = Label("Drop STL, 3MF, OBJ or PLY files, or a whole folder, anywhere in this window.", 13, color=theme.TEXT_DIM, wrap=True)
+        self.add = AccentButton("Add Files…", "plus", expand=False)
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        chips = hbox(None, FeatureChip("cube-transparent", "Editable CAD faces"), FeatureChip("drop", "Smooth surfaces"),
-                     FeatureChip("seal-check", "Every file checked"), None, spacing=10)
-        lay = vbox(None, hbox(None, self.ring, None), title, sub, 6, chips, None, spacing=14, margins=(24, 24, 24, 24))
+        # (a little above the middle, where the eye looks for it)
+        lay = vbox(None, hbox(None, self.ring, None), 8, title, sub, 12, hbox(None, self.add, None), None, margins=theme.EDGES)
+        lay.setStretch(0, 2)
+        lay.setStretch(lay.count() - 1, 3)
         self.setLayout(lay)
+
+    def resizeEvent(self, e):
+        """In a narrow window the headline breaks in its middle, not before its last word."""
+        super().resizeEvent(e)
+        words = self.title.text().replace("\n", " ")
+        fits = QFontMetrics(self.title.font()).horizontalAdvance(words) <= self.width() - 2 * theme.EDGE
+        self.title.setText(words if fits else words.replace(" into", "\ninto"))
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -165,6 +176,74 @@ class _Bar(QWidget):
         p.fillRect(self.rect(), g)
 
 
+# the ways the STEP view can color a result: (colorFaces, colorByType, name in the menu, what it is for)
+COLORINGS = (
+    (False, False, "One color", "The body in one color, the way a CAD program shows it"),
+    (False, True, "By kind of surface", "Flat, cylinder, cone, fillet, thread, turned, extruded, freeform: a color for each kind, "
+                                        "with a legend that counts the faces"),
+    (True, False, "Every face its own", "Every face in a color of its own, to see how the surfaces were split up"),
+)
+
+
+class Legend(QWidget):
+    """What each color of the "by surface type" view means, with how many faces of each kind the result has. It sits
+    over the 3D view's left edge and lets the mouse through."""
+
+    ROW, SWATCH, PAD = 20, 11, theme.PAD
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.rows = []
+        self.hide()
+
+    def set_rows(self, rows):
+        """rows: (name, (r, g, b) from 0 to 1, faces)."""
+        rows = list(rows)
+        if rows != self.rows:
+            self.rows = rows
+            self.resize(self.sizeHint())
+            self.update()
+        self.setVisible(bool(rows))
+
+    def sizeHint(self):
+        from PySide6.QtCore import QSize
+
+        name, count = QFontMetrics(theme.font(12, MEDIUM)), QFontMetrics(theme.font(12))
+        w = max([name.horizontalAdvance(r[0]) + count.horizontalAdvance(format_int(r[2])) for r in self.rows] or [0])
+        head = QFontMetrics(theme.font(11, SEMIBOLD)).horizontalAdvance("SURFACE TYPE  FACES") + 14
+        return QSize(max(self.PAD * 2 + self.SWATCH + 8 + w + 18, self.PAD * 2 + head),
+                     self.PAD * 2 + self.ROW * len(self.rows) + 18)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.setPen(QPen(theme.STROKE, 1))
+        p.setBrush(theme.with_alpha(theme.BG, 0.82))
+        p.drawRoundedRect(r, theme.R_MED, theme.R_MED)
+        x, y = self.PAD, self.PAD
+        p.setFont(theme.font(11, SEMIBOLD))
+        p.setPen(theme.TEXT_FAINT)
+        p.drawText(QRectF(x, y, self.width() - 2 * x, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   "SURFACE TYPE")
+        p.drawText(QRectF(x, y, self.width() - 2 * x, 14), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                   "FACES")
+        y += 18
+        for name, rgb, faces in self.rows:
+            p.setPen(QPen(theme.ink(0.35), 1))
+            p.setBrush(QColor.fromRgbF(*rgb))
+            p.drawRoundedRect(QRectF(x, y + (self.ROW - self.SWATCH) / 2, self.SWATCH, self.SWATCH), 2.5, 2.5)
+            p.setPen(theme.TEXT)
+            p.setFont(theme.font(12, MEDIUM))
+            row = QRectF(x + self.SWATCH + 8, y, self.width() - 2 * x - self.SWATCH - 8, self.ROW)
+            p.drawText(row, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
+            p.setPen(theme.TEXT_DIM)
+            p.setFont(theme.font(12))
+            p.drawText(row, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, format_int(faces))
+            y += self.ROW
+
+
 class Placeholder(QWidget):
     """Centered message over the 3D view (reading, converting, failed, ...)."""
 
@@ -178,9 +257,9 @@ class Placeholder(QWidget):
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.text = Label("", 12, color=theme.TEXT_DIM, wrap=True)
         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.text.setMaximumWidth(380)
+        self.text.setFixedWidth(380)
         self.setLayout(vbox(None, hbox(None, self.icon, None), hbox(None, self.spinner, None), hbox(None, self.title, None),
-                            hbox(None, self.text, None), None, spacing=10))
+                            hbox(None, self.text, None), None, spacing=theme.PAD))
 
     def show_state(self, icon=None, color=None, title="", text="", busy=False):
         self.icon.setVisible(icon is not None and not busy)
@@ -204,7 +283,7 @@ class JobPreview(QWidget):
         self.job = None
         self.mode = "mesh"
         self.show_edges = True
-        self.show_log = False
+        self.show_log = self.show_details = False
         self._tabs_key = None
         self._chips_key = None
         # what the rows of the cards below were last built from: they are built
@@ -214,7 +293,9 @@ class JobPreview(QWidget):
         self.meshes = {}  # path -> PreviewMesh for the current job
 
         self.viewport = Viewport(self)
+        self.viewport.reverse_zoom = bool(settings.reverseZoom)
         self.placeholder = Placeholder(self)
+        self.legend = Legend(self)
         self.top = _Bar(True, self)
         self.bottom = _Bar(False, self)
 
@@ -223,96 +304,107 @@ class JobPreview(QWidget):
         self.tab_lay = self.tab_area.lay
         self.segment = Segmented(["Mesh", "STEP"])
         self.segment.changed.connect(lambda i: self.set_mode("result" if i else "mesh"))
-        self.palette_btn = GhostButton(icon="palette", checkable=True)
-        self.palette_btn.setToolTip("Give every face its own color, to see how the surfaces were split up")
-        self.palette_btn.toggled.connect(self._toggle_colors)
-        self.edges_btn = GhostButton(icon="square-dashed", checkable=True)
+        # (one named button for both ways to color the faces: as two bare icons beside each other nobody could tell them apart)
+        self.colors_btn = GhostButton("Colors", "palette", checkable=True)
+        self.colors_btn.setToolTip("Color the faces by their kind of surface, with a legend, or give every face its own color")
+        self.colors_btn.setAccessibleName("Colors of the faces")
+        self.colors_btn.clicked.connect(self._show_colors_menu)
+        self.edges_btn = GhostButton(icon="cube", checkable=True)
+        self.edges_btn.quiet = True
         self.edges_btn.setToolTip("Show edges")
         self.edges_btn.setChecked(True)
         self.edges_btn.toggled.connect(self._toggle_edges)
         self.reset_btn = GhostButton(icon="scope")
         self.reset_btn.setToolTip("Reset view (or double-click the view)")
         self.reset_btn.clicked.connect(self.viewport.reset_view)
-        self.path = ElidedLabel("", 10, mono=True, color=theme.TEXT_FAINT, mode=Qt.TextElideMode.ElideLeft)
+        self.path = ElidedLabel("", 11, color=theme.TEXT_FAINT, mode=Qt.TextElideMode.ElideLeft)
         self.check_pill = Pill()
         self.mesh_pill = Pill()
         self.export_pill = Pill()
         self.split_btn = GhostButton("Split to parts", "split", checkable=True)
-        self.split_btn.setFont(theme.font(11.5, MEDIUM))
+        self.split_btn.setFont(theme.font(12, MEDIUM))
         self.split_btn.clicked.connect(self._toggle_split)
-        row1 = hbox(self.tab_area, self.segment, self.palette_btn, self.edges_btn, self.reset_btn, spacing=6)
+        row1 = hbox(self.tab_area, self.segment, self.colors_btn, self.edges_btn, self.reset_btn)
         row1.setStretch(0, 1)
-        row2 = hbox(self.path, self.mesh_pill, self.check_pill, self.export_pill, self.split_btn, spacing=8)
+        row2 = hbox(self.path, self.mesh_pill, self.check_pill, self.export_pill, self.split_btn)
         row2.setStretch(0, 1)
-        self.top.setLayout(vbox(row1, row2, spacing=6, margins=(12, 12, 12, 12)))
+        self.top.setLayout(vbox(row1, row2, margins=theme.EDGES))
 
         # --- bottom bar: mesh check / error, issues, log, stats and buttons
-        self.mesh_card = Card(padding=10, spacing=6)
-        self.mesh_rows = vbox(spacing=5)
+        self.mesh_card = Card()
+        self.mesh_rows = vbox(spacing=theme.TIGHT)
         self.mesh_card.lay.addLayout(self.mesh_rows)
         self.merge_btn = GhostButton("Merge Overlapping Pieces", "stack", checkable=True)
-        self.merge_btn.setFont(theme.font(11.5, MEDIUM))
+        self.merge_btn.setFont(theme.font(12, MEDIUM))
         self.merge_btn.clicked.connect(self._toggle_merge)
         self.touch_btn = GhostButton("Merge Touching Parts", "split", checkable=True)
-        self.touch_btn.setFont(theme.font(11.5, MEDIUM))
+        self.touch_btn.setFont(theme.font(12, MEDIUM))
         self.touch_btn.clicked.connect(self._toggle_touching)
+        self.unit_btn = GhostButton("Change Unit…")
+        self.unit_btn.setFont(theme.font(12, MEDIUM))
+        self.unit_btn.setToolTip("Say which unit this file was made in. The answer counts for this file alone.")
+        self.unit_btn.clicked.connect(lambda: self.model.ask_unit_again(self.job))
         self.fixed_btn = GhostButton("Save Fixed Mesh…", "import")
-        self.fixed_btn.setFont(theme.font(11.5, MEDIUM))
+        self.fixed_btn.setFont(theme.font(12, MEDIUM))
         self.fixed_btn.setToolTip("Save the checked and fixed mesh as an STL or 3MF file, for example for your slicer")
         self.fixed_btn.clicked.connect(self._save_fixed)
-        self.mesh_buttons = hbox(None, self.touch_btn, self.merge_btn, self.fixed_btn, spacing=8)
+        self.mesh_buttons = hbox(None, self.unit_btn, self.touch_btn, self.merge_btn, self.fixed_btn)
         self.mesh_card.lay.addLayout(self.mesh_buttons)
         self._saving_fixed = None  # job whose fixed mesh is being saved
-        self.error_card = Card(padding=10, spacing=6)
+        self.error_card = Card()
         self.error_title = Label("", 12, SEMIBOLD, wrap=True)
-        self.error_reason = Label("", 11.5, color=theme.TEXT_DIM, wrap=True)
+        self.error_reason = Label("", 12, color=theme.TEXT_DIM, wrap=True)
         self.report_btn2 = GhostButton("Save Report…", "doc")
-        self.report_btn2.setFont(theme.font(11.5, MEDIUM))
+        self.report_btn2.setFont(theme.font(12, MEDIUM))
         self.report_btn2.setToolTip("Save a text file about this problem that you can send to the developer")
         self.report_btn2.clicked.connect(self._save_report)
-        err_head = hbox(IconLabel("x-octagon", theme.BAD, 13), self.error_title, spacing=7)
+        err_head = hbox(IconLabel("x-octagon", theme.BAD, 13), self.error_title)
         err_head.setStretch(1, 1)
         self.error_card.lay.addLayout(err_head)
         self.error_card.lay.addWidget(self.error_reason)
         self.error_card.lay.addLayout(hbox(None, self.report_btn2))
         # two versions to choose from (no method followed the mesh everywhere)
-        self.choice_card = Card(padding=10, spacing=6)
+        # the engine takes the file for a sculpted shape while it is on CAD
+        self.hint_card = Card()
+        self.hint_text = Label("", 12, SEMIBOLD, wrap=True)
+        self.hint_btn = GhostButton("Use Smooth", "drop")
+        self.hint_btn.setFont(theme.font(12, MEDIUM))
+        self.hint_btn.clicked.connect(lambda: self.model.set_preset_choice(
+            self.job, None if self.job.preset_choice else "smooth"))
+        self.hint_close = GhostButton(icon="x")
+        self.hint_close.setToolTip("Don't show this again for this file")
+        self.hint_close.setAccessibleName("Dismiss")
+        self.hint_close.clicked.connect(lambda: self.model.dismiss_hint(self.job))
+        hint_row = hbox(IconLabel("info", theme.accent(), 13), self.hint_text, self.hint_btn, self.hint_close)
+        hint_row.setStretch(1, 1)
+        self.hint_card.lay.addLayout(hint_row)
+        self.choice_card = Card()
         self.choice_title = Label("Two versions were made", 12, SEMIBOLD)
-        self.choice_text = Label("", 11.5, color=theme.TEXT_DIM, wrap=True)
+        self.choice_text = Label("", 12, color=theme.TEXT_DIM, wrap=True)
         self.closest_btn = GhostButton("Closest to the mesh", "scope", checkable=True)
         self.valid_btn = GhostButton("Valid solid", "check-circle", checkable=True)
         for b, alt in ((self.closest_btn, False), (self.valid_btn, True)):
-            b.setFont(theme.font(11.5, MEDIUM))
+            b.setFont(theme.font(12, MEDIUM))
             b.clicked.connect(lambda _=False, a=alt: self._choose_version(a))
-        choice_head = hbox(IconLabel("split", theme.WARN, 13), self.choice_title, spacing=7)
+        choice_head = hbox(IconLabel("split", theme.WARN, 13), self.choice_title)
         choice_head.setStretch(1, 1)
         self.choice_card.lay.addLayout(choice_head)
         self.choice_card.lay.addWidget(self.choice_text)
-        self.choice_card.lay.addLayout(hbox(None, self.closest_btn, self.valid_btn, spacing=8))
-        self.issues = Card(padding=10, spacing=6)
-        self.log_card = Card(padding=10, spacing=0)
+        self.choice_card.lay.addLayout(hbox(None, self.closest_btn, self.valid_btn))
+        self.issues = Card()
+        self.log_card = Card(spacing=0)
         self.log_scroll = QScrollArea()
         self.log_scroll.setWidgetResizable(True)
         self.log_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.log_body = QWidget()
         self.log_lay = QVBoxLayout(self.log_body)
         self.log_lay.setContentsMargins(0, 0, 0, 0)
-        self.log_lay.setSpacing(3)
+        self.log_lay.setSpacing(theme.TIGHT)
         self.log_scroll.setWidget(self.log_body)
         self.log_card.lay.addWidget(self.log_scroll)
         self.log_card.setFixedHeight(150)
-        self.chip_area = QScrollArea()
-        self.chip_area.setWidgetResizable(True)
-        self.chip_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.chip_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.chip_area.setFrameShape(QScrollArea.Shape.NoFrame)
-        self.chip_area.setStyleSheet("background: transparent;")
-        self.chip_holder = QWidget()
-        self.chip_holder.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.chip_lay = hbox(spacing=8)
-        self.chip_holder.setLayout(self.chip_lay)
-        self.chip_area.setWidget(self.chip_holder)
-        self.chip_area.setFixedHeight(40)
+        self.first_warning = None
+        self.chips = ChipRow()
         self.log_btn = GhostButton(icon="text-left")
         self.log_btn.setToolTip("Show the conversion log")
         self.log_btn.clicked.connect(self._toggle_log)
@@ -321,15 +413,25 @@ class JobPreview(QWidget):
         self.report_btn.clicked.connect(self._save_report)
         self.reveal_btn = GhostButton(system.REVEAL_LABEL, "folder")
         self.reveal_btn.clicked.connect(lambda: self.job and self.model.reveal_current(self.job))
-        self.export_again_btn = GhostButton("Export Again…", "upload", tint="accent")
+        self.export_again_btn = GhostButton("Export Again…", "upload")
         self.export_again_btn.clicked.connect(self._export)
-        self.export_btn = AccentButton("Export…", "upload", expand=False)
+        # (quiet: the main button is the one in the right column, which exports them all)
+        self.export_btn = GhostButton("Export This File…", "upload", tint="accent")
         self.export_btn.clicked.connect(self._export)
-        row = hbox(self.chip_area, self.log_btn, self.report_btn, self.reveal_btn, self.export_again_btn,
-                   self.export_btn, spacing=8)
-        row.setStretch(0, 1)
-        self.bottom.setLayout(vbox(self.mesh_card, self.error_card, self.choice_card, self.issues, self.log_card, row, spacing=8,
-                                   margins=(12, 12, 12, 12)))
+        self.result_buttons = hbox(None, self.log_btn, self.report_btn, self.reveal_btn, self.export_again_btn,
+                                   self.export_btn)
+        # (the figures beside the buttons, or in a line of their own where both don't fit: see _layout)
+        self.figures = row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        row.setSpacing(theme.GAP)
+        row.addWidget(self.chips, 1)
+        row.addLayout(self.result_buttons)
+        # what the engine is doing, in both views: only the queue's row said so, and in a long queue it could be out of sight
+        self.work = QWidget()
+        self.work_text = ElidedLabel("", 12, MEDIUM)
+        self.work_bar = ThinProgress()
+        self.work.setLayout(vbox(self.work_text, self.work_bar, spacing=theme.TIGHT))
+        self.bottom.setLayout(vbox(self.mesh_card, self.error_card, self.hint_card, self.choice_card, self.issues, self.log_card, self.work, row,
+                                   margins=theme.EDGES))
 
         cache.loaded.connect(self._mesh_loaded)
         settings.changed.connect(self._setting_changed)
@@ -346,8 +448,14 @@ class JobPreview(QWidget):
         self.placeholder.setGeometry(0, 0, w, h)
         th = self.top.layout().sizeHint().height()
         self.top.setGeometry(0, 0, w, th)
+        m = self.bottom.layout().contentsMargins()
+        room = w - m.left() - m.right() - self.result_buttons.sizeHint().width() - self.figures.spacing()
+        self.figures.setDirection(QBoxLayout.Direction.LeftToRight if self.chips.sizeHint().width() <= room
+                                  else QBoxLayout.Direction.TopToBottom)
         bh = self.bottom.layout().heightForWidth(w) if self.bottom.layout().hasHeightForWidth() else self.bottom.layout().sizeHint().height()
         self.bottom.setGeometry(0, h - bh, w, bh)
+        self.legend.move(theme.EDGE, th)
+        self.legend.raise_()
         self.top.raise_()
         self.bottom.raise_()
 
@@ -366,7 +474,7 @@ class JobPreview(QWidget):
         self._tabs_key = None
         self._chips_key = None
         self._mesh_key = self._issues_key = self._log_key = None
-        self.show_log = False
+        self.show_log = self.show_details = False
         self.show_edges = True
         self.edges_btn.blockSignals(True)
         self.edges_btn.setChecked(True)
@@ -431,11 +539,9 @@ class JobPreview(QWidget):
             self._last_part_preview = pp
         self.segment.set_index(1 if self.mode == "result" else 0)
         result_mode = self.mode == "result"
-        self.palette_btn.setVisible(result_mode)
+        self.colors_btn.setVisible(result_mode)
         self.edges_btn.setVisible(result_mode)
-        self.palette_btn.blockSignals(True)
-        self.palette_btn.setChecked(self.settings.colorFaces)
-        self.palette_btn.blockSignals(False)
+        self.colors_btn.setChecked(self.settings.colorFaces or self.settings.colorByType)
         self._refresh_tabs()
         self._refresh_badges()
         self._refresh_bottom()
@@ -446,11 +552,17 @@ class JobPreview(QWidget):
         QTimer.singleShot(0, self._layout)
 
     def _setting_changed(self, key):
-        if key in ("colorFaces", "accent", "unit", "plateLayout"):
-            self._chips_key = None
-            self._tabs_key = None
-            self._mesh_key = self._issues_key = self._log_key = None
-            self.refresh()
+        if key == "reverseZoom":
+            self.viewport.reverse_zoom = bool(self.settings.reverseZoom)
+        if key in ("colorFaces", "colorByType", "accent", "unit", "plateLayout", "preset"):
+            self.build_anew()
+
+    def build_anew(self):
+        """After a setting or the theme changed: the tabs, figures and rows are made again, not only looked at."""
+        self._chips_key = None
+        self._tabs_key = None
+        self._mesh_key = self._issues_key = self._log_key = None
+        self.refresh()
 
     # tabs
     def _refresh_tabs(self):
@@ -463,6 +575,8 @@ class JobPreview(QWidget):
         if key == self._tabs_key:
             return
         self._tabs_key = key
+        had_focus = any(self.tab_lay.itemAt(k).widget() is not None and self.tab_lay.itemAt(k).widget().hasFocus()
+                        for k in range(self.tab_lay.count()))
         clear_layout(self.tab_lay)
         if j.is_split:
             for i, p in enumerate(j.part_list):
@@ -476,9 +590,17 @@ class JobPreview(QWidget):
         else:
             n = len(j.part_list)
             t = FileTab(j.file_name, "stack" if j.can_split else "doc", theme.TEXT_DIM, True,
-                        badge=f"{n} parts" if j.can_split else None)
+                        badge=f"{n} parts" if j.can_split else None, alone=True)
             t.setToolTip(f"This 3MF has {n} parts, saved together in one STEP file." if j.can_split else j.file_name)
             self.tab_lay.addWidget(t)
+        # (they come after the arrow on their left for the Tab key too; the one chosen by key keeps the focus)
+        before = self.tab_area.back
+        for k in range(self.tab_lay.count()):
+            t = self.tab_lay.itemAt(k).widget()
+            QWidget.setTabOrder(before, t)
+            before = t
+            if had_focus and t.selected:
+                t.setFocus(Qt.FocusReason.TabFocusReason)
         self.tab_lay.addStretch(1)
         if j.is_split and 0 <= j.selected_part < self.tab_lay.count() - 1:
             w = self.tab_lay.itemAt(j.selected_part).widget()
@@ -509,8 +631,7 @@ class JobPreview(QWidget):
     def _fit_line(self, r):
         if r.fidelity is None:
             return ""
-        return ("\nCompared with the mesh: " + r.fidelity.summary(self._unit()) + "."
-                + ("" if r.fidelity.ok else " It doesn't follow the mesh closely everywhere."))
+        return "\nCompared with the mesh: " + r.fidelity.summary(self._unit()) + "." + r.fidelity.trouble()
 
     # badges
     def _refresh_badges(self):
@@ -531,9 +652,14 @@ class JobPreview(QWidget):
             pill.show()
         elif r.off_mesh:
             pill.set("Doesn't match the mesh everywhere", theme.WARN, "exclamation")
-            pill.setToolTip("The shape was compared with the mesh: " + r.fidelity.summary(self._unit())
-                            + ".\nNo method followed it closely everywhere; this is the closest result. "
-                              "A higher quality, or another preset, may do better.")
+            if r.fidelity.reasons:
+                # (the engine says why: the figures alone can look close, as when a repair moved the mesh)
+                pill.setToolTip("The shape was compared with the mesh: " + r.fidelity.summary(self._unit())
+                                + "." + r.fidelity.trouble().replace(" But ", "\nBut ", 1))
+            else:
+                pill.setToolTip("The shape was compared with the mesh: " + r.fidelity.summary(self._unit())
+                                + ".\nNo method followed it closely everywhere; this is the closest result. "
+                                  "The other preset may do better.")
             pill.show()
         elif r.faceted:
             pill.set("Saved as flat faces", theme.accent(), "info")
@@ -557,8 +683,8 @@ class JobPreview(QWidget):
             pill.hide()
         mc = j.mesh_check
         if mc is not None and self.mode == "mesh":
-            color, icon = MESH_PILL.get(mc.status, (theme.TEXT_DIM, "info"))
-            self.mesh_pill.set(mc.title, color() if callable(color) else color, icon)
+            color, icon = MESH_PILL.get(mc.status, ("TEXT_DIM", "info"))
+            self.mesh_pill.set(mc.title, theme.color_of(color), icon)
             self.mesh_pill.setToolTip(mesh_summary(mc))
             self.mesh_pill.show()
         else:
@@ -566,7 +692,7 @@ class JobPreview(QWidget):
         done = j.status == JobStatus.DONE and bool(j.result_files)
         some = len(j.exported_files)
         if done and j.is_split and some and not j.is_exported:
-            self.export_pill.set(f"{some} of {len(j.result_files)} exported", theme.accent(), "clock")
+            self.export_pill.set(f"{some} of {len(j.result_files)} exported", theme.TEXT_DIM, "clock")
             self.export_pill.setToolTip("Saved so far:\n" + "\n".join(j.exported_files)
                                         + "\nPress Export to save the others.")
             self.export_pill.show()
@@ -575,7 +701,7 @@ class JobPreview(QWidget):
             self.export_pill.setToolTip("Saved to:\n" + "\n".join(j.exported_files))
             self.export_pill.show()
         elif done:
-            self.export_pill.set("Not exported yet", theme.accent(), "clock")
+            self.export_pill.set("Not exported yet", theme.TEXT_DIM, "clock")
             self.export_pill.setToolTip(f"The STEP {'files are' if j.is_split else 'file is'} ready. "
                                         "Look it over, then press Export to save it.")
             self.export_pill.show()
@@ -639,8 +765,29 @@ class JobPreview(QWidget):
             self.model.set_split(self.job, self.split_btn.isChecked())
             self.split_btn.setChecked(self.job.split)
 
-    def _toggle_colors(self, on):
-        self.settings.colorFaces = on
+    def colors_menu(self):
+        """The ways to color the faces, one of them on."""
+        m, s = QMenu(self), self.settings
+        m.setToolTipsVisible(True)
+        group = QActionGroup(m)
+        now = (s.colorFaces and not s.colorByType, s.colorByType)
+        for own, kind, name, tip in COLORINGS:
+            a = m.addAction(name)
+            a.setToolTip(tip)
+            a.setCheckable(True)
+            a.setChecked((own, kind) == now)
+            a.triggered.connect(lambda _=False, o=own, k=kind: self.set_coloring(o, k))
+            group.addAction(a)
+        return m
+
+    def _show_colors_menu(self):
+        self.colors_menu().exec(self.colors_btn.mapToGlobal(self.colors_btn.rect().bottomLeft()))
+        # (the click itself flipped the button: it shows whether a coloring is on)
+        self.colors_btn.setChecked(self.settings.colorFaces or self.settings.colorByType)
+
+    def set_coloring(self, own, kind):
+        self.settings.colorFaces = own
+        self.settings.colorByType = kind
 
     def _toggle_edges(self, on):
         self.show_edges = on
@@ -649,6 +796,26 @@ class JobPreview(QWidget):
     def _toggle_log(self):
         self.show_log = not self.show_log
         self.refresh()
+        if self.show_log:
+            QTimer.singleShot(0, self._to_the_first_warning)        # (once the lines have their places)
+
+    def _to_the_first_warning(self):
+        """The number on the button counts the warnings, and they stand below all the engine's lines: the log opens there."""
+        if self.first_warning is not None:
+            self.log_scroll.verticalScrollBar().setValue(self.first_warning.y())
+
+    def _toggle_details(self):
+        self.show_details = not self.show_details
+        self.refresh()
+
+    def _log_lines(self, lines, color):
+        """Puts them in the log; the first one's label, or None."""
+        first = self.log_lay.count()
+        for line in lines:
+            lab = Label(line, 11, color=color, mono=True, wrap=True)
+            lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.log_lay.addWidget(lab)
+        return self.log_lay.itemAt(first).widget() if lines else None
 
     # bottom
     def _refresh_mesh_card(self):
@@ -669,7 +836,7 @@ class JobPreview(QWidget):
         self.merge_btn.setChecked(j.merge_overlaps)
         self.merge_btn.setEnabled(not busy)
         self.merge_btn.setToolTip(
-            "The overlapping pieces are joined into one solid. Click to keep them as separate solids again."
+            "The overlapping pieces are joined. Click to keep them separate again."
             if j.merge_overlaps else
             "Join the pieces that overlap each other into one solid (the file is read again). Pieces that "
             "overlap on purpose, like parts of an assembly, are better kept separate.")
@@ -677,9 +844,11 @@ class JobPreview(QWidget):
         self.touch_btn.setChecked(j.touching_choice == "merge")
         self.touch_btn.setEnabled(not busy)
         self.touch_btn.setToolTip(
-            "The touching parts are merged into one solid. Click to keep them as separate parts again."
+            "The touching parts are merged. Click to keep them as separate parts again."
             if j.touching_choice == "merge" else
-            "Merge the parts that touch each other into one solid (the file is read again)")
+            "Merge the parts that touch each other into one solid (the file is read again).")
+        self.unit_btn.setVisible(self.model.unit_can_change(j))
+        self.unit_btn.setEnabled(not busy)
         saving = self._saving_fixed is j
         self.fixed_btn.setVisible(mc.fixed_anything or j.merge_overlaps or j.touching_choice == "merge")
         self.fixed_btn.setEnabled(not saving and j.readable and j.status != JobStatus.INSPECTING)
@@ -689,19 +858,19 @@ class JobPreview(QWidget):
     def _build_mesh_rows(self, j, mc):
         clear_layout(self.mesh_rows)
         for i in mc.issues:
-            icon, color = ISSUE_ICONS.get(i.status, ("info", theme.TEXT_DIM))
-            ic = IconLabel(icon, color() if callable(color) else color, 12)
+            icon, color = ISSUE_ICONS.get(i.status, ("info", "TEXT_DIM"))
+            ic = IconLabel(icon, theme.color_of(color), 12, line=16)
             where = f"{html.escape(i.part)}: " if i.part else ""
             problem = html.escape(i.problem[:1].upper() + i.problem[1:])
             t = Label(f"{where}{problem}. <span style='color:{theme.css(theme.TEXT_DIM)}'>{html.escape(i.result)}</span>",
                       11.5, wrap=True)
             t.setTextFormat(Qt.TextFormat.RichText)
-            row = hbox(ic, t, spacing=7)
+            row = hbox(ic, t)
             row.setStretch(1, 1)
             row.setAlignment(ic, Qt.AlignmentFlag.AlignTop)
             self.mesh_rows.addLayout(row)
         if j.merge_error:
-            self.mesh_rows.addWidget(Label(f"Merging the overlapping pieces didn't work: {j.merge_error}", 11.5,
+            self.mesh_rows.addWidget(Label(f"Merging the overlapping pieces didn't work: {j.merge_error}", 12,
                                            color=theme.WARN, wrap=True))
         if mc.ready is not None and (mc.fixed_anything or mc.problems):
             if mc.ready:
@@ -724,6 +893,7 @@ class JobPreview(QWidget):
         r = self.shown_result()
         self._refresh_mesh_card()
         self._refresh_error_card()
+        self._refresh_hint_card()
         self._refresh_choice_card()
         if r is not None and r.checks and self.mode == "result":
             key = tuple((c.is_error, c.message) for c in r.checks)
@@ -731,9 +901,9 @@ class JobPreview(QWidget):
                 self._issues_key = key
                 clear_layout(self.issues.lay)
                 for c in r.checks:
-                    ic = IconLabel("x-octagon" if c.is_error else "warning", theme.BAD if c.is_error else theme.WARN, 12)
-                    t = Label(c.message, 11.5, wrap=True)
-                    row = hbox(ic, t, spacing=7)
+                    ic = IconLabel("x-octagon" if c.is_error else "warning", theme.BAD if c.is_error else theme.WARN, 12, line=16)
+                    t = Label(c.message, 12, wrap=True)
+                    row = hbox(ic, t)
                     row.setStretch(1, 1)
                     row.setAlignment(ic, Qt.AlignmentFlag.AlignTop)
                     self.issues.lay.addLayout(row)
@@ -746,20 +916,23 @@ class JobPreview(QWidget):
                    or (j.mesh_check is not None and j.mesh_check.ready is False))
         self.report_btn.setVisible(trouble and not self.error_card.isVisibleTo(self))
         self.log_btn.setText(str(len(j.warnings)) if j.warnings else "")
-        self.log_btn.tint = theme.WARN if j.warnings else None
+        self.log_btn.tint = "WARN" if j.warnings else None
         if self.show_log and has_log:
-            key = (tuple(j.log), tuple(j.warnings))
+            key = (tuple(j.log), tuple(j.warnings), self.show_details)
             if key != self._log_key:
                 self._log_key = key
                 clear_layout(self.log_lay)
-                for line in j.log:
-                    lab = Label(line, 10.5, color=theme.TEXT_DIM, mono=True, wrap=True)
-                    lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-                    self.log_lay.addWidget(lab)
-                for w in j.warnings:
-                    lab = Label("⚠ " + w, 10.5, color=theme.WARN, mono=True, wrap=True)
-                    lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-                    self.log_lay.addWidget(lab)
+                own = [line for line in j.log if getattr(line, "own", False)]
+                self._log_lines([line for line in j.log if not getattr(line, "own", False)], theme.TEXT_DIM)
+                self.first_warning = self._log_lines(["⚠ " + w for w in j.warnings], theme.WARN)
+                if own:
+                    # (figures like "TIER1 4 of our surfaces": of use to whoever reads a report, and a wall of code words to anybody else)
+                    fold = GhostButton("Details for a report", "chevron-down" if self.show_details else "chevron-right")
+                    fold.setToolTip("The engine's own figures. Save Report includes them, open or closed.")
+                    fold.clicked.connect(self._toggle_details)
+                    self.log_lay.addWidget(fold)
+                    if self.show_details:
+                        self._log_lines(own, theme.TEXT_DIM)
                 self.log_lay.addStretch(1)
             self.log_card.show()
         else:
@@ -783,10 +956,36 @@ class JobPreview(QWidget):
             self.export_again_btn.setVisible(done and j.is_exported)
             self.export_again_btn.setToolTip(f"Save the STEP {'files' if j.is_split else 'file'} somewhere else, or under another name")
             self.export_btn.setVisible(done and not j.is_exported)
-            self.export_btn.setText(f"Export {len(j.pending_files())} Files…" if j.is_split else "Export…")
+            n = len(j.pending_files())
+            self.export_btn.setText(f"Export {n} File{'' if n == 1 else 's'}…" if j.is_split else "Export This File…")
             self.export_btn.setToolTip(f"Choose where to save the STEP {'files' if j.is_split else 'file'} ({system.MOD}+E)")
         self.export_btn.updateGeometry()
         self._refresh_chips()
+        # (where there is nothing to look at yet, the middle of the view says it)
+        self.work.setVisible(j.status == JobStatus.CONVERTING and (self.mode == "mesh" or bool(self.out_path())))
+        self.work_text.setText(f"Converting · {j.stage}" if j.stage else "Converting")
+        self.work_bar.set_value(j.progress)
+
+    def _refresh_hint_card(self):
+        """Smooth may suit this file better; or, once taken, that it goes with Smooth."""
+        j = self.job
+        hint = self.model.hint_smooth(j)
+        taken = own_preset(j, self.settings) == "smooth" and not j.hint_dismissed
+        self.hint_card.setVisible(hint or taken)
+        busy = j.status == JobStatus.CONVERTING
+        if hint:
+            self.hint_text.setText("This looks like a sculpture or a rough scan: Smooth may suit it better.")
+            self.hint_btn.setText("Stop and Use Smooth" if busy else "Use Smooth")
+            self.hint_btn.set_icon_name("drop")
+            self.hint_btn.setToolTip("Converts this one file with Smooth. On a shape without clear flats and holes, CAD can take hours. "
+                                     "The other files keep the preset on the right.")
+        elif taken:
+            done = j.status == JobStatus.DONE
+            self.hint_text.setText("This file was converted with Smooth, as you chose for it." if done else
+                                   "This file is converted with Smooth.")
+            self.hint_btn.setText("Stop and Use CAD" if busy else "Convert Again with CAD" if done else "Use CAD")
+            self.hint_btn.set_icon_name("cube-transparent")
+            self.hint_btn.setToolTip("Converts this file with the preset on the right again, like the others.")
 
     def _refresh_choice_card(self):
         base = self.base_result()
@@ -825,22 +1024,22 @@ class JobPreview(QWidget):
         chips = []
         tri = p.triangles if p else j.triangles
         if tri is not None:
-            chips.append(("Triangles", format_int(tri), False))
+            chips.append(("Triangles", format_int(tri)))
         bb = (p.bbox_size if p else None) or j.bbox_size
         if bb and len(bb) == 3:
-            chips.append(("Size", "×".join(f"{v:.0f}" if v >= 100 else f"{v:.1f}" for v in bb) + " " + self.settings.unit, False))
+            chips.append(("Size", " × ".join(f"{v:.0f}" if v >= 100 else f"{v:.3g}" for v in bb) + " "
+                          + shown_unit(j, self.settings)))
         if r is not None:
-            chips += [("Preset", r.preset_title, True), ("Faces", format_int(r.faces), True),
-                      ("Solids" if r.solids > 0 else "Shells", str(r.solids if r.solids > 0 else r.shells), False),
-                      ("STEP", format_bytes(r.file_size), False), ("Time", f"{r.seconds:.1f}s", False)]
-        key = (tuple(chips), theme.accent().name())
+            # (the result's own figures first: the last ones are left out where the window is narrow)
+            n, bodies = (r.solids, "Solid") if r.solids > 0 else (r.shells, "Shell")
+            chips = [("Faces", format_int(r.faces)), (bodies if n == 1 else bodies + "s", str(n)),
+                     *chips[1:], ("STEP file", format_bytes(r.file_size)), ("Time", format_time(r.seconds)),
+                     ("Preset", r.preset_title), *chips[:1]]
+        key = tuple(chips)
         if key == self._chips_key:
             return
         self._chips_key = key
-        clear_layout(self.chip_lay)
-        for label, value, acc in chips:
-            self.chip_lay.addWidget(StatChip(label, value, acc))
-        self.chip_lay.addStretch(1)
+        self.chips.set_chips(chips)
 
     # meshes
     def _refresh_meshes(self):
@@ -855,8 +1054,11 @@ class JobPreview(QWidget):
         result_mode = self.mode == "result"
         path = b if result_mode else a
         mesh = self.meshes.get(path) if path else None
-        self.viewport.set_style(result_mode and self.settings.colorFaces, result_mode and self.show_edges,
-                                STEP_TINT if result_mode else MESH_TINT)
+        by_type = result_mode and self.settings.colorByType
+        self.viewport.set_style(result_mode and self.settings.colorFaces and not by_type,
+                                result_mode and self.show_edges, STEP_TINT if result_mode else MESH_TINT, by_type)
+        # (a preview made by an older engine doesn't name the kinds: no legend, and the view stays one color)
+        self.legend.set_rows(mesh.legend() if by_type and mesh is not None else [])
         self.viewport.set_mesh(mesh, f"{self.mode}-{path}" if mesh is not None else None)
         self._refresh_placeholder(mesh is not None)
 

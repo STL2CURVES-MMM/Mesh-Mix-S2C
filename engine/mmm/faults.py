@@ -1,3 +1,6 @@
+# Modified 2026-12-26: put_back() records again the faults of a part read ahead in a round of its own (stages.Ahead).
+# Modified 2026-12-04: refuse_unguarded() stops a script without the
+# `if __name__ == "__main__"` guard at once in the worker that re-imports it, and UnguardedScript is a programming error.
 """Faults in this program, kept apart from the failures of geometry.
 
 The engine has many fallbacks: a fit that doesn't come out, a face OpenCascade refuses, a
@@ -42,7 +45,15 @@ MESSAGE_CHARS = 300                     # characters of an exception's message k
 
 # What is never a failure of the geometry. (KeyError and IndexError are LookupError. A TypeError
 # is also what OCP raises for arguments of the wrong type, which is a bug of the same kind.)
-CODE_ERRORS = (NameError, AttributeError, TypeError, ImportError, LookupError, AssertionError, SyntaxError)
+
+
+class UnguardedScript(RuntimeError):
+    """The engine was called while a worker process was still importing the main script: the
+    script lacks the `if __name__ == "__main__":` guard (see refuse_unguarded)."""
+
+
+CODE_ERRORS = (NameError, AttributeError, TypeError, ImportError, LookupError, AssertionError, SyntaxError,
+               UnguardedScript)
 # ValueErrors are mostly data (a fit of too few points), except these, which say the code is
 # handling its arrays wrongly, whatever the data.
 _VALUE_BUGS = ("could not be broadcast", "values to unpack", "same number of dimensions", "array dimensions",
@@ -61,6 +72,35 @@ class CodeFault(RuntimeError):
 
 def strict():
     return os.environ.get(STRICT) == "1"
+
+
+UNGUARDED_EXIT = 87                     # exit code of a worker stopped by refuse_unguarded (read by workers._start)
+UNGUARDED = ("this script was started again by a worker process: it calls the engine without the "
+             "`if __name__ == \"__main__\":` guard, so on Windows every worker would redo the whole job. "
+             "Put the script's work under that guard.")
+
+
+def bootstrapping():
+    """Whether this process is a spawned worker still importing the main script. On Windows (and
+    wherever processes are spawned) each worker imports the main script before it takes work;
+    without the guard, the script's engine calls run again there. Python marks that phase on
+    the process (multiprocessing.spawn._main sets _inheriting; its own _check_not_importing_main
+    reads it the same way). Private, so a test checks it on every Python we run."""
+    import multiprocessing
+    return bool(getattr(multiprocessing.current_process(), "_inheriting", False))
+
+
+def refuse_unguarded():
+    """Called first by the engine's entry points and by the pool's start. In a worker importing an
+    unguarded script, stop that worker at once with UNGUARDED_EXIT. A SystemExit, not an exception:
+    no broad handler between here and the script can take it for a failure of geometry and go on
+    (2026-12-04: the pool's start swallowed Python's own RuntimeError for this, fell back to one core,
+    and every worker ran a 90-minute timing again). The parent sees the code and raises
+    UnguardedScript as a programming error (workers._start, workers.get)."""
+    if bootstrapping():
+        sys.stderr.write("stl2curves: " + UNGUARDED + "\n")
+        sys.stderr.flush()
+        raise SystemExit(UNGUARDED_EXIT)
 
 
 def kind(e):
@@ -207,6 +247,14 @@ def reset():
     path = _own_file[0]
     if path:
         _remove(path)
+
+
+def put_back(rows):
+    """Faults recorded while a part was read ahead (collected(), in a round of its own: stages.Ahead), recorded again in the
+    conversion that takes up what that round found, so that its result tells of them."""
+    for row in rows or ():
+        if (row["type"], row["file"], row["line"]) not in _found:       # (a run started again in the same process still has them)
+            _store(dict(row))
 
 
 def collected():

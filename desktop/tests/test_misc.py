@@ -1,5 +1,6 @@
 """Settings, preview files, version, and the window itself."""
 import os
+import re
 import struct
 
 import numpy as np
@@ -20,11 +21,27 @@ def test_version_matches_version_file():
         assert fh.read().strip() == __version__
 
 
+def test_every_version_number_is_the_same():
+    """Six files hold the version. The engine's two are in every report and log; by the plug-ins' two the app sees that an
+    installed copy is older than its own, so one left behind means that nobody is offered the new plug-in."""
+    def read(name, pattern):
+        with open(os.path.join(ROOT, *name.split("/")), encoding="utf-8") as fh:
+            return re.search(pattern, fh.read(), re.M).group(1)
+    whole = read("VERSION", r"\A(\S+)")
+    found = {n: read(n, r'^__version__ = "([^"]+)"')
+             for n in ("desktop/mmm_app/version.py", "engine/mmm/__init__.py", "engine/mms2c/__init__.py")}
+    assert found == dict.fromkeys(found, whole)
+    # (a test build's ending, 5.0.0-test.1, isn't written into the plug-ins)
+    found = {"Fusion": read("fusion_addin/MeshMixS2C/MeshMixS2C.manifest", r'"version": "([^"]+)"'),
+             "FreeCAD": read("freecad_addon/MeshMixS2C/package.xml", r"<version>([^<]+)</version>")}
+    assert found == dict.fromkeys(found, whole.split("-")[0])
+
+
 def test_settings_defaults_and_persistence(qapp, tmp_path):
     path = str(tmp_path / "s.ini")
     s = Settings(QSettings(path, QSettings.Format.IniFormat))
     assert (s.preset, s.quality, s.subfolderName, s.splitParts, s.parallelJobs, s.checkUpdates) == \
-        ("auto", 0.7, "STEP Files", True, 2, True)
+        ("cad", 0.7, "STEP Files", True, 2, True)
     changed = []
     s.changed.connect(changed.append)
     s.preset = "smooth"
@@ -44,7 +61,7 @@ def test_settings_ignore_bad_values(qapp, tmp_path):
                  "unit": "furlong", "maxFaces": "x"}.items():
         q.setValue(k, v)
     s = Settings(q)
-    assert (s.preset, s.quality, s.replaceExisting, s.parallelJobs, s.unit, s.maxFaces) == ("auto", 0.7, False, 1, "mm", 0)
+    assert (s.preset, s.quality, s.replaceExisting, s.parallelJobs, s.unit, s.maxFaces) == ("cad", 0.7, False, 1, "mm", 0)
 
 
 def write_preview(path, P, I, L=(), N=None, C=None):
@@ -80,19 +97,151 @@ def test_preview_mesh_rejects_damaged_files(tmp_path):
     assert PreviewMesh.load(str(tmp_path / "missing.mmmp")) is None
 
 
-@pytest.fixture
-def window(qapp, tmp_path, monkeypatch):
-    monkeypatch.setenv("MMM_SETTINGS_FILE", str(tmp_path / "window.ini"))
-    from mmm_app import theme
-    from mmm_app.main_window import MainWindow
+def add_kinds(path, faces, kinds):
+    """The block the engine adds after a result's preview: how many faces of each kind, and each vertex's kind."""
+    with open(path, "ab") as fh:
+        fh.write(b"KIND" + struct.pack("<I", len(faces)))
+        fh.write(np.asarray(faces, np.uint32).tobytes() + np.asarray(kinds, np.uint8).tobytes())
 
-    s = Settings()
-    qapp.setStyleSheet(theme.stylesheet())
-    w = MainWindow(s)
-    w.show()
-    yield w
-    w.updating = True  # skip the "quit without exporting" question
-    w.close()
+
+def test_preview_mesh_reads_the_kinds_of_surface(tmp_path):
+    from mmm_app.viewport import KINDS
+
+    p = tmp_path / "kinds.mmmp"
+    write_preview(p, [0, 0, 0, 1, 0, 0, 0, 2, 3], [0, 1, 2])
+    # 2 flat faces, 5 fillets, 1 thread; the three vertices are on a flat, a fillet and a thread
+    add_kinds(p, [2, 0, 0, 0, 0, 5, 1, 0, 0], [0, 5, 6])
+    m = PreviewMesh.load(str(p))
+    assert m.legend() == [("Fillet", KINDS[5][2], 5), ("Flat", KINDS[0][2], 2), ("Thread or helix", KINDS[6][2], 1)]
+    colors = m.kind_colors()
+    assert colors.shape == (3, 4) and colors.dtype == np.uint8
+    assert [tuple(c[:3]) for c in colors] == [tuple(int(round(v * 255)) for v in KINDS[k][2]) for k in (0, 5, 6)]
+
+
+def test_preview_mesh_without_kinds_has_no_legend(tmp_path):
+    """An input mesh's preview, or a result from an older engine: no kinds, so no legend and no colors by type."""
+    p = tmp_path / "plain.mmmp"
+    write_preview(p, [0, 0, 0, 1, 0, 0, 0, 2, 3], [0, 1, 2])
+    m = PreviewMesh.load(str(p))
+    assert m.legend() == [] and m.kind_colors() is None
+    # a block cut short is left out; the rest of the preview still loads
+    add_kinds(p, [1, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0])
+    p.write_bytes(p.read_bytes()[:-2])
+    m = PreviewMesh.load(str(p))
+    assert m is not None and m.vertex_count == 3 and m.kind_colors() is None
+
+
+def test_a_kind_from_a_newer_engine_is_shown_as_other(tmp_path):
+    from mmm_app.viewport import KINDS
+
+    p = tmp_path / "newer.mmmp"
+    write_preview(p, [0, 0, 0, 1, 0, 0, 0, 2, 3], [0, 1, 2])
+    add_kinds(p, [1] + [0] * (len(KINDS) - 1) + [4], [0, len(KINDS), len(KINDS)])
+    m = PreviewMesh.load(str(p))
+    assert ("Other", KINDS[-1][2], 4) in m.legend()
+    assert tuple(m.kind_colors()[1][:3]) == tuple(int(round(v * 255)) for v in KINDS[-1][2])
+
+
+def test_the_colors_button_offers_both_colorings(window, meshes):
+    """One named button in the STEP view: one color, by kind of surface, or every face its own; one of them is on."""
+    m, s, jp = window.model, window.settings, window.preview.preview
+    m.add([meshes["one.stl"]])
+    assert wait_until(lambda: m.jobs[0].status == JobStatus.READY)
+    m.convert_all()
+    assert wait_until(lambda: m.is_idle)
+    m.select(m.jobs[0].id)
+    assert wait_until(lambda: jp.colors_btn.isVisible())
+    assert jp.colors_btn.text() == "Colors" and not jp.colors_btn.isChecked()
+
+    def on():
+        return [a.text() for a in jp.colors_menu().actions() if a.isChecked()]
+
+    def pick(name):
+        next(a for a in jp.colors_menu().actions() if a.text() == name).trigger()
+
+    assert [a.text() for a in jp.colors_menu().actions()] == ["One color", "By kind of surface", "Every face its own"]
+    assert on() == ["One color"]
+    pick("By kind of surface")
+    assert (s.colorFaces, s.colorByType) == (False, True) and on() == ["By kind of surface"] and jp.colors_btn.isChecked()
+    pick("Every face its own")
+    assert (s.colorFaces, s.colorByType) == (True, False) and on() == ["Every face its own"] and jp.colors_btn.isChecked()
+    pick("One color")
+    assert (s.colorFaces, s.colorByType) == (False, False) and not jp.colors_btn.isChecked()
+    jp.set_mode("mesh") if hasattr(jp, "set_mode") else jp.segment.set_index(0, emit=True)
+    assert wait_until(lambda: not jp.colors_btn.isVisible())
+
+
+def test_the_mac_app_offers_and_asks_the_same():
+    """The two apps are written apart: the presets with their words, the size up to which the unit is asked, and what a custom
+    tolerance is measured in are held together here."""
+    import re
+
+    from mmm_app.model import ASK_UNIT_BELOW, MM
+    from mmm_app.settings import PRESETS
+
+    with open(os.path.join(ROOT, "app", "Sources", "Models.swift"), encoding="utf-8") as fh:
+        swift = fh.read()
+    assert re.search(r"enum Preset: .*?\{\s*case (.*?)\n", swift, re.S).group(1).split(", ") == [p.value for p in PRESETS]
+    for p in PRESETS:
+        assert f'return "{p.title}"' in swift and f'return "{p.subtitle}"' in swift
+    assert float(re.search(r"askUnitBelow = ([\d.]+)", swift).group(1)) == ASK_UNIT_BELOW
+    units = dict(re.findall(r"\.(\w+): ([\d.]+)", re.search(r"millimeters: \[OutputUnit: Double\] = \[(.*?)\]", swift).group(1)))
+    assert {k: float(v) for k, v in units.items()} == MM
+    assert "String(s.customTolerance * typed / own)" in swift
+
+
+def test_reverse_scroll_to_zoom(window):
+    """Settings > Controls: scrolling up zooms in, or out when it is reversed; the setting counts at once."""
+    from PySide6.QtCore import QPoint
+
+    class Up:
+        def angleDelta(self):
+            return QPoint(0, 120)
+
+        def accept(self):
+            pass
+
+    vp, s = window.preview.preview.viewport, window.settings
+    vp.size, vp.dist = 100.0, 100.0
+    assert not s.reverseZoom
+    vp.wheelEvent(Up())
+    closer = vp.dist
+    s.reverseZoom = True
+    vp.wheelEvent(Up())
+    assert closer < 100.0 and vp.dist == pytest.approx(100.0)
+
+
+def test_the_hint_for_a_sculpted_shape(window, meshes):
+    m, s, jp = window.model, window.settings, window.preview.preview
+    m.add([meshes["sculpt.stl"], meshes["one.stl"]])
+    assert wait_until(lambda: all(j.status == JobStatus.READY and j.hint_task is None for j in m.jobs))
+    sculpt, part = m.jobs
+    m.select(part.id)
+    assert wait_until(lambda: jp.job is part) and not jp.hint_card.isVisible()
+    m.select(sculpt.id)
+    assert wait_until(lambda: jp.hint_card.isVisible())
+    assert jp.hint_text.text() == "This looks like a sculpture or a rough scan: Smooth may suit it better."
+    jp.hint_btn.click()
+    assert sculpt.preset_choice == "smooth" and s.preset == "cad" and part.preset_choice is None
+    assert wait_until(lambda: jp.hint_text.text() == "This file is converted with Smooth.") and jp.hint_btn.text() == "Use CAD"
+    jp.hint_btn.click()
+    assert sculpt.preset_choice is None and wait_until(lambda: jp.hint_btn.text() == "Use Smooth")
+    jp.hint_close.click()
+    assert wait_until(lambda: not jp.hint_card.isVisible())
+
+
+def test_two_presets_and_what_moved_in_the_settings(window):
+    from PySide6.QtWidgets import QLabel
+
+    panel = window.settings_panel
+    assert [c.preset.title for c in panel.preset_cards] == ["CAD", "Smooth"]
+    assert list(window.preset_actions) == ["cad", "smooth"]
+    assert not hasattr(panel, "repair")
+    inside = [w.text() for w in panel.adv_body.findChildren(QLabel)]
+    assert "Units" in inside and "Mesh repair" not in inside
+    assert panel.unit.currentData() == "mm"
+    # nothing in the panel names what was taken out
+    assert not [w.text() for w in panel.findChildren(QLabel) if "Mesh repair" in w.text() or w.text() == "Auto"]
 
 
 def test_window_full_flow(window, meshes, tmp_path):
@@ -292,16 +441,26 @@ def test_fine_detail_mac_app_matches():
     assert const("warnRatio") == detail.WARN_RATIO
 
 
-def test_a_saved_precise_setting_becomes_auto(qapp, tmp_path):
-    # (Precise is retired: someone who had it chosen must get Auto, not an error)
-    from PySide6.QtCore import QSettings
-
-    from mmm_app.settings import Settings, preset_title
+@pytest.mark.parametrize("stored", ["auto", "precise", "exact", "smooth", "cad"])
+def test_a_preset_an_older_app_stored(qapp, tmp_path, stored):
+    """The app has two presets: whatever else a version before 5.0.0 stored (Auto for nearly everybody) becomes CAD."""
+    from mmm_app.settings import PRESETS, Settings, preset_title
 
     store = QSettings(str(tmp_path / "old.ini"), QSettings.Format.IniFormat)
-    store.setValue("preset", "precise")
-    assert Settings(store).preset == "auto"
+    store.setValue("preset", stored)
+    assert [p.value for p in PRESETS] == ["cad", "smooth"]
+    assert Settings(store).preset == ("smooth" if stored == "smooth" else "cad")
     assert preset_title("precise") == "Precise"     # (a result an older engine reported still reads rightly)
+
+
+@pytest.mark.parametrize("stored", ["off", "aggressive", "auto"])
+def test_a_stored_mesh_repair_is_ignored(qapp, tmp_path, stored):
+    from mmm_app.settings import Settings
+
+    store = QSettings(str(tmp_path / "old.ini"), QSettings.Format.IniFormat)
+    store.setValue("repair", stored)
+    s = Settings(store)
+    assert "repair" not in s.fields() and not hasattr(s, "repair")
 
 
 def test_fine_detail_estimate():
@@ -332,9 +491,8 @@ def test_fine_detail_warning_in_panel(window, meshes):
     s.quality = 0.7
     assert panel.detail_warning.isHidden()
     s.quality = 1.0
-    for preset in ("cad", "auto"):                      # the quality comes from the size there
-        s.preset = preset
-        assert panel.detail_warning.isHidden()
+    s.preset = "cad"                                    # the quality comes from the size there
+    assert panel.detail_warning.isHidden()
     s.preset = "smooth"
     assert not panel.detail_warning.isHidden()
     m.remove(next(j for j in m.jobs if "dense" in j.path))
@@ -342,42 +500,23 @@ def test_fine_detail_warning_in_panel(window, meshes):
 
 
 def test_quality_slider_only_for_smooth(window, meshes):
-    """CAD and Auto take the quality from each file's size and hide the slider
+    """CAD takes the quality from each file's size and hides the slider
     (the owners, 2026-11-01); Smooth shows it and uses it for every file."""
     m, s, panel = window.model, window.settings, window.settings_panel
     s.quality = 0.4
     m.add([meshes["dense_sculpt.stl"]])
     assert wait_until(lambda: all(j.status == JobStatus.READY for j in m.jobs))
     m.select(m.jobs[0].id)
-    for preset in ("auto", "cad"):
-        s.preset = preset
-        panel.refresh()
-        assert panel.quality_card.isHidden()
-        assert s.quality_for(m.jobs[0].triangles) == 0.6
+    s.preset = "cad"
+    panel.refresh()
+    assert panel.quality_card.isHidden()
+    assert s.quality_for(m.jobs[0].triangles) == 0.6
     s.preset = "smooth"
     panel.refresh()
     assert not panel.quality_card.isHidden() and panel.slider.value() == 400
     panel.slider.setValue(250)
     assert s.quality == 0.25 and s.quality_for(m.jobs[0].triangles) == 0.25
     assert panel.quality_word.text() == "Fast"
-
-
-def test_auto_used_mark_only_for_auto_runs(window, meshes):
-    m, s, panel = window.model, window.settings, window.settings_panel
-    s.preset = "cad"
-    m.add([meshes["one.stl"]])
-    assert wait_until(lambda: m.jobs and m.jobs[0].status == JobStatus.READY)
-    m.select(m.jobs[0].id)
-    m.convert_all()
-    assert wait_until(lambda: m.jobs[0].status == JobStatus.DONE)
-    s.preset = "auto"
-    panel.refresh()
-    assert not any(c.auto_picked for c in panel.preset_cards)
-    m.reconvert(m.jobs[0])
-    assert wait_until(lambda: m.jobs[0].status == JobStatus.DONE)
-    panel.refresh()
-    assert [c.preset.value for c in panel.preset_cards if c.auto_picked] == ["cad"]
-
 
 
 def test_choosing_the_valid_version(window, meshes):
@@ -434,3 +573,12 @@ def test_open_window_starts_in_the_last_folder(settings, tmp_path):
     assert MainWindow._last_dir(fake) == str(tmp_path / "other")
     fake.model.selected_job = None
     assert MainWindow._last_dir(fake) == os.path.expanduser("~")
+
+
+def test_the_window_fits_the_screen_at_its_first_start():
+    from mmm_app.main_window import start_size
+
+    assert start_size(1920, 1032) == (1280, 780)
+    w, h = start_size(1280, 672)        # (1920 x 1080 at 150%, less the taskbar)
+    assert w <= 1280 and h + 32 <= 672
+    assert start_size(1000, 500) == (1080, 640)     # (never under what the window needs)

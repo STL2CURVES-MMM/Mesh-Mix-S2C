@@ -29,13 +29,13 @@ struct CreditsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
+        VStack(alignment: .leading, spacing: Theme.edge) {
+            HStack(alignment: .top, spacing: Theme.edge) {
                 Image(systemName: "heart")
                     .font(.system(size: 26, weight: .light))
                     .foregroundStyle(settings.accent.color)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Credits").font(.system(size: 15, weight: .bold))
+                    Text("Credits").font(.system(size: 16, weight: .bold))
                     Text("Thank you to everyone who makes Mesh Mix-S2C possible.")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.textDim)
@@ -43,10 +43,10 @@ struct CreditsView: View {
                 }
             }
             SectionLabel(text: "Made by")
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Theme.pad) {
                 ForEach(Credits.makers, id: \.name) { m in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(m.name).font(.system(size: 12.5, weight: .semibold))
+                        Text(m.name).font(.system(size: 13, weight: .semibold))
                         Text(m.what).font(.system(size: 11)).foregroundStyle(Theme.textDim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -84,7 +84,7 @@ struct CreditsView: View {
                 .fixedSize()
             }
         }
-        .padding(20)
+        .padding(Theme.edge)
         .frame(width: 440)
         .background(Theme.panel)
         .foregroundStyle(Theme.text)

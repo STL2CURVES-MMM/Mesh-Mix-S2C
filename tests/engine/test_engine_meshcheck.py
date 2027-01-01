@@ -320,3 +320,35 @@ def test_touching_parts_report_keeps_its_list_short():
     names = [f"Body{i}" for i in range(334)]
     issue = touching_issue([list(range(334))], names, "ask")
     assert "and 326 more" in issue["problem"] and "Body8," not in issue["problem"]
+
+
+def test_a_merging_says_how_many_solids_it_gave():
+    """15 pieces of a mount were "merged into one solid", and the file had three."""
+    pair = CASES["overlap"]
+    for T, said in ((pair, "one solid"), (np.concatenate([pair, pair + [100, 0, 0]]), "2 solids")):
+        bodies, _, issues = meshcheck.prepare_part(T, "auto", True, NULL, True)
+        assert [i["result"] for i in issues] == [f"Merged them into {said}."] and len(bodies) == len(T) // len(pair)
+    say = lambda *a: meshcheck.touching_issue([[0, 1], [2, 3]], list("ABCD"), "merge", *a)
+    assert say()["result"] == "Merged them into one solid." and say(2, 2)["result"] == "Merged them into 2 solids." and say(2, 2)["status"] == "fixed"
+    assert "1 of 2 places" in say(1, 1)["result"] and say(1, 1)["status"] == "not_fixed"
+
+
+@pytest.mark.parametrize("unit, stated", [(None, "millimeter"), ("in", "inch"), ("cm", "centimeter"), ("m", "meter")])
+def test_a_fixed_mesh_states_the_unit_its_numbers_are_in(tmp_path, unit, stated):
+    import zipfile
+
+    from mmm import cli, threemf
+
+    bodies, _, _ = meshcheck.prepare_part(CASES["overlap"], "auto", True, NULL, True)
+    src, out, again = str(tmp_path / "a.stl"), str(tmp_path / "fixed.3mf"), str(tmp_path / "again.3mf")
+    write_stl(src, bodies)
+    size = np.ptp(np.concatenate([s.V for b in bodies for s in b]), axis=0)
+    told = ["--unit", unit] if unit else []
+    assert cli.main(["fix", src, "-o", out, "--json", *told]) == 0
+    with zipfile.ZipFile(out) as z:
+        assert f'unit="{stated}"' in z.read("3D/3dmodel.model").decode()
+    k = {"millimeter": 1.0, "inch": 25.4, "centimeter": 10.0, "meter": 1000.0}[stated]
+    assert np.ptp(threemf.read_3mf(out)[0].tris.reshape(-1, 3), axis=0) == pytest.approx(size * k, rel=1e-6)
+    # (a 3MF was read in mm, whatever the setting says)
+    assert cli.main(["fix", out, "-o", again, "--json", *told]) == 0
+    assert np.ptp(threemf.read_3mf(again)[0].tris.reshape(-1, 3), axis=0) == pytest.approx(size * k, rel=1e-6)

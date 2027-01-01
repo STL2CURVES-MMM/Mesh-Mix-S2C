@@ -1,3 +1,9 @@
+# Modified 2026-12-29 (with EFF_THREAD_FIND=1, off by default): a motion's landed points are kept while its lead and axis are corrected (threadfind.py).
+# Modified 2026-12-29 (with DESIGN_THREAD_NAMES=1, which follows DESIGN_THREAD_PLACED): name takes the size from the standard tables (threadnames.py).
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): a motion sharpened ahead (EFF_SHARPEN_AHEAD) is
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-14 (report-only; the same output): find tells its caller how many motions
+# screws.motions returned (told), so the body's case can record the thread pass's own answer.
 # Modified 2026-11-24 (profile surfaces; with EFF_SHARPEN_AHEAD=1, the same output): find sharpens every found motion on the worker pool at once (_sharpen_ahead), _read taking them in order.
 """Screw threads: helical surfaces rebuilt exactly.
 
@@ -25,7 +31,9 @@ import os
 
 import numpy as np
 
+from . import threadfind, threadnames
 from .accuracy import scale
+from mmm import keptcheck
 ACCURACY = scale("threads")
 
 MIN_FACETS = 30        # a thread has at least this many facets
@@ -435,18 +443,25 @@ class CurveFlank(Flank):
         return s, off, (z - zp) / h.pitch
 
 
-def find(mesh, candidates):
+def find(mesh, candidates, told=None):
     """[(Helical, facets)] for the threads among the candidate facets. The motion and the profile come from the whole
-    surface, whatever made the mesh (screws.py). Only the facets a thread takes are limited to the candidates."""
+    surface, whatever made the mesh (screws.py). Only the facets a thread takes are limited to the candidates. told: a dict
+    that gets "motions", the number of motions screws.motions returned (None when there were too few candidates to look)."""
     from . import screws
     pool = np.asarray(candidates)
+    if told is not None:
+        told["motions"] = None
     if len(pool) < MIN_FACETS:
         return []
     V, F = np.asarray(mesh.pts, float), np.asarray(mesh.tris)
     S, rows = screws.motions(V, F)
+    if told is not None:
+        told["motions"] = len(rows)
     found = []
     ahead = _sharpen_ahead(S, rows) if _SHARPEN_AHEAD and len(rows) >= 2 else None
     for i, r in enumerate(rows):
+        if keptcheck.ON and ahead is not None and ahead[i] is not None:
+            keptcheck.same("threads sharpened ahead", ahead[i], _sharpened(S, V, F, r), f"motion {i}")
         got = _read(mesh, pool, V, F, S, r, sharp=None if ahead is None else ahead[i])
         if got is None:
             continue
@@ -507,7 +522,9 @@ def _read(mesh, pool, V, F, S, r, sharp=None):
     further off it than the profile's own tolerance, the better of the two kept; and a reading on part of a circle kept only if its
     profile repeats from turn to turn."""
     from . import screws
-    got = _model_of(mesh, pool, V, F, S, *(sharp if sharp is not None else _sharpened(S, V, F, r)))
+    sharp = sharp if sharp is not None else _sharpened(S, V, F, r)
+    held = sharp[1] if threadfind.ON else None          # (the landed points, asked of the mesh once)
+    got = _model_of(mesh, pool, V, F, S, *sharp)
     if got is None:
         return None
     used = r
@@ -523,7 +540,7 @@ def _read(mesh, pool, V, F, S, r, sharp=None):
     if drift > PROFILE_TOL:
         a2 = thread.a + (float(np.asarray(r["a"], float) @ d) - float(np.asarray(thread.a, float) @ d)) * d
         r2 = dict(r, c=d, a=a2, lead=thread.lead)
-        again = _model_of(mesh, pool, V, F, S, *_sharpened(S, V, F, r2))
+        again = _model_of(mesh, pool, V, F, S, *(_sharpened(S, V, F, r2) if held is None else (r2, held)))
         if again is not None and _in_pieces(mesh, again) > _in_pieces(mesh, got):
             got, used = again, r2
     # (a thread is one tooth over and over: where two of its turns cover the same stretch of the lead they read the same radius. A
@@ -533,8 +550,12 @@ def _read(mesh, pool, V, F, S, r, sharp=None):
     # most; the false 0-19%, and the greaser's turns 12% apart. Under one turn a reading can't repeat, and isn't taken: every such
     # reading in all our runs was false, but a true lug or a short segment of a partial thread would be lost)
     if float(r.get("sc", 1.0)) < 1.0:
-        X = screws.landed(S, V, F, used)
+        X = screws.landed(S, V, F, used) if held is None else held
         share, spread = (0.0, None) if X is None else _repeats(got[0], X)
+        if threadfind.ON and share < REPEAT_SHARE and X is not None:
+            # (few points spread over many turns: asked again on all of them)
+            X = threadfind.all_landed(S, V, F, used)
+            share, spread = (0.0, None) if X is None else _repeats(got[0], X)
         if share < REPEAT_SHARE or spread is None or spread > REPEAT_SPREAD:
             return None
     return got
@@ -572,6 +593,10 @@ def _sharpened(S, V, F, r):
     leads = L0 * (1 + np.linspace(-SHARPEN_SPAN, SHARPEN_SPAN, SHARPEN_COARSE))
     th = np.array([_thickness(X, r, L) for L in leads])
     i = int(np.argmin(th))
+    if threadfind.ON and i in (0, SHARPEN_COARSE - 1):
+        further = threadfind.lead_beyond(lambda L: _thickness(X, r, L), r, SHARPEN_SPAN, SHARPEN_COARSE)
+        if further is not None:
+            leads, i = np.array([further - (leads[1] - leads[0]), further]), 1
     if i in (0, SHARPEN_COARSE - 1):
         return r, X                         # (least at the span's edge: no minimum within it)
     step = leads[1] - leads[0]
@@ -587,7 +612,8 @@ def _sharpened(S, V, F, r):
         return r, X
     if SHARPEN_LANDS and not _lands_as_read(S, V, F, r, float(best)):
         return r, X
-    return dict(r, lead=float(best)), None
+    # (threadfind: they lie on the mesh, and are the thread's at either lead)
+    return dict(r, lead=float(best)), (X if threadfind.ON else None)
 
 
 def _lands_as_read(S, V, F, r, lead):
@@ -635,6 +661,8 @@ def _thickness(X, r, lead):
     rho, z0, _ = m.local(X)
     nb = screws.COLUMNS_PER_LEAD
     col = np.minimum((z0 / lead * nb).astype(np.int64), nb - 1)
+    if threadfind.ON:
+        return threadfind.thickness(rho, col, screws.MIN_IN_COLUMN)
     order = np.argsort(col, kind="stable")
     _, starts = np.unique(col[order], return_index=True)
     bounds = np.r_[starts, len(order)]
@@ -1112,6 +1140,8 @@ METRIC_PITCHES = (0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75, 0.8, 1.0
 
 def name(thread):
     """The thread in plain words, e.g. "M12 x 1.5, right-hand, external"."""
+    if threadnames.ON:
+        return threadnames.of_model(thread).words
     major = 2 * thread.outer
     lead = thread.lead
     tpi = 25.4 / lead

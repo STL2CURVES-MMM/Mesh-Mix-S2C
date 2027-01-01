@@ -1,3 +1,5 @@
+# Modified 2026-12-30: fix --unit, the unit a fixed mesh saved as a 3MF states.
+# Modified 2026-12-29 (with DESIGN_THREAD_NAMES=1, which follows DESIGN_THREAD_PLACED): --threads real|plain (threadnames.py).
 """Command line interface.
 
     mmm-engine convert INPUT [-o OUTPUT] [--preset auto|exact|cad|smooth] ...
@@ -5,6 +7,7 @@
 """
 # Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
 # Modified 2026-11-04: messages and file metadata users see name the current program (Mesh Mix-S2C).
+# Modified 2026-12-31: with EFF_POOL_SMALL=1 the command asks for worker processes on small meshes too, as merged.main does (the apps start the engine here).
 # Modified 2026-10-26 for the stl2curves merged engine: the error messages are one
 # function, failure(), which mms2c/merged.py's command line shares, and they cover
 # the path and option checks (pipeline.PathError, pipeline.OptionError).
@@ -16,6 +19,7 @@
 import argparse
 # Modified 2026-11-02: broad handlers call faults.caught.
 from . import faults
+from mms2c import threadnames
 import json
 import os
 import sys
@@ -71,7 +75,9 @@ def _fix(args, rep):
         parts = []
         for p, name in enumerate(info.part_names):
             parts.append((name, [b for b, bp in zip(bodies, info.body_part) if bp == p]))
-        write_3mf(out, parts)
+        # (a 3MF states its own unit, and the reader made its numbers mm; every other file's are in the unit the user chose. Always "millimeter", a fixed mesh in
+        # inches opened 25.4 times too small)
+        write_3mf(out, parts, "mm" if args.input.lower().endswith(".3mf") else args.unit)
     else:
         write_stl(out, bodies)
     rep.result({"output": out, "file_size": os.path.getsize(out), "triangles": info.triangles,
@@ -124,6 +130,11 @@ def _inspect(args, rep):
             V, F = _preview_mesh(V, F)
         stepio.export_mesh_preview(V, F, args.preview)
     rep.result(d)
+    if args.suits:
+        # (after the result: whoever asked has the file by now and needn't wait. 0.01 to 11 s on the test models, 37 s on
+        # 1.1 million triangles)
+        from .pipeline import suiting_preset
+        rep.suits(suiting_preset(bodies))
 
 
 def _merged(args):
@@ -157,6 +168,8 @@ def main(argv=None):
     c.add_argument("--part-output", action="append", default=[], help="with --split: output file for part 1, 2, ... (repeat)")
     c.add_argument("--part-preview", action="append", default=[], help="with --split: preview file for part 1, 2, ... (repeat)")
     c.add_argument("--json", action="store_true", help="JSON-lines progress on stdout")
+    if threadnames.ON:
+        threadnames.option(c)
     c.add_argument("--engine", default="merged", choices=["merged", "mmm"],
                    help="merged: stl2curves' features and this engine's CAD build, for Auto and CAD on an STL "
                         "(the default); mmm: this engine's own pipeline")
@@ -172,6 +185,8 @@ def main(argv=None):
     x.add_argument("--repair", default="auto", choices=["off", "auto", "aggressive"])
     x.add_argument("--keep-debris", action="store_true")
     x.add_argument("--layout", default="parts", choices=["parts", "plate"])
+    x.add_argument("--unit", default="mm", choices=["mm", "cm", "m", "in", "um", "ft"],
+                   help="what one unit of the file is, stated in a fixed .3mf (a 3MF states its own)")
     x.add_argument("--merge-overlaps", action="store_true")
     x.add_argument("--touching-parts", default="ask", choices=TOUCHING)
     x.add_argument("--json", action="store_true")
@@ -185,6 +200,7 @@ def main(argv=None):
     i.add_argument("--layout", default="parts", choices=["parts", "plate"])
     i.add_argument("--preview", default=None)
     i.add_argument("--part-previews", default=None, help="folder for one preview per 3MF part")
+    i.add_argument("--suits", action="store_true", help="say which preset suits the file too, in an event of its own after the result")
     i.add_argument("--json", action="store_true")
 
     sub.add_parser("version")
@@ -228,6 +244,10 @@ def main(argv=None):
             return 0
         from .pipeline import Options, convert
 
+        if argv is None and args.preset in ("auto", "cad"):     # (the command line, not a script calling main; in the apps only these two go to the merged engine)
+            from mms2c.convert import small_meshes_too
+
+            small_meshes_too()
         out = args.output or os.path.splitext(args.input)[0] + ".step"
         opts = Options(
             preset=args.preset,
@@ -245,6 +265,7 @@ def main(argv=None):
             part_previews=args.part_preview,
             merge_overlaps=args.merge_overlaps,
             touching_parts=args.touching_parts,
+            threads=getattr(args, "threads", None),
         )
         if _merged(args):
             from mms2c import merged

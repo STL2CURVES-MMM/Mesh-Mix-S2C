@@ -13,16 +13,22 @@ the cell and is trimmed by the cell's boundary edges, exactly like a
 reverse-engineered CAD surface.
 """
 import heapq
+# Modified 2026-12-29 (for the freeform cells of quicksweep.py alone): a cell's inner points may be lifted off flat triangles to where a round
+# surface through their corners passes (bow: freeform.fit_cell, cad.fit_freeform_cells).
+# Modified 2026-12-29 (with EFF_SMOOTH_ARRAYS=1, standing on since 2026-12-31, speed only): the walk over triangles in compiled code (smootharrays.py), a cell's
+# three solves on one factoring, lists where a loop read arrays one number at a time. With EFF_SMOOTH_NEAR=1, off by default, a point's distance to a cell's surface by Newton's method.
+import os
 # Modified 2026-11-27 (Freeform Face): fit_cell holds its long-triangle samples to LONG_SAMPLE_BUDGET (_long_step).
 # 00000071 mount_PETG asked for 4.6e8 samples in one cell (54.8 GiB) and the MemoryError ended the whole file.
 # Modified 2026-11-04: a cell is held along long triangles (fit_cell, stl2curves freeform._long_samples).
 # Modified 2026-11-02: broad handlers call faults.caught.
 from . import faults
+from . import smootharrays
 
 import numpy as np
 from scipy import sparse
 from scipy.interpolate import BSpline
-from scipy.sparse.linalg import lsqr, spsolve
+from scipy.sparse.linalg import lsqr, splu, spsolve
 
 from OCP.Geom import Geom_BSplineSurface
 from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
@@ -104,10 +110,30 @@ def _is_disk(F, faces, nb):
     return steps == len(bf)
 
 
+ARRAYS = os.environ.get("EFF_SMOOTH_ARRAYS", "0") == "1"   # speed only, every number the same (2026-12-29; standing on since 2026-12-31)
+NEAR = os.environ.get("EFF_SMOOTH_NEAR", "0") == "1"       # speed only, a last digit can move (2026-12-29, off by default)
+
+
+def _farthest_apart(walk, k):
+    """The k seeds _geodesic_split takes and which of them each triangle belongs to (None: the old loop has to be asked)."""
+    if not walk.ready:
+        return None
+    seeds = [0]
+    for i in range(k):
+        d = walk.distances(seeds)
+        d[~np.isfinite(d)] = -1
+        seeds = seeds[:i] + [int(np.argmax(d))]      # (the first, found from an arbitrary triangle, replaces it)
+    return walk.nearest(seeds)
+
+
 def _geodesic_split(faces, cen, nb, k=2):
     """Split ``faces`` into k parts with farthest point seeds and a multi
     source Dijkstra over face adjacency."""
     faces = np.asarray(faces)
+    if ARRAYS:
+        owner = _farthest_apart(smootharrays.Walk(faces, cen, nb), k)
+        if owner is not None:
+            return [p for p in [faces[owner == si] for si in range(k)] + [faces[owner < 0]] if len(p)]
     member = {int(f): i for i, f in enumerate(faces)}
     n = len(faces)
 
@@ -166,6 +192,10 @@ def seeded_partition(faces, seeds, cen, nb):
     n = len(faces)
     dist = np.full(n, np.inf)
     owner = np.full(n, -1)
+    got = smootharrays.Walk(faces, cen, nb).nearest([member[int(sf)] for sf in seeds]) if ARRAYS and len(seeds) and all(int(sf) in member for sf in seeds) else None
+    if got is not None:
+        owner = np.maximum(got, 0)
+        return [faces[owner == si] for si in range(len(seeds))]
     heap = []
     for si, sf in enumerate(seeds):
         i = member.get(int(sf))
@@ -194,6 +224,8 @@ def seeded_partition(faces, seeds, cen, nb):
 
 
 def _components(faces, nb):
+    if ARRAYS and len(faces):
+        return _components_lists(np.asarray(faces, dtype=np.int64), nb)
     faces = list(map(int, faces))
     member = set(faces)
     seen = set()
@@ -210,6 +242,28 @@ def _components(faces, nb):
                 y = int(y)
                 if y >= 0 and y in member and y not in seen:
                     seen.add(y)
+                    comp.append(y)
+                    stack.append(y)
+        out.append(np.array(comp, dtype=np.int64))
+    return out
+
+
+def _components_lists(faces, nb):
+    """_components with every number read out of the arrays at once: the same pieces, each in the same order."""
+    line = faces.tolist()
+    beside = dict(zip(line, nb[faces].tolist()))
+    waiting = set(line)
+    out = []
+    for f in line:
+        if f not in waiting:
+            continue
+        waiting.remove(f)
+        comp = [f]
+        stack = [f]
+        while stack:
+            for y in beside[stack.pop()]:
+                if y in waiting:
+                    waiting.remove(y)
                     comp.append(y)
                     stack.append(y)
         out.append(np.array(comp, dtype=np.int64))
@@ -324,7 +378,12 @@ class FreeformSurface:
         P = np.atleast_2d(P)
         g = self.geom()
         out = np.zeros(len(P))
-        for i, p in enumerate(P):
+        todo = range(len(P))
+        if NEAR and len(P):
+            out, proven = smootharrays.feet(self, np.asarray(P, dtype=float))
+            todo = np.flatnonzero(~proven).tolist()
+        for i in todo:
+            p = P[i]
             pr = GeomAPI_ProjectPointOnSurf(gp_Pnt(*map(float, p)), g)
             if pr.NbPoints():
                 out[i] = pr.LowerDistance()
@@ -368,8 +427,27 @@ def _occ_knots(t):
     return k, m
 
 
-def fit_cell(V, F, faces, n, tol, detail=0.6, max_ctrl=40):
-    """Fit a trimmed bicubic B-spline to a height-field cell."""
+def _lifted(Q, corners, N):
+    """Points Q between corners, moved to where a round surface through the corners passes: half as far as the planes that
+    touch it at the corners lie, in the middle (on a circle the touching line stands off a chord's middle by twice the sag)."""
+    off = np.einsum("tkj,tkj->tk", corners - Q[:, None], N)
+    return Q + 0.5 * (off[:, :, None] * N).mean(axis=1)
+
+
+def _solve_three(M, rhs):
+    """x, y and z on one factoring: spsolve factors by the same routine with the same choices each time. (Column by column, so
+    that each solve runs the very steps it had alone.)"""
+    try:
+        lu = splu(M)
+    except RuntimeError:        # (exactly singular: spsolve answers that in its own way, without raising)
+        return np.column_stack([spsolve(M, rhs[:, k]) for k in range(3)])
+    return np.column_stack([lu.solve(np.ascontiguousarray(rhs[:, k])) for k in range(3)])
+
+
+def fit_cell(V, F, faces, n, tol, detail=0.6, max_ctrl=40, bow=None):
+    """Fit a trimmed bicubic B-spline to a height-field cell. bow (quicksweep.cover): the mesh's normal
+    at each vertex, by which the points taken inside the triangles are lifted to where a round surface through their corners
+    passes; without it they lie on the flat triangles, and where these are coarse the surface follows every facet."""
     e1, e2 = perp_basis(n)
     vid = np.unique(F[faces])
     P = V[vid]
@@ -378,6 +456,9 @@ def fit_cell(V, F, faces, n, tol, detail=0.6, max_ctrl=40):
     samples = [P, tri.mean(1)]
     if len(faces) < 400:
         samples += [(tri[:, 0] + tri[:, 1]) / 2, (tri[:, 1] + tri[:, 2]) / 2, (tri[:, 2] + tri[:, 0]) / 2]
+    if bow is not None:
+        N = bow[F[faces]]
+        samples[1:] = [_lifted(q, tri[:, ks], N[:, ks]) for q, ks in zip(samples[1:], ([0, 1, 2], [0, 1], [1, 2], [2, 0]))]
     S = np.vstack(samples)
     origin = P.mean(0)
     Q = S - origin
@@ -442,7 +523,7 @@ def fit_cell(V, F, faces, n, tol, detail=0.6, max_ctrl=40):
         M = (AtA + lam * DtD).tocsc()
         rhs = A.T @ S
         try:
-            C = np.column_stack([spsolve(M, rhs[:, k]) for k in range(3)])
+            C = _solve_three(M, rhs) if ARRAYS else np.column_stack([spsolve(M, rhs[:, k]) for k in range(3)])
         except Exception as fault:
             faults.caught(fault)
             C = np.column_stack([lsqr(M, rhs[:, k])[0] for k in range(3)])

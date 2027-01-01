@@ -65,7 +65,7 @@ def install():
             "[Desktop Entry]",
             "Type=Application",
             "Name=Mesh Mix-S2C",
-            "GenericName=Mesh to STEP Converter",
+            "GenericName=STL, 3MF and OBJ to STEP Converter",
             "Comment=Convert 3D-printing meshes (STL, 3MF, OBJ, PLY) into editable STEP files",
             f"Exec={_quote(a)} %F",
             f"TryExec={a}",

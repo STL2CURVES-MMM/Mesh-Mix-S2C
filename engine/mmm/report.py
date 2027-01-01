@@ -2,16 +2,24 @@
 
 Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
 Modified 2026-10-25 for the stl2curves merged engine: JSON events carry their time ("t").
+Modified 2026-12-30: the engine's own figures are marked in the log ("own"), and tell_engine says once a run which engine is at work.
 
 The macOS app runs the engine as a subprocess and reads one JSON object per
 line from stdout. When run by hand, messages are printed as plain text.
 """
 import json
+import re
 import sys
 import time
 
+# Log lines that are the engine's own figures, not sentences for the user: they begin with a step's code word (TIER1, STATED), or give a file's or a body's reading.
+# They stay as they are, for whoever reads a report, and their events say "own": true, so that an app can set them apart
+OWN = re.compile(r"[A-Z][A-Z0-9_]{4,}\b|The case: |Body \d+(?: \(.*?\))?: (?:origin|exporter|precision|content|mesh|undecided|not read|chords sag)\b")
+
 
 class Reporter:
+    engine_told = False     # (tell_engine)
+
     def __init__(self, json_mode=False, quiet=False, stream=None):
         self.json_mode = json_mode
         self.stream = stream or sys.stdout
@@ -89,13 +97,17 @@ class Reporter:
             self._emit({"event": "progress", "stage": self._stage, "progress": p})
 
     def log(self, message):
-        self._emit({"event": "log", "message": message})
+        self._emit({"event": "log", "message": message, **({"own": True} if OWN.match(str(message)) else {})})
 
     def warn(self, message):
         self._emit({"event": "warning", "message": message})
 
     def result(self, data):
         self._emit({"event": "result", **data})
+
+    def suits(self, preset):
+        """Which preset suits the file just read, by Auto's own judgement (cli inspect --suits). Comes after the result."""
+        self._emit({"event": "suits", "preset": preset})
 
     def part(self, data):
         """One part of a split conversion is finished (its STEP is written)."""
@@ -115,3 +127,15 @@ class Reporter:
 
 
 NULL = Reporter(json_mode=False, quiet=True)
+
+
+def tell_engine(report):
+    """The log's first line, whatever the preset: the engine's version and the commit it was built from, so that a report shows which build made a file. Once a run:
+    the parts of a split project, and a part converted a second time or without its threads, don't say it again."""
+    if getattr(report, "engine_told", False):
+        return
+    report.engine_told = True
+    from . import __version__, build_id
+
+    b = build_id()
+    report.log(f"Engine {__version__}" + (f" (build {b})" if b else ""))

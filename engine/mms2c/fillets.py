@@ -1,3 +1,7 @@
+# Modified 2026-12-30 (EFF_FILLETS_LARGE, standing on, speed only): on a face with a long border, the border is judged before the search from the other face has cost more than that (_fillet's along_A),
+# and the search ends once it has reached every facet a fillet could start from, at once where there is none: it grows with the mesh and not with its square. (EFF_FILLETS_SHARED, standing on, speed only): the tries are made in the worker processes, each with a note of what it read (fillettries.py).
+# Modified 2026-12-28 (EFF_FILLET_KEEP, standing on, speed only): the corners of a list of facets are kept while the fillets are looked for (_Corners),
+# and where one could start is worked out once a pair, not once for each way the ball can lie.
 """
 Fillets between flat faces, and between a flat face and a curved wall, found the way a
 designer sees them.
@@ -42,10 +46,13 @@ Finely cut pins aren't mistaken for fillets: the faces a fillet joins must be cl
 bigger than the facets of its band.
 """
 import math
+import os
+from collections import OrderedDict
 
 import numpy as np
 
 from . import features as F
+from mmm import keptcheck
 from .accuracy import scale
 ACCURACY = scale("fillets")
 from .features import Revolved
@@ -89,6 +96,60 @@ def _adjacency(mesh):
     return nbrs
 
 
+def _angles():
+    """Cosines: how far from flat two faces meet at most and at least, how near a wall's axis is to square to a face, and to along it."""
+    return (math.cos(math.radians(MAX_ANGLE_DEG)), math.cos(math.radians(MIN_ANGLE_DEG)), math.cos(math.radians(WALL_SQUARE_DEG)),
+            math.sin(math.radians(WALL_SQUARE_DEG)))
+
+
+def _link_lists(mesh, used, is_face, wall_of=None):
+    """What _links asks of each facet, as Python values: it looks at every facet within LINK_RINGS of every face, and numpy's
+    per-item look-ups were most of its 10 s on the instrument body."""
+    return is_face.tolist(), np.where(used, np.inf, mesh.farea).tolist(), wall_of.tolist() if wall_of is not None else None
+
+
+def _links(mesh, nbrs, used, faces, lists, walls=(), pairs=None):
+    """Pairs of flat faces, one of them in `faces`, linked by a band of smaller facets (at most LINK_RINGS of
+    them across), meeting at a real angle, or (where the lists hold walls) of a flat face and a wall
+    square to it or (a cylinder) running along it. pairs: what they are added to, a set unless given."""
+    lo_c, hi_c, square, beside = _angles()
+    face_ok, open_area, wall_at = lists
+    pairs = set() if pairs is None else pairs
+    for A in faces:
+        if used[A]:
+            continue
+        small = mesh.farea[A] / FACE_TO_STRIP
+        seen, frontier = {A}, [A]
+        for _ in range(LINK_RINGS):
+            step = []
+            for g in frontier:
+                for h in nbrs[g]:
+                    if h in seen:
+                        continue
+                    seen.add(h)
+                    if wall_at is None:
+                        if face_ok[h] and lo_c <= mesh.fn[A] @ mesh.fn[h] <= hi_c:
+                            pairs.add((min(A, h), max(A, h)))
+                    elif wall_at[h] >= 0:
+                        X = walls[wall_at[h]]
+                        along = abs(mesh.fn[A] @ X.model.d)
+                        if along >= square or (along <= beside and X.model.line[1] == 0):
+                            pairs.add((A, -1 - int(wall_at[h])))
+                    if open_area[h] <= small:
+                        step.append(h)      # (a band facet: the far face is further on)
+            frontier = step
+            if not frontier:
+                break
+    return pairs
+
+
+def _by_size(mesh, pairs, flats):
+    """[(size, A, B)] of the pairs, the biggest first: a pair of flat faces is as big as its smaller one, a face and a wall as the face."""
+    if flats:
+        return sorted(((min(mesh.farea[A], mesh.farea[B]), A, B) for A, B in pairs), key=lambda x: -x[0])
+    return sorted(((mesh.farea[A], A, B) for A, B in pairs), key=lambda x: -x[0])
+
+
 def find(mesh, regions, taken=None, known=(), walls=()):
     """Fillet features between pairs of flat faces, and between a flat face and a cone or
     cylinder wall (walls: features found so far) on an axis square to it, or a cylinder
@@ -104,49 +165,11 @@ def find(mesh, regions, taken=None, known=(), walls=()):
     # the strips of a fillet).
     is_face = np.zeros(len(mesh.farea), bool)
     is_face[faces] = True
-    lo_c, hi_c = math.cos(math.radians(MAX_ANGLE_DEG)), math.cos(math.radians(MIN_ANGLE_DEG))
-    square = math.cos(math.radians(WALL_SQUARE_DEG))
-    beside = math.sin(math.radians(WALL_SQUARE_DEG))
+    lo_c, hi_c, square, _ = _angles()
 
     def linked(wall_of=None, walls=()):
-        """Pairs of flat faces linked by a band of smaller facets (at most LINK_RINGS of
-        them across), meeting at a real angle, or (with walls) of a flat face and a wall
-        square to it or (a cylinder) running along it; the biggest first (real faces
-        before the strips of a fillet)."""
-        pairs = set()
-        # (Python values for the walk, which looks at every facet within LINK_RINGS of
-        # every face: numpy's per-item look-ups were most of its 10 s on the instrument
-        # body. The tests are the same, in the same order)
-        face_ok, open_area = is_face.tolist(), np.where(used, np.inf, mesh.farea).tolist()
-        wall_at = wall_of.tolist() if wall_of is not None else None
-        for A in faces:
-            if used[A]:
-                continue
-            small = mesh.farea[A] / FACE_TO_STRIP
-            seen, frontier = {A}, [A]
-            for _ in range(LINK_RINGS):
-                step = []
-                for g in frontier:
-                    for h in nbrs[g]:
-                        if h in seen:
-                            continue
-                        seen.add(h)
-                        if wall_of is None:
-                            if face_ok[h] and lo_c <= mesh.fn[A] @ mesh.fn[h] <= hi_c:
-                                pairs.add((min(A, h), max(A, h)))
-                        elif wall_at[h] >= 0:
-                            X = walls[wall_at[h]]
-                            along = abs(mesh.fn[A] @ X.model.d)
-                            if along >= square or (along <= beside and X.model.line[1] == 0):
-                                pairs.add((A, -1 - int(wall_at[h])))
-                        if open_area[h] <= small:
-                            step.append(h)      # (a band facet: the far face is further on)
-                frontier = step
-                if not frontier:
-                    break
-        if wall_of is None:
-            return sorted(((min(mesh.farea[A], mesh.farea[B]), A, B) for A, B in pairs), key=lambda x: -x[0])
-        return sorted(((mesh.farea[A], A, B) for A, B in pairs), key=lambda x: -x[0])
+        """The pairs to try, the biggest first (real faces before the strips of a fillet)."""
+        return _by_size(mesh, _links(mesh, nbrs, used, faces, _link_lists(mesh, used, is_face, wall_of), walls), wall_of is None)
 
     noise = getattr(mesh, "noise", 0.0)
     exact = 2 * F._tol() + 2 * noise
@@ -163,6 +186,9 @@ def find(mesh, regions, taken=None, known=(), walls=()):
             groups[X] = np.r_[X, near[near != X]].astype(int)
         return groups[X][~used[groups[X]]]
 
+    if SHARED:
+        from . import fillettries
+        return fillettries.find(mesh, nbrs, used, faces, known, walls)
     corners = _Corners(mesh)
     skip = mesh.__dict__.get("mirror_skip")
     cache = np.full(len(mesh.farea), -1.0)       # (verdicts on facets, reset after each try)
@@ -184,9 +210,9 @@ def find(mesh, regions, taken=None, known=(), walls=()):
                         continue
                     X = walls[-1 - B]
                     if abs(mesh.fn[A] @ X.model.d) >= square:
-                        sec = _Wall(mesh, A, X, plane_pt, coplanar(A))
+                        sec = _Wall(mesh, A, X, plane_pt, coplanar(A), corners)
                     else:
-                        sec = _Beside(mesh, A, X, plane_pt, coplanar(A))
+                        sec = _Beside(mesh, A, X, plane_pt, coplanar(A), corners)
                         if not lo_c <= sec.meet <= hi_c:
                             continue
                     got = _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache)
@@ -201,7 +227,7 @@ def find(mesh, regions, taken=None, known=(), walls=()):
                         # (each face as its own facet: where a fillet ends in a rounded
                         # corner, the plane carries on past it in other facets, and
                         # where both run alongside is where the fillet's corners are)
-                        sec = _Flat(mesh, X, Y, plane_pt, np.array([X]), np.array([Y]))
+                        sec = _Flat(mesh, X, Y, plane_pt, np.array([X]), np.array([Y]), corners)
                         got = _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache)
                         if got is not None:
                             break
@@ -310,17 +336,101 @@ def _could_join(mesh, A, B, plane_pt):
     return min(width) >= FACE_WIDTH * rough and run >= FACE_LENGTH * rough
 
 
+KEEP = os.environ.get("EFF_FILLET_KEEP", "0") == "1"    # speed only (2026-12-28, standing on): a facet list's corners kept while the fillets are looked for, see _Corners
+LARGE = os.environ.get("EFF_FILLETS_LARGE", "0") == "1"     # speed only (2026-12-30, standing on): see along_A in _fillet
+SHARED = os.environ.get("EFF_FILLETS_SHARED", "0") == "1"   # speed only (2026-12-30, standing on): see fillettries.py
+AT_ONCE = 15                # looked at ring by ring, a facet costs about this many times what it costs in one go over the whole mesh (2.2 and 0.15 us, 2026-12-30): see along_A in _fillet
+KEEP_POINTS = 4000000       # corner points kept at most (24 bytes each: some 100 MB); the ones asked for longest ago go first
+
+
 class _Corners:
-    """Every facet's corners in one array, to look at many facets at once."""
+    """Every facet's corners in one array, to look at many facets at once.
+
+    With EFF_FILLET_KEEP the answers are kept by the list of facets asked about: the same list comes back for every partner
+    of a face and for each way the ball can lie between them. 2026-12-28, ABC 00007066: one face with a long border, its
+    corners sorted anew and its border's gathered anew for each of its partners, took 16 of the 33 s this search takes.
+    The arrays handed out are read by their callers and never written (they are set so)."""
 
     def __init__(self, mesh):
+        self.mesh = mesh
+        self.kept, self.size = OrderedDict(), 0
         self.count = np.array([len(v) for v in mesh.fverts])
         self.start = np.r_[0, np.cumsum(self.count)[:-1]]
         self.ids = np.concatenate(mesh.fverts)
         self.pts = mesh.pts
+        self.borders, self.masks, self.pairs = {}, {}, None
+
+    def border(self, group, nbrs):
+        """(EFF_FILLETS_LARGE) The facets beside this group, in order, and how many neighbours its facets have between them (one of two of
+        them counts twice)."""
+        key = group.tobytes()
+        got = self.borders.get(key)
+        if got is None:
+            around = [nbrs[g] for g in group.tolist()]
+            got = self.borders[key] = (np.array(sorted(set().union(*around) - set(group.tolist())), dtype=int), sum(map(len, around)))
+        return got
+
+    def joined(self, nbrs, ok, start):
+        """(EFF_FILLETS_LARGE) Which facets can be reached from the facets `start` through facets that are ok (start among them): what a
+        search ring by ring reaches, over the whole mesh in one go."""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        if self.pairs is None:
+            many = np.fromiter(map(len, nbrs), np.int64, len(nbrs))
+            a, b = np.repeat(np.arange(len(nbrs)), many), np.fromiter((h for s in nbrs for h in s), np.int64, int(many.sum()))
+            self.pairs = a[a < b], b[a < b]
+        a, b = self.pairs
+        use = ok[a] & ok[b]
+        label = connected_components(coo_matrix((np.ones(int(use.sum()), np.int8), (a[use], b[use])), shape=(len(ok), len(ok))), directed=False)[1]
+        held = np.zeros(len(ok), bool)
+        held[label[start]] = True
+        return held[label] & ok
+
+    def mask(self, side, group):
+        """Which of the mesh's facets are in this group. With EFF_FILLETS_LARGE each side's (0, 1) array is used again for the next pair:
+        a new one, as long as the mesh, for each pair is the mesh times its faces."""
+        if not LARGE:
+            mask = np.zeros(len(self.count), bool)
+        else:
+            mask, last = self.masks.get(side, (None, None))
+            if mask is None:
+                mask = np.zeros(len(self.count), bool)
+            else:
+                mask[last] = False
+            self.masks[side] = mask, group
+        mask[group] = True
+        return mask
+
+    def _keep(self, what, gs, make):
+        """make(gs), or what it gave when last asked about the same facets."""
+        if not KEEP:
+            return make(gs)
+        key = what, np.asarray(gs, dtype=np.int64).tobytes()
+        got = self.kept.get(key)
+        if got is None:
+            got = make(gs)
+            for a in got:
+                a.flags.writeable = False
+            self.kept[key] = got
+            self.size += len(got[0]) + len(gs)
+            while self.size > KEEP_POINTS and len(self.kept) > 1:
+                (_, old), gone = self.kept.popitem(last=False)
+                self.size -= len(gone[0]) + len(old) // 8
+        else:
+            self.kept.move_to_end(key)
+            if keptcheck.ON:
+                keptcheck.same("corners of facet lists", got, make(gs))
+        return got
 
     def of(self, gs):
         """(corner points of facets gs, where each facet's run of them starts)."""
+        return self._keep("runs", gs, self._of)
+
+    def once(self, gs):
+        """The corner points of facets gs, each once."""
+        return self._keep("once", gs, lambda gs: (self.mesh.pts[np.unique(np.concatenate([self.mesh.fverts[g] for g in gs]))],))[0]
+
+    def _of(self, gs):
         n = self.count[gs]
         first = np.r_[0, np.cumsum(n)[:-1]]
         k = np.repeat(self.start[gs] - first, n) + np.arange(int(n.sum()))
@@ -463,7 +573,7 @@ class _Flat:
     section square to the edge; a fillet between them is a cylinder along it. group_A
     and group_B: the facets making up each face."""
 
-    def __init__(self, mesh, A, B, plane_pt, group_A, group_B):
+    def __init__(self, mesh, A, B, plane_pt, group_A, group_B, corners):
         n1, n2 = mesh.fn[A], mesh.fn[B]
         d = _cross(n1, n2)
         self.d = d / np.linalg.norm(d)
@@ -474,18 +584,15 @@ class _Flat:
         self.p = np.zeros(2)
         self.A, self.B = A, B
         self.normal_A, self.normal_B = n1, n2
-        PA = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in group_A]))]
-        PB = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in group_B]))]
+        PA, PB = corners.once(group_A), corners.once(group_B)
         tA, tB = self.along(PA), self.along(PB)
         self.t0, self.t1 = max(tA.min(), tB.min()), min(tA.max(), tB.max())
         self.width_A = float(np.ptp(PA @ _cross(n1, self.d)))
         self.width_B = float(np.ptp(PB @ _cross(n2, self.d)))
         self.area_A = float(mesh.farea[group_A].sum())
         self.area_B = float(mesh.farea[group_B].sum())
-        self.a_mask = np.zeros(len(mesh.farea), bool)
-        self.a_mask[group_A] = True
-        self.b_mask = np.zeros(len(mesh.farea), bool)
-        self.b_mask[group_B] = True
+        self.a_mask, self.b_mask = corners.mask(0, group_A), corners.mask(1, group_B)
+        self.group_B = group_B
         self.b_flat = True
         self.group_A = group_A
         self.rough = 0.0
@@ -516,7 +623,7 @@ class _Beside:
     axis: a line and a circle there, and a fillet between them is a cylinder along the
     axis (a boss standing out of a wall, rounded into it)."""
 
-    def __init__(self, mesh, A, X, plane_pt, group_A):
+    def __init__(self, mesh, A, X, plane_pt, group_A, corners):
         self.mesh = mesh
         nA = mesh.fn[A]
         d = X.model.d - (X.model.d @ nA) * nA
@@ -526,13 +633,13 @@ class _Beside:
         self.A, self.X = A, X
         self.normal_A = nA
         # the wall's circle in the section, from its own corners
-        V = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in X.facets]))]
+        V = corners.once(X.facets)
         self.c, self.R = _circle(self.coords(V))
         self.out2 = 1.0 if X.convex else -1.0
         # (how they meet where the circle crosses the line: the cosine between their
         # normals there; tangent, or apart, they make no edge to round)
         self.meet = -self.out2 * float(self.c[0]) / self.R
-        PA = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in group_A]))]
+        PA = corners.once(group_A)
         tA, tB = self.along(PA), self.along(V)
         self.t0, self.t1 = max(tA.min(), tB.min()), min(tA.max(), tB.max())
         self.width_A = float(np.ptp(PA @ self.e2))
@@ -542,10 +649,8 @@ class _Beside:
         self.width_B = float((2 * math.pi - gaps.max()) * self.R)
         self.area_A = float(mesh.farea[group_A].sum())
         self.area_B = float(mesh.farea[X.facets].sum())
-        self.a_mask = np.zeros(len(mesh.farea), bool)
-        self.a_mask[group_A] = True
-        self.b_mask = np.zeros(len(mesh.farea), bool)
-        self.b_mask[X.facets] = True
+        self.a_mask, self.b_mask = corners.mask(0, group_A), corners.mask(1, X.facets)
+        self.group_B = X.facets
         self.b_flat = False
         self.group_A = group_A
         self.rough = float(self.off_B(self.coords(V)).max())
@@ -596,12 +701,12 @@ class _Wall:
     the face, through the wall's: the wall's own, found from its facets alone, can be a
     degree or two off, which a torus round it would carry far off the face.)"""
 
-    def __init__(self, mesh, A, X, plane_pt, group_A):
+    def __init__(self, mesh, A, X, plane_pt, group_A, corners):
         self.mesh = mesh
         u = mesh.fn[A]
         a = X.model.a + ((plane_pt[A] - X.model.a) @ X.model.d) * X.model.d
         frame = Revolved(a, u, line=(1.0, 0.0))
-        V = mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in X.facets]))]
+        V = corners.once(X.facets)
         rho, z, w = frame.local(V)
         k, c0 = np.polyfit(z, rho, 1) if np.ptp(z) > 1e-9 else (0.0, float(rho.mean()))
         self.m = Revolved(a, u, line=(float(c0), float(k)))
@@ -621,15 +726,13 @@ class _Wall:
         span = 2 * math.pi - float(gaps[g]) if gaps[g] > math.radians(5) else 2 * math.pi
         self.mid = float(ang[(g + 1) % len(ang)]) + span / 2
         self.t0, self.t1 = -span / 2 * self.rho, span / 2 * self.rho
-        rho_A = self.m.local(mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in group_A]))])[0]
+        rho_A = self.m.local(corners.once(group_A))[0]
         self.width_A = float(np.abs(rho_A - self.p[0]).max())
         self.width_B = float(np.ptp(z) * math.hypot(1, k))
         self.area_A = float(mesh.farea[group_A].sum())
         self.area_B = float(mesh.farea[X.facets].sum())
-        self.a_mask = np.zeros(len(mesh.farea), bool)
-        self.a_mask[group_A] = True
-        self.b_mask = np.zeros(len(mesh.farea), bool)
-        self.b_mask[X.facets] = True
+        self.a_mask, self.b_mask = corners.mask(0, group_A), corners.mask(1, X.facets)
+        self.group_B = X.facets
         self.b_flat = False
         self.group_A = group_A
         self.rough = float(self.off_B(self.coords(V)).max())
@@ -662,14 +765,16 @@ class _Wall:
         return Revolved(self.m.a, self.m.d, circle=(float(o[0]), float(o[1]), r))
 
 
-def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
+def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache, note=None):
     """The rolling-ball fillet joining flat face sec.A to sec's other side (face B, or a
     wall), if there is one: (facets, side, surface, radius, worst corner gap), or None.
 
     The band between them is gathered loosely (facets whose corners each lie on some
     fillet between the two, of about the same radius), its radius read from the corners
     where both run alongside (not where it meets a rounded corner at its end), and the
-    fillet is then the band's facets that lie on that surface."""
+    fillet is then the band's facets that lie on that surface.
+
+    note (fillettries.Note): told of every free facet the answer leaned on being free, and of every radius asked of the vouched ones."""
     A = sec.A
     small = min(mesh.farea[A], mesh.farea[sec.B] if sec.b_flat else sec.area_B) / FACE_TO_STRIP
     exact = 2 * F._tol() + 2 * noise      # (where the mesh's own corners must agree)
@@ -699,16 +804,31 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
         if not len(around):
             return False
         P, first = corners.of(around)
-        return bool((np.minimum.reduceat(sec.off_B(sec.coords(P)), first) <= tol / 2 + exact).any())
+        near = np.minimum.reduceat(sec.off_B(sec.coords(P)), first) <= tol / 2 + exact
+        if note is not None:
+            note.leans(around[near])
+        return bool(near.any())
 
-    def judge(gs, cfg):
+    laid = {}
+
+    def placed(P):
+        """sec.coords(P), kept (EFF_FILLET_KEEP) for the arrays _Corners hands out again: the same whichever way the ball lies."""
+        if not KEEP:
+            return sec.coords(P)
+        got = laid.get(id(P))
+        if got is None or got[0] is not P:
+            got = laid[id(P)] = P, sec.coords(P)
+            got[1].flags.writeable = False      # (both ways the ball can lie read the same array)
+        return got[1]
+
+    def judge(gs, cfg, told=True):
         """For facets gs: the radius each one's place suggests if it could be part of
-        the band, else nan."""
+        the band, else nan. (told: the answer may lean on those that could: see note)"""
         sign = cfg.sign
         gs = np.asarray(gs, dtype=int)
         ok = ~used[gs] & ~a_mask[gs] & not_B(gs) & (mesh.farea[gs] <= small)
         P, first = corners.of(gs)
-        X = sec.coords(P)
+        X = placed(P)
         hA, hB = cfg.heights(X)
         absA, absB = np.maximum.reduceat(np.abs(hA), first), np.maximum.reduceat(np.abs(hB), first)
         # (not by its normal: on a mesh with rounded coordinates a sliver lying on the
@@ -726,6 +846,8 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
         ok &= (absA > exact) & (absB > exact)
         # it lies between the two, on the side the ball rolls on
         ok &= (np.maximum.reduceat(sign * hA, first) <= tol) & (np.maximum.reduceat(sign * hB, first) <= tol)
+        if KEEP and not ok.any():
+            return np.full(len(gs), np.nan)     # (whatever their radii: with the ball on the wrong side, the whole border)
         # and its corners lie on one fillet: each gives the radius of the fillet it would
         # lie on (corners on a wall further off, or a rounded edge along face A's top,
         # give radii far off the fillet's)
@@ -734,6 +856,8 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
         r = np.where(bad, 1.0, r)
         lo, hi = np.minimum.reduceat(r, first), np.maximum.reduceat(r, first)
         ok &= hi <= math.exp(CORNER_AGREE) * np.maximum(lo, 1e-9)
+        if note is not None and told:
+            note.leans(gs[ok])      # (one refused is refused as well once it is taken)
         return np.where(ok, np.add.reduceat(r, first) / corners.count[gs], np.nan)
 
     def spread(start, accept):
@@ -755,10 +879,15 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
         small walls, and judging that whole border again for every wall took 700 s of 1,060. A band has to
         reach B (reaches_B), with its corners within about a radius of it, and its radius is held to the
         two sides' widths, so what is further off or not joined to B can't be one."""
-        if sum(len(nbrs[g]) for g in sec.group_A.tolist()) <= LONG_BORDER:
+        if LARGE:
+            border, many = corners.border(sec.group_A, nbrs)
+            if many <= LONG_BORDER:
+                return border
+        elif sum(len(nbrs[g]) for g in sec.group_A.tolist()) <= LONG_BORDER:
             return np.array(sorted({h for g in sec.group_A for h in nbrs[g]} - set(sec.group_A.tolist())), dtype=int)
         reach = 2 * math.exp(DEPTH_AGREE) * min(sec.width_A, sec.width_B) / FACE_WIDTH + tol
-        other = set(np.flatnonzero(b_mask).tolist())
+        other = set(np.flatnonzero(b_mask).tolist()) if not LARGE else set(sec.group_B.tolist())
+        asked, left = not LARGE, None
         seen = set(other)
         frontier = sorted({h for g in other for h in nbrs[g]} - seen)
         out = []
@@ -768,6 +897,33 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
         straddling = not sec.b_flat
         while frontier:
             seen.update(frontier)
+            if not asked and len(seen) - len(other) > len(border):
+                # (EFF_FILLETS_LARGE: by now the search has cost what judging the whole border costs; a short search is over before.
+                # Only a facet judge takes, whichever way the ball lies, can be a start, so there is nothing to look for but those.
+                # Between a floor and a strip of a finely cut wall there are hardly ever any, and the search went through every small
+                # facet within some nine widths of the strip: on a housing of 245,000 triangles most of the part, for each of 3,000 pairs)
+                asked = True
+                own = border[~a_mask[border] & (mesh.farea[border] <= small)]
+                judged.append((own, [judge(own, cfg, False) if len(own) else np.zeros(0) for cfg in configs]))
+                could = own[np.isfinite(judged[-1][1]).any(axis=0)]
+                if len(could):      # (and one too far from B is never reached)
+                    P, starts = corners.of(could)
+                    could = could[np.minimum.reduceat(sec.off_B(sec.coords(P)), starts) <= reach]
+                could = set(could.tolist())
+                left = could.difference(out)
+            if left is not None and not left:
+                break               # (every one of them reached)
+            if left and AT_ONCE * len(seen) > len(nbrs):
+                # (what is left of them lies far on, or can't be reached at all: over the whole mesh in one go)
+                P, starts = corners.of(np.arange(len(nbrs)))
+                close = (np.minimum.reduceat(sec.off_B(sec.coords(P)), starts) <= reach) & ~a_mask & ~b_mask
+                first = np.array(sorted({h for g in other for h in nbrs[g]} - other), dtype=int)
+                first = first[close[first]] if not sec.b_flat else first[close[first] & (mesh.farea[first] <= small)]
+                ok = close & (mesh.farea <= small)
+                ok[first] = True
+                there = corners.joined(nbrs, ok, first)
+                left = {g for g in left if not there[g]}
+                break
             cand = np.array(frontier, dtype=int)
             P, starts = corners.of(cand)
             size_ok = (mesh.farea[cand] <= small) | straddling
@@ -775,10 +931,17 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
             out += near
             frontier = sorted({h for g in near for h in nbrs[g]} - seen)
             straddling = False
+            if left:
+                left.difference_update(near)
+        if left is not None:
+            return np.array(sorted(could - left), dtype=int)
         return np.array([g for g in sorted(out) if not a_mask[g] and any(a_mask[h] for h in nbrs[g])], dtype=int)
 
+    configs = sec.configs()         # (convex edge, ball inside the part, or concave, outside)
+    judged = []                     # (EFF_FILLETS_LARGE: face A's border and what judge says of it each way, where along_A asked)
     touched = []
     guess = cache                   # (-1: not judged yet; nan: no)
+    began = []                      # (EFF_FILLET_KEEP: where a fillet could start, the same whichever way the ball lies)
 
     def _fillet_side(cfg):
         sign = cfg.sign
@@ -790,7 +953,16 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
                 touched.extend(todo.tolist())
             return guess[gs]
 
-        around = along_A()
+        around = began[0] if began else along_A()
+        if KEEP and not began:
+            began.append(around)
+        if judged:
+            own, says = judged[0]
+            guess[own] = says[configs.index(cfg)]
+            touched.extend(own.tolist())
+            around = around[np.isfinite(guess[around])]
+            if note is not None:
+                note.leans(around)
         seeds = around[np.isfinite(guesses(around))] if len(around) else around
         if not len(seeds):
             return None
@@ -815,6 +987,8 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
             if t1 - t0 < FACE_LENGTH * rough or min(sec.width_A, sec.width_B) < FACE_WIDTH * rough:
                 continue
             grown = spread(group, lambda gs: np.abs(np.log(guesses(gs) / middle)) <= DEPTH_AGREE)
+            if note is not None and judged:
+                note.leans(grown)       # (some may have been judged with the border, untold)
             if reaches_B(grown):
                 band, seeds = grown, group
                 break
@@ -840,7 +1014,7 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
                 core = sec.coords(mesh.pts[np.unique(np.concatenate([mesh.fverts[g] for g in strips]))])
         if len(core) < 4:
             return None
-        fit = _radius(core, cfg, noise, vouched)
+        fit = _radius(core, cfg, noise, vouched, note)
         if fit is None:
             return None
         r, err, allowed = fit
@@ -878,7 +1052,10 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
             # running the fillet's length, not a facet of a rounded corner beyond)
             inside = (lo < t1 - exact) & (hi > t0 + exact)
             mine = in_band[gs] if band_only else (~used[gs] & ~a_mask[gs] & not_B(gs) & (mesh.farea[gs] <= small))
-            return mine & inside & (lo >= t0 - run_on) & (hi <= t1 + run_on) & (off <= allowed + slack)
+            good = mine & inside & (lo >= t0 - run_on) & (hi <= t1 + run_on) & (off <= allowed + slack)
+            if note is not None:
+                note.leans(gs[good])
+            return good
 
         start = seeds[on(seeds)]
         facets = spread(start, on) if len(start) else np.zeros(0, int)
@@ -925,14 +1102,17 @@ def _fillet(mesh, nbrs, used, sec, plane_pt, noise, vouched, corners, cache):
         def on_cylinder(gs):
             gs = np.asarray(gs, dtype=int)
             off = off_surface(gs)[0]
-            return ~used[gs] & ~a_mask[gs] & not_B(gs) & (off <= allowed)
+            good = ~used[gs] & ~a_mask[gs] & not_B(gs) & (off <= allowed)
+            if note is not None:
+                note.leans(gs[good])
+            return good
 
         whole = spread(facets, on_cylinder)
         if len(whole) > len(facets) and span(whole) > turn + math.radians(SPAN_SLACK_DEG):
             return None
         return facets, sign, sec.model(o, r), r, err
 
-    for cfg in sec.configs():       # convex edge (ball inside the part) or concave (outside)
+    for cfg in configs:
         try:
             got = _fillet_side(cfg)
         finally:
@@ -961,7 +1141,7 @@ def _corner_radii(Q, w):
     return r, bad
 
 
-def _radius(X, cfg, noise, vouched):
+def _radius(X, cfg, noise, vouched, note=None):
     """(radius, worst corner gap, gap allowed) of the rolling-ball fillet (configuration
     cfg) through section points X, or None if they don't lie on one (with vouched radii:
     on one of those)."""
@@ -995,6 +1175,8 @@ def _radius(X, cfg, noise, vouched):
         return min(limit, REL_TOL * radius) + 2 * noise
 
     err = gap(r)
+    if note is not None:
+        note.radius(r)
     # One radius is usually used all over a design: a radius found with confidence
     # elsewhere in the part, close to this band's own, is taken if its corners lie
     # nearly as close to it (or close enough, where they fit no fillet on their own)

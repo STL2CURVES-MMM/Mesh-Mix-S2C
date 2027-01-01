@@ -1,3 +1,44 @@
+# Modified 2026-12-30 (EFF_SHARE_TURNED, standing on, speed only): fit_turned's two readings, from the axis it is given and from the coarse stage's, can be asked for
+# one by one (half), so that two processes make them side by side (cad._turned_ahead, piecework.py).
+# Modified 2026-12-30 (with DESIGN_DRAWN_OUTLINE=1): a drawn outline brings its own two halves (halves, seam), each saved as its curve of degree two (_exact_extrusion).
+# Modified 2026-12-28 (EFF_WALK_ONCE, standing on, speed only): where an edge stands off its swept
+# surface, a point's search over the whole surface is made once while the edge's curve is refined, not again at every refinement (_projected_once).
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long products of fit_motion and fit_taper summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-25 (no code changed): DESIGN_TURNED_LIMIT, PROFILE, EXACT and LOOK stand on through
+# stl2curves.STANDING; off in the code, DESIGN_TURNED_LIMIT=0 is the way
+# back. Where a note below says "off by default" of one of them, this line stands.
+# Modified 2026-12-24 (DESIGN_TURNED_LOOK, off by default): before the axis is polished in full, fit_turned reads the face's section about the axis it is given and, where that is not
+# one curve, about a briefly polished one; a face that is not one curve there either is refused at once (_one_curve).
+# Modified 2026-12-24 (only with DESIGN_TURNED_PROFILE): an edge that stands off an exactly written
+# turned surface is laid on it at the surface's own foot (uv(), a nearest point on the profile and the angle) instead of by
+# OpenCascade's global projection, and its curve is drawn no finer once it follows the edge as closely as the edge's own distance
+# from the surface lets it (_pcurve_fine, _walk_uv).
+# Modified 2026-12-24: _exact_revolution keeps the profile's double and triple knots (a DESIGN_TURNED_PROFILE
+# curve failed its check and was sampled) and writes a face that turns by under 32 degrees; only behind DESIGN_TURNED_EXACT.
+# Modified 2026-12-23 (DESIGN_TURNED_PROFILE, off by default): fit_turned
+# reads a turned profile along the mesh's own section through the frozen tools (turned_profile.py) in place of the
+# smoothing ladder, and takes it only if the mesh's edges also lie within their allowance of it between the corners. fit_turned
+# and _fit_turned_about take the face's triangles (tris) and the mesher's rule (rule) for it; without the switch both are unused.
+# Modified 2026-12-23: DESIGN_SWEPT_PCURVE_RESEAT stands on (mms2c.STANDING); "0"
+#  gives the walk as it was.
+# Modified 2026-12-23 (the turned reading's time; always on inside the switched-off reading, identical
+# results): the profile fit of _fit_turned_about stops adding knots one past MAX_POLES poles (TURNED_NEST). A fit with more poles
+# was thrown away only after it had run to the end: on a FreeCAD part a piece of 8,970 corners offered to a 20-triangle
+# profile (_turned_takes_pieces) grew 7,019 knots of 8,863 in 77 minutes, in the third of seven smoothing steps, and the
+# conversion never left segmentation (5,218 s against 1,096 s for the whole part without the reading).
+# Modified 2026-12-21 (DESIGN_SWEPT_PCURVE_RESEAT, off by default): an edge's curve on a swept face walked point by point is put back on the surface by a global projection wherever the walk
+# stuck on a crease of the profile and left the edge (_walk_uv).
+# Modified 2026-12-20 (DESIGN_TURNED_HULL, off by default): between two consecutive
+# corner rows a turned profile stays in the triangle of their chord and its tangents there, within the limit (_hull_held).
+# Modified 2026-12-20 (DESIGN_TURNED_SPANS, off by default):
+# a turned profile is determined by its rows only when every knot span holds a corner row (Schoenberg-Whitney); a profile
+# with empty spans is re-knotted (the knots of empty spans dropped, least squares on the rest) or declined (_spans_held).
+# Modified 2026-12-19 (DESIGN_TURNED_EXACT, off by default): a turned surface is
+# saved from its profile's own poles and knots (SweptSurface._exact_revolution); a turned profile goes on past its ends
+# along its end tangents (ProfileCurve.from_spline, at), not its end cubics.
+# Modified 2026-12-19: turned_closed_round tells a closed profile all the way round
+# before it is read (the sweep pass refuses it, code 14).
 """Swept surfaces: a profile curve moved along a straight line (extrusion:
 straight gear teeth, a sketch pulled up), turned about an axis (revolution)
 or screwed along one (helix: helical gear teeth, threads, treads).
@@ -12,7 +53,19 @@ eigenvalue is than the next tells how sure the fit is.
 Points are then moved back along the motion into one plane (the
 profile's), where they lie on a curve; a smooth curve is fitted to them,
 and swept again to give the surface."""
+import struct
+
+import collections
+import hashlib
+import threading
+
 import numpy as np
+# Modified 2026-12-31 (the same files): a long profile's dense points are no longer held by its curve and its surface, nor sent with them: they are
+# laid out again when asked for and the last few kept (_Laid). A turned face held 50 MB of them, 60 such faces 19 GB with the workers' copies.
+# Modified 2026-12-19 (the turned-face reading step 1, DESIGN_TURNED_LIMIT, off by default): fit_turned,
+# a revolution's profile held to the file's limit (DESIGN_TURNED_FLOORS times the body's floor, 8 = the judge's J) about the axis
+# refined on the corners, every corner within it or the reading declined; ProfileCurve.from_spline; geom() approximates such a
+# surface to a tenth of that limit.
 # Modified 2026-11-23 (profile surfaces; with DESIGN_SWEEP_CLAMP_ENDS=1): the second fit with held ends only when the corners off the first curve lie past its ends; DESIGN_SWEEP_CLAMP_LOG logs each.
 # Modified 2026-11-23 (profile surfaces; with DESIGN_SWEEP_CLAMP=1): fit_swept fits a profile off the mesh once more with its ends held to the ordered profile's end points (ProfileCurve end_weight), and keeps it if it holds.
 # Modified 2026-11-21 (profile surfaces; with DESIGN_SWEPT_PCURVE=1): SweptSurface.pcurve projects an edge onto the face's own surface point by point and checks it halfway between its points, with more points until it holds (_pcurve_fine).
@@ -24,7 +77,8 @@ import numpy as np
 # Modified 2026-11-13 (design intent; behind DESIGN_TIERS): an open outline's curve may have at most MAX_POLES poles (ProfileCurve).
 # Modified 2026-11-04: a closed curve answers no points with no points, as an open one does (ProfileCurve.at).
 # Modified 2026-11-02: broad handlers call faults.caught.
-from . import faults
+from . import faults, keptcheck
+from mms2c.longsum import product
 
 from .fitting import perp_basis, unit
 
@@ -180,7 +234,7 @@ def fit_motion(P, N, W=None, min_gap=MIN_GAP, max_rms=None, taper=True):
     X = (P - o) / s
     A = np.hstack([np.cross(X, N), N])
     w = np.ones(len(P)) if W is None else np.asarray(W, float)
-    M = (A * w[:, None]).T @ A / w.sum()
+    M = product((A * w[:, None]).T, A) / w.sum()
     lam, U = np.linalg.eigh(M)
     lam = np.maximum(lam, 0.0)
     if lam[1] <= 1e-9 * max(lam.sum(), 1e-300):
@@ -227,7 +281,7 @@ def fit_taper(P, N, W=None, min_gap=MIN_GAP, max_rms=None):
     X = (P - o) / s
     A = np.hstack([np.cross(X, N), N, (X * N).sum(1)[:, None]])
     w = np.ones(len(P)) if W is None else np.asarray(W, float)
-    M = (A * w[:, None]).T @ A / w.sum()
+    M = product((A * w[:, None]).T, A) / w.sum()
     lam, U = np.linalg.eigh(M)
     lam = np.maximum(lam, 0.0)
     if lam[1] <= 1e-9 * max(lam.sum(), 1e-300):
@@ -326,7 +380,21 @@ def refine_taper(mot, X):
 SWEPT_PCURVE = __import__("os").environ.get("DESIGN_SWEPT_PCURVE", "0") == "1"   # (profile surfaces) an edge's curve on a swept face projected onto its own surface, checked between its points
 SWEPT_PCURVE_HOLD = 0.05    # tolerances: the curve on the face holds the edge within this halfway between its points
 SWEPT_PCURVE_MAX = 625      # points at most along an edge (40 doubled four times, less one each time)
+SWEPT_PCURVE_RESEAT = __import__("os").environ.get("DESIGN_SWEPT_PCURVE_RESEAT", "0") == "1"   # (12-21; standing on since 12-23) a walked point that left the edge is projected onto the surface afresh (_walk_uv)
 ORDER_ALL = __import__("os").environ.get("DESIGN_SWEEP_ORDER", "0") == "1"   # (profile surfaces) fit_swept judges "a curve, not a blob" on all its points (order_curve)
+CIRCLE_DEGREE = 5      # (turned faces, (b)) degree of the circle round the axis in _exact_revolution: at 3 the known-answer ring_cut needed 401 poles round
+TURNED_EXACT = __import__("os").environ.get("DESIGN_TURNED_EXACT", "0") == "1"   # (turned faces, step 1 (b)) a turned surface saved from its profile's poles (SweptSurface._exact_revolution)
+TURNED_LIMIT = __import__("os").environ.get("DESIGN_TURNED_LIMIT", "0") == "1"   # (turned faces, step 1) fit_turned: a revolution's profile held to the file's limit
+TURNED_FLOORS = float(__import__("os").environ.get("DESIGN_TURNED_FLOORS") or 8.0)   # the limit, in floors of the body (8: the judge's J)
+TURNED_SMOOTH = (1.0, 0.5, 0.25, 0.1, 0.05, 0.02, 0.0)   # smoothing tried in turn, as n (F limit)^2 (Dierckx), until every corner holds
+TURNED_NEST = MAX_POLES + 5   # knots: a turned profile's fit stops here, one pole past MAX_POLES, where it is refused anyway (a cubic has 4 more knots than poles); None = no stop, as before 12-23
+TURNED_SPANS = __import__("os").environ.get("DESIGN_TURNED_SPANS", "0") == "1"   # (turned faces, 12-20, off) every knot span of a turned profile holds a corner row, or it is re-knotted (_spans_held)
+TURNED_HULL = __import__("os").environ.get("DESIGN_TURNED_HULL", "0") == "1"   # (turned faces, 12-20, off) between two consecutive rows the profile stays between their chord and its tangents there (_hull_held)
+TURNED_SPANS_LOG = __import__("os").environ.get("DESIGN_TURNED_SPANS_LOG", "0") == "1"   # (measurement switch) a line for each profile with empty knot spans
+TURNED_PROFILE = __import__("os").environ.get("DESIGN_TURNED_PROFILE", "0") == "1"   # (turned faces, 12-23, off) the profile read along the mesh's section and held between its corners too (turned_profile.py)
+BRIEF_POINTS, BRIEF_STEPS = 400, 200   # corners and steps of the brief polish that _one_curve asks for (0.1 to 0.4 s a face)
+TURNED_LOOK = __import__("os").environ.get("DESIGN_TURNED_LOOK", "0") == "1"   # (turned faces, 12-24, off) with TURNED_PROFILE, a face whose section is not one curve at a width that allows for its axis's error is refused before the axis is polished in full (_one_curve)
+TURNED_GAPS_LOG = __import__("os").environ.get("DESIGN_TURNED_GAPS_LOG", "0") == "1"   # (measurement switch) with TURNED_PROFILE, the between-chords gaps read and logged where no rule is read too (they decide nothing there)
 REFINE_POINTS = 2000    # corners a revolution's axis is refined on at most (refine_revolution)
 SWEEP_CLAMP = __import__("os").environ.get("DESIGN_SWEEP_CLAMP", "0") == "1"   # (profile surfaces) a profile off the mesh is fitted once more with its ends held to the ordered profile's end points (fit_swept)
 CLAMP_END_WEIGHT = 100.0    # weight of the ordered profile's two end points in that second fit (1 for the others)
@@ -369,6 +437,64 @@ def refine_revolution(mot, X):
     res = minimize(cost, p0, method="Nelder-Mead",
                    options={"xatol": 1e-7, "fatol": 1e-14, "maxiter": 600,
                             "initial_simplex": np.vstack([p0, p0 + 0.01 * np.eye(4)])})
+    if not np.isfinite(res.fun) or res.fun >= f0:
+        return mot
+    return set_phi0(make(res.x), X)
+
+
+def _thickness_fine(Q, k=16):
+    """(turned faces) _thickness without its curvature floor: the rms of each point's distance from the parabola through
+    its k nearest neighbours (in their own principal frame). On the known-answer ring the line version reads 3.15 limits
+    about the design's own axis, so it cannot place an axis to within a limit; this one reads 0.017 limits there and
+    1.19 about the axis refine_revolution finds (4.6 limits off the design's)."""
+    from scipy.spatial import cKDTree
+
+    if len(Q) <= k or not np.isfinite(Q).all():
+        return np.inf
+    _, j = cKDTree(Q).query(Q, k)
+    G = Q[j] - Q[j].mean(1, keepdims=True)
+    _, E = np.linalg.eigh(np.einsum("nki,nkj->nij", G, G))
+    x = np.einsum("nki,ni->nk", G, E[:, :, 1])
+    y = np.einsum("nki,ni->nk", G, E[:, :, 0])
+    A = np.stack([x * x, x, np.ones_like(x)], -1)
+    AtA = np.einsum("nki,nkj->nij", A, A)
+    ok = np.linalg.det(AtA) > 0
+    if not ok.any():
+        return np.inf
+    c = np.linalg.solve(AtA[ok], np.einsum("nki,nk->ni", A[ok], y[ok])[..., None])[..., 0]
+    r = y[ok] - np.einsum("nki,ni->nk", A[ok], c)
+    return float(np.sqrt((r ** 2).mean()))
+
+
+def refine_revolution_fine(mot, X, points=None, brief=False):
+    """(turned faces) refine_revolution's axis moved once more, on _thickness_fine, so that a profile can hold the corners
+    to the file's limit: on the known-answer ring from 4.6 limits off the design's axis to 0.07. Returns the motion
+    unchanged when no better axis is found. brief: stopped early, for a first look only (_one_curve)."""
+    from scipy.optimize import minimize
+
+    X = np.asarray(X, float)
+    points = points or REFINE_POINTS
+    Xs = X[:: int(np.ceil(len(X) / points))] if len(X) > points else X
+    span = max(float(np.linalg.norm(Xs - Xs.mean(0), axis=1).max()), 1e-9)
+    u, v = perp_basis(mot.d)
+    a0 = mot.a + ((Xs.mean(0) - mot.a) @ mot.d) * mot.d
+
+    def make(p):
+        m = copy_motion(mot)
+        m.d = unit(mot.d + p[0] * u + p[1] * v)
+        m.u, m.v = perp_basis(m.d)
+        m.a = a0 + span * (p[2] * u + p[3] * v)
+        return m
+
+    def cost(p):
+        return _thickness_fine(make(p).to_profile(Xs)[0])
+
+    p0 = np.zeros(4)
+    f0 = cost(p0)
+    # (the first stage leaves the axis a few limits off: a simplex a hundred thousandth of the span across starts there)
+    res = minimize(cost, p0, method="Nelder-Mead",
+                   options={**({"xatol": 1e-7, "fatol": np.inf, "maxiter": BRIEF_STEPS} if brief else {"xatol": 1e-9, "fatol": 1e-16, "maxiter": 800}),
+                            "initial_simplex": np.vstack([p0, p0 + 1e-5 * np.eye(4)])})
     if not np.isfinite(res.fun) or res.fun >= f0:
         return mot
     return set_phi0(make(res.x), X)
@@ -496,7 +622,73 @@ def _on_polyline(tree, S, ts, Q, closed):
     return best_d, best_t
 
 
-class ProfileCurve:
+LAID_HELD = 2048            # points: a polyline of at most this many is held by its curve or surface (84 KB with its search tree)
+LAID_KEPT = 24_000_000      # points of longer ones that the engine's own process keeps laid out, 41 bytes each with the search tree: 1 GB. The passes over the borders ask all
+                            # faces in turn: ABC 00009439's 60 turned faces have 21.6 million, and with 4 million kept 204 million were laid out, 29 s (12-31)
+LAID_KEPT_WORKER = 4_000_000    # and a worker, of which there are many, each asked about a few faces: 164 MB. The longest profile and its surface have 1.2 million together
+_laid = collections.OrderedDict()       # what a polyline is laid out from (its name) -> (points, parameters, search tree), the last asked for at the end
+_laid_lock = threading.Lock()
+
+
+class _Laid:
+    """Holds a dense polyline for nearest points: the points of ``_line()`` at even steps, their parameters and the search
+    tree over them, under the three names of ``LAID``.
+
+    A long one is not held but laid out again when asked for, from the same numbers by the same steps, so to the last bit
+    the same; the process keeps the last few (_laid). A turned face's profile has a point per limit of the file, up to
+    400,000, and its surface twice as many: 50 MB a face. All were held as long as the face, kept once more as bytes for
+    the next segmentation (68 MB) and sent to every worker: ABC 00009439, 30,422 triangles and 60 such faces, took
+    19.2 GB (12-31)."""
+
+    LAID = ("S", "ts", "tree")
+
+    def _lay(self, a, b, n, endpoint=True):
+        """The polyline from parameter a to b in n points. Laid out at once, held or not: a curve that can't be is refused here."""
+        numbers = self._numbers() if n > LAID_HELD else None
+        if numbers is None:
+            self.__dict__.update(zip(self.LAID, self._laid_from(a, b, n, endpoint)))
+            return
+        self.laid = np.array([a, b, n, endpoint], float)
+        self.laid_name = np.frombuffer(hashlib.blake2b(numbers + self.laid.tobytes(), digest_size=16).digest(), np.uint8)
+        self._points()
+
+    def _laid_from(self, a, b, n, endpoint):
+        from scipy.spatial import cKDTree
+
+        ts = np.linspace(a, b, n, endpoint=endpoint)
+        S = self._line().at(ts)
+        return S, ts, cKDTree(S)
+
+    def _points(self):
+        """(points, parameters, search tree)"""
+        if "laid" not in self.__dict__:
+            return tuple(getattr(self, k) for k in self.LAID)
+        name = self.laid_name.tobytes()
+        with _laid_lock:
+            got = _laid.get(name)
+            if got is not None:
+                _laid.move_to_end(name)
+                return got
+        a, b, n, endpoint = self.laid
+        got = self._laid_from(a, b, int(n), bool(endpoint))
+        from mms2c import workers
+
+        most = LAID_KEPT_WORKER if workers._a_worker else LAID_KEPT
+        with _laid_lock:
+            _laid[name] = got
+            _laid.move_to_end(name)
+            held = sum(len(x[1]) for x in _laid.values())
+            while held > most and len(_laid) > 1:
+                held -= len(_laid.popitem(last=False)[1][1])
+        return got
+
+    def __getattr__(self, k):       # (asked only for what the object doesn't hold)
+        if k in type(self).LAID and "laid" in self.__dict__:
+            return self._points()[type(self).LAID.index(k)]
+        raise AttributeError(f"{type(self).__name__!r} object has no attribute {k!r}")
+
+
+class ProfileCurve(_Laid):
     """A smooth curve (cubic B-spline by chord length; 2D for a profile, 3D
     for a fillet's spine) through ordered points, with a dense polyline for
     distances. A closed one (the outline
@@ -557,12 +749,41 @@ class ProfileCurve:
             self.spl, _ = make_splprep(P.T, u=t, k=k, s=s_)
         self._finish(len(P))
 
-    def _finish(self, n):
-        from scipy.spatial import cKDTree
+    @classmethod
+    def from_spline(cls, P, tol, closed, spline, samples):
+        """(turned faces, fit_turned) a profile already fitted: spline is a make_splprep spline (open) or a splprep tck
+        (closed, periodic); samples: the dense polyline's points (fine enough that its chords stay well inside the limit)."""
+        c = cls.__new__(cls)
+        c.tol, c.closed, c.dim = tol, closed, np.asarray(P).shape[1]
+        if closed:
+            c.tck = spline
+        else:
+            c.spl = spline
+            # (past its ends the profile goes on along its end tangents: its end cubics, continued, flew off. 12-19, the
+            # known-answer ring's top band: 5% past the start the continued cubic stood at rho 1,113 mm, z 5,997 mm, on
+            # a ring 47 mm across, and the saved surface fitted to samples of it strayed 270 limits at the corners)
+            c.tangent_ends = True
+        c._lay(0.0, 1.0, int(samples), endpoint=not closed)
+        return c
 
-        self.ts = np.linspace(0.0, 1.0, max(200, 8 * n), endpoint=not self.closed)
-        self.S = self.at(self.ts)
-        self.tree = cKDTree(self.S)
+    def _finish(self, n):
+        self._lay(0.0, 1.0, max(200, 8 * n), endpoint=not self.closed)
+
+    def _line(self):
+        return self
+
+    def _numbers(self):
+        """Every number ``at`` works from, as bytes; None for a curve of another kind, whose polyline is held whatever its length."""
+        if type(self) is not ProfileCurve:
+            return None
+        if self.closed:
+            t, c, k = self.tck
+            c, more = np.asarray(c), b"closed"
+        else:
+            t, c, k = self.spl.t, self.spl.c, self.spl.k
+            more = b"tangent ends" if getattr(self, "tangent_ends", False) else b"open"
+        t = np.asarray(t)
+        return b"|".join([more, repr((t.dtype.str, t.shape, c.dtype.str, c.shape, int(k))).encode(), t.tobytes(), c.tobytes()])
 
     def at(self, t):
         if self.closed:
@@ -572,12 +793,22 @@ class ProfileCurve:
             if not t.size:      # (FITPACK refuses no points at all, as "Invalid input data": open curves don't)
                 return np.zeros((0, self.dim))
             return np.array(splev(np.mod(t, 1.0), self.tck)).T.reshape(-1, self.dim)
+        if getattr(self, "tangent_ends", False):
+            t = np.asarray(t, float)
+            tc = np.clip(t, 0.0, 1.0)
+            out = np.asarray(self.spl(tc)).T.reshape(-1, self.dim)
+            off = (t - tc).reshape(-1)
+            if np.any(off != 0.0):
+                dv = np.asarray(self.spl.derivative()(tc)).T.reshape(-1, self.dim)
+                out = out + off[:, None] * dv
+            return out
         # (beyond 0..1 the end spans are continued)
         return np.asarray(self.spl(np.asarray(t, float), extrapolate=True)).T.reshape(-1, self.dim)
 
     def nearest(self, Q):
         """(distance, curve parameter) of the nearest curve point."""
-        return _on_polyline(self.tree, self.S, self.ts, Q, self.closed)
+        S, ts, tree = self._points()
+        return _on_polyline(tree, S, ts, Q, self.closed)
 
 
 def samples_for(curve, s_range, deg=4.0, most=600):
@@ -599,16 +830,75 @@ def samples_for(curve, s_range, deg=4.0, most=600):
     return int(np.clip(np.degrees(rate) / deg + 24, 24, most))
 
 
-class SweptSurface:
+WALK_ONCE = __import__("os").environ.get("EFF_WALK_ONCE", "0") == "1"   # speed only (2026-12-28, standing on): see _projected_once
+
+
+def _projected_once(sas, p, asked):
+    """(u, v) of the edge point p's projection by a search over the whole surface (ShapeAnalysis_Surface.ValueOfUV at 1e-9).
+
+    ``asked`` (EFF_WALK_ONCE; None: searched every time) keeps the answers of one edge on one surface by the point's very
+    bits. _pcurve_fine draws an edge's curve through 40 points and, until it holds halfway between them, through 79, 157,
+    313 and 625: every other point of a finer set is a point of the coarser one, the same parameter to the last bit. An
+    edge that stands off the surface goes through all five, and is searched for at each point of each: 1,214 searches for
+    625 points. The search reads the surface and the point, nothing of the walk, so its first answer stands. 12-28, ABC
+    00001187: these searches took 26 of the 69 s in which its faces were built, 3.0.0 made none."""
+    if asked is None:
+        q = sas.ValueOfUV(p, 1e-9)
+        return q.X(), q.Y()
+    key = struct.pack("3d", p.X(), p.Y(), p.Z())
+    got = asked.get(key)
+    if got is None or keptcheck.ON:
+        q = sas.ValueOfUV(p, 1e-9)
+        if got is not None:
+            keptcheck.same("edge points searched on a swept surface", got, (q.X(), q.Y()))
+        else:
+            got = asked[key] = (q.X(), q.Y())
+    return got
+
+
+def _walk_uv(g, sas, prev, p, target, seat=None, asked=None):
+    """(DESIGN_SWEPT_PCURVE_RESEAT) The (u, v) of the edge point p on surface g, walked from the previous point's (u, v) (prev)
+    as _pcurve_fine walks, or, where the walked point stands off p by more than target, p's global projection
+    (ShapeAnalysis_Surface.ValueOfUV) if that stands nearer, moved by whole periods to lie nearest prev on a periodic
+    surface. The walk follows the surface from the last point; at a crease of the profile it can stay on the crease while
+    the edge goes on over the far side, and a finer walk only stays longer. 12-21, test part 30: the
+    joined profile's edge 9 (14.3 mm, from the top rim at z 4.159 down to 3.221) walked at 40 to 313 points stayed on
+    the rim's iso-line u 0.0455 and ended 2.74 mm off its own end, where the next edge starts at u 0.2382; at 21 points
+    it crossed. The face failed its check as an outline with a 2D gap. ``seat`` is p's foot on the
+    surface where the caller has worked it out (_pcurve_fine): it, or the walk's step from it, stands in for the global
+    projection, which costs a search over the whole surface for every point of an edge that stands off it. ``asked``: the
+    global projections this edge has had already (_projected_once)."""
+    q = sas.NextValueOfUV(prev, p, 1e-9)
+    off = p.Distance(g.Value(q.X(), q.Y()))
+    if off <= target:
+        return q
+    if seat is None:
+        u2, v2 = _projected_once(sas, p, asked)
+    else:
+        from OCP.gp import gp_Pnt2d
+
+        q2 = sas.NextValueOfUV(gp_Pnt2d(*seat), p, 1e-9)
+        u2, v2 = min(((q2.X(), q2.Y()), seat), key=lambda w: p.Distance(g.Value(*w)))
+    if g.IsUPeriodic():
+        T = g.UPeriod()
+        u2 += T * round((prev.X() - u2) / T)
+    if g.IsVPeriodic():
+        T = g.VPeriod()
+        v2 += T * round((prev.Y() - v2) / T)
+    if p.Distance(g.Value(u2, v2)) < off:
+        q.SetCoord(u2, v2)
+    return q
+
+
+class SweptSurface(_Laid):
     """A profile curve swept by a motion over a parameter range. Looks like
     a freeform face to the rest of the converter (geom, distance, normal)."""
 
     kind = "freeform"
     rank = 4
+    LAID = ("SS", "ss", "tree")
 
     def __init__(self, motion, curve, s_range, t_range, tol):
-        from scipy.spatial import cKDTree
-
         self.motion = motion
         self.curve = curve
         self.s_range = s_range
@@ -619,12 +909,18 @@ class SweptSurface:
         self.twin = None
         # the profile over the surface's whole range (a little past the
         # patch's ends), densely, for nearest points
-        self.ss = np.linspace(s_range[0], s_range[1], max(400, 2 * len(curve.ts)))
-        self.SS = curve.at(self.ss)
-        self.tree = cKDTree(self.SS)
+        self._lay(s_range[0], s_range[1], max(400, 2 * (int(curve.laid[2]) if "laid" in curve.__dict__ else len(curve.ts))))
+
+    def _line(self):
+        return self.curve
+
+    def _numbers(self):
+        numbers = getattr(self.curve, "_numbers", None)
+        return numbers() if numbers is not None else None
 
     def _nearest(self, Q):
-        return _on_polyline(self.tree, self.SS, self.ss, Q, False)
+        SS, ss, tree = self._points()
+        return _on_polyline(tree, SS, ss, Q, False)
 
     def X(self, s, t):
         return self.motion.from_profile(self.curve.at(s), t)
@@ -719,10 +1015,14 @@ class SweptSurface:
         (t0, t1) = self.t_range
         dt = max(t1 - t0, 1e-9)
         t_range = (t0 - margin * dt, t1 + margin * dt)
-        o = self.seam()
-        a = SweptSurface(self.motion, self.curve, (o - margin, o + 0.5 + margin), t_range, self.tol)
-        b = SweptSurface(self.motion, self.curve, (o + 0.5 - margin, o + 1.0 + margin), t_range, self.tol)
+        if getattr(self.curve, "drawn", False):     # (DESIGN_DRAWN_OUTLINE: a drawn outline brings its two halves, each a curve of its own)
+            a, b = (SweptSurface(self.motion, c, (-margin, 1.0 + margin), t_range, self.tol) for c in (self.curve.a, self.curve.b))
+        else:
+            o = self.seam()
+            a = SweptSurface(self.motion, self.curve, (o - margin, o + 0.5 + margin), t_range, self.tol)
+            b = SweptSurface(self.motion, self.curve, (o + 0.5 - margin, o + 1.0 + margin), t_range, self.tol)
         a.dev = b.dev = self.dev
+        a.lim = b.lim = getattr(self, "lim", None)
         a.twin, b.twin = b, a
         return a, b
 
@@ -747,6 +1047,7 @@ class SweptSurface:
                 lo, hi = max(lo, -0.95 * np.pi), min(hi, 0.95 * np.pi)
             h = SweptSurface(mot, self.curve, self.s_range, (lo, hi), self.tol)
             h.dev = self.dev
+            h.lim = getattr(self, "lim", None)
             h.turn_limited = True
             out.append(h)
         out[0].twin, out[1].twin = out[1], out[0]
@@ -763,6 +1064,8 @@ class SweptSurface:
         it bends least, so neither cut lands on a sharp bend (at a cam's
         tip, a fillet's spine bends so tightly that the nearest point on it
         is in doubt, and a cut there made both halves invalid)."""
+        if getattr(self, "_seam", None) is None and getattr(self.curve, "drawn", False):
+            self._seam = 0.0                        # (DESIGN_DRAWN_OUTLINE: its halves meet at 0 and 1/2)
         if getattr(self, "_seam", None) is None:
             ss = np.linspace(0.0, 1.0, 801)
             d = np.diff(self.curve.at(ss), axis=0)
@@ -832,14 +1135,22 @@ class SweptSurface:
         if not (np.isfinite(u0).all() and np.isfinite(v0).all()):
             return None
         target = SWEPT_PCURVE_HOLD * self.tol
+        feet = TURNED_PROFILE and SWEPT_PCURVE_RESEAT and getattr(self, "exact", False)
         best, best_gap = None, np.inf
+        asked = {} if WALK_ONCE else None     # (this edge's global projections, kept from one refinement to the next)
         m = n
         while m <= SWEPT_PCURVE_MAX:
             ts = np.linspace(a, b, m)
+            seats = [None] * m
+            if feet:
+                P = np.array([[*c.Value(float(t)).Coord()] for t in ts])
+                us, vs = self.uv(P)
+                seats = [(float(x), float(y)) if np.isfinite(x) and np.isfinite(y) else None for x, y in zip(us, vs)]
             prev = gp_Pnt2d(float(u0[0]), float(v0[0]))
             pts, prm = TColgp_HArray1OfPnt2d(1, m), TColStd_HArray1OfReal(1, m)
             for i, t in enumerate(ts):
-                q = sas.NextValueOfUV(prev, c.Value(float(t)), 1e-9)
+                q = (_walk_uv(g, sas, prev, c.Value(float(t)), target, seats[i], asked) if SWEPT_PCURVE_RESEAT
+                     else sas.NextValueOfUV(prev, c.Value(float(t)), 1e-9))
                 pts.SetValue(i + 1, q)
                 prm.SetValue(i + 1, float(t))
                 prev = q
@@ -857,6 +1168,12 @@ class SweptSurface:
                 best, best_gap = pc, gap
             if gap <= target:
                 break
+            if feet:
+                # (no curve on the surface comes nearer the edge than the surface does: past that, more points gain nothing)
+                M = np.array([[*c.Value(float(t)).Coord()] for t in mids])
+                own = float(np.linalg.norm(M - self.X(*self.foot(M)), axis=1).max())
+                if target < own and gap <= own + target:
+                    break
             m = 2 * (m - 1) + 1
         return best
 
@@ -865,6 +1182,116 @@ class SweptSurface:
         t = np.linspace(*self.t_range, nv)
         C = self.curve.at(s)
         return np.stack([self.motion.from_profile(C, tj) for tj in t], axis=1)  # (nu, nv, 3)
+
+    def _exact_revolution(self):
+        """(turned faces, step 1 (b), DESIGN_TURNED_EXACT) A turned surface (a revolution held to the file's limit, lim set)
+        as its profile's own poles and knots across, and round the axis a cubic B-spline of the unit circle through
+        evenly spaced angles, its spans doubled until the circle's error times the largest radius fits in what the limit leaves after the
+        profile's worst corner and the profile's own rewrite (derived, below). The surface is the profile times that circle exactly (the circle's
+        weights sum to one, so the height and the axis point carry through), so the only error is the circle's. u and v
+        run 0..1 over the ranges, as uv() expects. None when the profile's piece can't be written so, or the result
+        strays: geom() then fits samples as before. 12-19, the known-answer ring: the sampled fit made 376 x 53 poles in
+        2.5 s and let 36 corners stand 1.0 to 1.65 limits off the saved face that the profile held within 0.98."""
+        from scipy.interpolate import make_interp_spline, make_lsq_spline
+
+        from OCP.collections import Array1_double, Array1_int, Array2_gp_Pnt
+        from OCP.Geom import Geom_BSplineSurface
+        from OCP.gp import gp_Pnt
+
+        c, mot = self.curve, self.motion
+        lim = getattr(self, "lim", None)
+        if c.dim != 2 or mot.kind != "revolution" or not lim:
+            return None
+        s0, s1 = map(float, self.s_range)
+        t0, t1 = map(float, self.t_range)
+        if not (s1 > s0 and t1 > t0):
+            return None
+        if c.closed:
+            kn, k = np.asarray(c.tck[0], float), int(c.tck[2])
+            base = np.unique(np.mod(kn[k:len(kn) - k], 1.0))
+            kn = np.concatenate([base + m for m in range(int(np.floor(s0)) - 1, int(np.ceil(s1)) + 2)])
+        else:
+            kn, k = np.asarray(c.spl.t, float), int(c.spl.k)
+        if k != 3:
+            return None
+        gap = 1e-9 * (s1 - s0)
+        # (each knot as often as the profile has it: a smoothing spline's inner knots are simple; a profile read along the
+        # mesh's section (turned_profile.py) has double knots at its joints and triple ones at its creases. Written as simple
+        # knots it failed the check below, so every such face was a sampled fit of up to 600 rows, 12-24)
+        br, mult = np.unique(kn[(kn > s0 + gap) & (kn < s1 - gap)], return_counts=True)
+        mult = np.minimum(mult, 3)
+        if getattr(c, "tangent_ends", False):
+            # (each join of the curve with its tangent line is C1: a double knot there)
+            for e in (0.0, 1.0):
+                if s0 + gap < e < s1 - gap:
+                    hit = np.abs(br - e) <= gap
+                    if hit.any():
+                        mult[hit] = 2
+                    else:
+                        br, mult = np.r_[br, e], np.r_[mult, 2]
+            o = np.argsort(br)
+            br, mult = br[o], mult[o]
+        tk = np.r_[[s0] * 4, np.repeat(br, mult), [s1] * 4]
+        edges = np.r_[s0, br, s1]
+        u = np.unique(np.concatenate([np.linspace(a, b, 5) for a, b in zip(edges[:-1], edges[1:])]))
+        Y = c.at(u)
+        spl = make_lsq_spline(u, Y, tk, k=3)
+        chk = 0.5 * (u[1:] + u[:-1])
+        size = max(float(np.ptp(Y, axis=0).max()), 1e-12)
+        if not np.isfinite(spl.c).all() or float(np.abs(spl(chk) - c.at(chk)).max()) > 1e-9 * size:
+            return None
+        C = np.asarray(spl.c, float)                       # (rho, z) poles
+        rewrite = float(np.abs(spl(chk) - c.at(chk)).max())
+        rmax = max(float(np.abs(C[:, 0]).max()), 1e-12)
+        # (the budget, derived: a corner within dev of the profile stays within the limit on the saved surface when the
+        # saved surface strays from the swept one by no more than lim - dev. That stray is the profile's rewrite above
+        # (measured) plus the circle's error times the radius, so the circle gets what is left of lim - dev after the
+        # rewrite. No share is picked; the floor 1e-3 lim only keeps a profile at the limit buildable)
+        budget = max(lim - (getattr(self, "dev", 0.0) or 0.0) - rewrite, 1e-3 * lim)
+        turn = t1 - t0
+        n = int(max(CIRCLE_DEGREE, np.ceil(np.degrees(turn) / 8.0)))     # (one more point than the degree at least: with 4
+        #                                                  spans a face turning by under 32 degrees raised, and was sampled, 12-24)
+        circ = None
+        while n <= 4096:
+            v = np.linspace(0.0, 1.0, n + 1)
+            phi = mot.phi0 + t0 + v * turn
+            circ = make_interp_spline(v, np.c_[np.cos(phi), np.sin(phi)], k=CIRCLE_DEGREE)
+            vm = np.linspace(0.0, 1.0, 32 * n + 1)
+            pm = mot.phi0 + t0 + vm * turn
+            err = float(np.abs(np.linalg.norm(circ(vm) - np.c_[np.cos(pm), np.sin(pm)], axis=1)).max())
+            if err * rmax <= budget:
+                break
+            n *= 2
+        else:
+            return None
+        D = np.asarray(circ.c, float)                      # circle poles
+        vk_all = np.asarray(circ.t, float)
+        nu, nv = len(C), len(D)
+        poles = Array2_gp_Pnt(1, nu, 1, nv)
+        for j in range(nv):
+            X = (mot.a + np.outer(C[:, 1], mot.d) + np.outer(C[:, 0] * D[j, 0], mot.u) + np.outer(C[:, 0] * D[j, 1], mot.v))
+            for i in range(nu):
+                poles.SetValue(i + 1, j + 1, gp_Pnt(*map(float, X[i])))
+        uk = np.r_[s0, br, s1]
+        um = np.r_[4, mult, 4]
+        UK, UM = Array1_double(1, len(uk)), Array1_int(1, len(uk))
+        for i in range(len(uk)):
+            UK.SetValue(i + 1, float((uk[i] - s0) / (s1 - s0)))
+            UM.SetValue(i + 1, int(um[i]))
+        vk, vm_ = np.unique(vk_all, return_counts=True)
+        VK, VM = Array1_double(1, len(vk)), Array1_int(1, len(vk))
+        for i in range(len(vk)):
+            VK.SetValue(i + 1, float(vk[i]))
+            VM.SetValue(i + 1, int(vm_[i]))
+        g = Geom_BSplineSurface(poles, UK, VK, UM, VM, 3, CIRCLE_DEGREE)
+        # (checked against the swept surface itself, between the knots too)
+        rs = np.random.default_rng(0)
+        su, sv = rs.random(400), rs.random(400)
+        X = self.X(s0 + su * (s1 - s0), t0 + sv * turn)
+        worst = max(g.Value(float(a), float(b)).Distance(gp_Pnt(*map(float, x))) for a, b, x in zip(su, sv, X))
+        if not np.isfinite(worst) or worst > budget:
+            return None
+        return g
 
     def _exact_extrusion(self):
         """Design-intent prototype. The extruded surface as the curve's own poles and knots, straight along the
@@ -889,17 +1316,18 @@ class SweptSurface:
         else:
             kn = np.asarray(c.spl.t, float)
             k = int(c.spl.k)
-        if k != 3:
+        drawn = getattr(c, "drawn", False) and not c.closed     # (DESIGN_DRAWN_OUTLINE: of degree two, as it was drawn)
+        if k != (2 if drawn else 3):
             return None
         gap = 1e-9 * (s1 - s0)
         br = np.unique(kn[(kn > s0 + gap) & (kn < s1 - gap)])
-        t = np.r_[[s0] * 4, br, [s1] * 4]
+        t = np.r_[[s0] * (k + 1), br, [s1] * (k + 1)]
         # (four points in every span, ends included: the spline space with these breaks holds the curve's piece
         # exactly when its inner knots are simple, and least squares then returns it)
         edges = np.r_[s0, br, s1]
         u = np.unique(np.concatenate([np.linspace(a, b, 5) for a, b in zip(edges[:-1], edges[1:])]))
         Y = c.at(u)
-        spl = make_lsq_spline(u, Y, t, k=3)
+        spl = make_lsq_spline(u, Y, t, k=k)
         chk = 0.5 * (u[1:] + u[:-1])
         size = max(float(np.ptp(Y, axis=0).max()), 1e-12)
         if not np.isfinite(spl.c).all() or float(np.abs(spl(chk) - c.at(chk)).max()) > 1e-9 * size:
@@ -912,7 +1340,7 @@ class SweptSurface:
             for i in range(n):
                 poles.SetValue(i + 1, j + 1, gp_Pnt(*map(float, X[i])))
         uk = np.r_[s0, br, s1]
-        um = np.r_[4, np.ones(len(br), dtype=int), 4]
+        um = np.r_[k + 1, np.ones(len(br), dtype=int), k + 1]
         UK, UM = Array1_double(1, len(uk)), Array1_int(1, len(uk))
         for i in range(len(uk)):
             # (u and v run 0..1 over the ranges, as uv() and the edges placed by it expect)
@@ -923,7 +1351,7 @@ class SweptSurface:
         VK.SetValue(2, 1.0)
         VM.SetValue(1, 2)
         VM.SetValue(2, 2)
-        return Geom_BSplineSurface(poles, UK, VK, UM, VM, 3, 1)
+        return Geom_BSplineSurface(poles, UK, VK, UM, VM, k, 1)
 
     def geom(self):
         if self._geom is None and self.motion.kind == "extrusion":
@@ -935,6 +1363,13 @@ class SweptSurface:
                 except Exception as fault:
                     faults.caught(fault)
                     self._geom = None
+        if self._geom is None and TURNED_EXACT and self.motion.kind == "revolution" and getattr(self, "lim", None):
+            try:
+                self._geom = self._exact_revolution()
+                self.exact = self._geom is not None
+            except Exception as fault:
+                faults.caught(fault)
+                self._geom = None
         if self._geom is None:
             from OCP.Approx import Approx_IsoParametric
             from OCP.GeomAbs import GeomAbs_C2
@@ -966,7 +1401,12 @@ class SweptSurface:
             # the sweep, scaled to 0..1 (see uv), so edges can be placed on
             # the face exactly instead of by projection (which went astray
             # on twisted flanks, and left the faces invalid)
-            ap = GeomAPI_PointsToBSplineSurface(arr, Approx_IsoParametric, 3, 3, GeomAbs_C2, max(0.05 * self.tol, 1e-7))
+            fit_tol = max(0.05 * self.tol, 1e-7)
+            if getattr(self, "lim", None):
+                # (turned faces) the saved surface may stray from the profile by what the limit leaves after the
+                # profile's own worst corner, so a corner within the limit on the profile stays within it once saved
+                fit_tol = max(min(fit_tol, self.lim - (getattr(self, "dev", 0.0) or 0.0)), 1e-3 * self.lim)
+            ap = GeomAPI_PointsToBSplineSurface(arr, Approx_IsoParametric, 3, 3, GeomAbs_C2, fit_tol)
             self._geom = ap.Surface()
         return self._geom
 
@@ -1039,3 +1479,414 @@ def fit_swept(P, N, W, tol, X=None, margin=0.05, motion=None):
     surf = SweptSurface(mot, curve, s_range, t_range, tol)
     surf.dev = dev
     return surf, dev
+
+
+def _one_curve(mot, X, tris, tol, lim):
+    """(turned faces, DESIGN_TURNED_LOOK) Whether the face's section can be one curve, asked before its axis is polished. First
+    about the given axis, corners within tol of each other counted as one foot (tol: the segmenter's tolerance): one curve goes on
+    to the reading. The given axis comes from facet normals and can stand farther off than tol, so more than one curve there is no
+    answer yet: the axis is polished briefly (at most BRIEF_POINTS corners), and the face is refused only if its section is still
+    not one curve about that axis at a width of J plus twice what the brief polish moved the corners in the profile plane (two
+    corners of one foot can each be off by that much), and of tol at least. Polishing in full is what a refusal cost: 12-24, a
+    tube's five candidates (326 to 1,341 corners, 17 to 219 curves) took 75 s to be refused, this look 1.5 s. Measured, not proved,
+    on the 36 candidates of ring_cut, that tube and two other parts: 8 refused here, none of which the reading took. The brief
+    polish is needed: about the given axis alone two of ring_cut's six right faces (125 and 665 triangles, their axes 5,500 J off)
+    read as 3 and 11 curves."""
+    from .profile import section_v1
+
+    def one(m, h):
+        return len(section_v1.order_feet(m.to_profile(X)[0], np.asarray(tris), h)[0]) == 1
+
+    if not np.isfinite(mot.to_profile(X)[0]).all() or one(mot, tol):
+        return True
+    m = refine_revolution_fine(mot, X, BRIEF_POINTS, brief=True)
+
+    def at(k):   # every corner's radius and height about an axis, heights from the first corner
+        w = X - k.a
+        h = w @ k.d
+        return np.stack([np.linalg.norm(w - h[:, None] * k.d, axis=1), h - h[0]], 1)
+
+    moved = float(np.linalg.norm(at(m) - at(mot), axis=1).max())
+    return one(m, max(tol, lim + 2.0 * moved))
+
+
+def fit_turned(P, N, W, tol, X, lim, motion=None, margin=0.05, tris=None, rule=None, half=None):
+    """(turned faces, step 1, DESIGN_TURNED_LIMIT) A revolution through a patch, its profile held to the file's limit lim:
+    (surface, its corners' worst distance, why). The swept fit above holds a profile to the segmenter's tolerance (0.0193 mm
+    on the known-answer ring, 633 times its limit), and its axis comes from facet normals (8 to 94 limits off the design's on
+    the ring and test part 5's face 4); here the axis is refined on the corners (refine_revolution, then refine_revolution_fine), the corners about it are
+    ordered along the profile by their feet on the swept fit's coarse profile and averaged in cells one limit wide, and a cubic smoothing spline (Dierckx, chord length) is lowered until EVERY corner lies within
+    lim of it. If none does, the reading is declined (surface None) and the patch goes on as before. why: "taken",
+    "not a revolution", "no rows", "not one curve", "past the limit" (with the best worst distance). With DESIGN_TURNED_PROFILE
+    the profile is read along the mesh's section instead (turned_profile.py), from tris (the face's triangles as indices into
+    X) and rule (the mesher's rule, profile.rule), and the further reasons are "closed profile", "pieces out of order",
+    "repeated foot", "no triangles" and "between chords".
+    half: "first" or "second" gives that reading alone (the second hangs on nothing the first finds); better_half says which of the two is the answer."""
+    mot = fit_motion(P, N, W) if motion is None else set_phi0(copy_motion(motion), P)
+    if mot is None or mot.kind != "revolution" or not lim or lim <= 0:
+        return None, np.inf, "not a revolution"
+    X = np.asarray(X, float)
+    if TURNED_LOOK and TURNED_PROFILE and tris is not None and not _one_curve(mot, X, tris, tol, lim):
+        return None, np.inf, "not one curve at the first look"
+    # (12-19: refine_revolution's line-fit thickness reads 3 limits even about the design's own axis; the fine stage alone,
+    # from the normals' axis, lands the known-answer ring's 0.07 limits off in 4.7 s, and the two stages together cost 2.2 s
+    # more for the same. The coarse stage is asked only on demand: when the first reading is declined, once more from it.)
+    if half == "second":
+        return _fit_turned_about(refine_revolution_fine(refine_revolution(mot, X), X), X, tol, lim, margin, tris, rule)
+    m = refine_revolution_fine(mot, X)
+    first = _fit_turned_about(m, X, tol, lim, margin, tris, rule)
+    if first[2] == "taken":
+        return first
+    # (on demand, when declined past the limit: the axis polished on twice the corners, and twice again, while a polish
+    # still moves it by a floor of the file or more (a smaller move is below what the file can tell). The known-answer ring
+    # at 0.3 scale: on 2,000 corners the axis stays 0.56 limits off and the profile would need 1,187 poles; on 4,000 it is
+    # 0.09 off, on 8,000 0.003 off and 115 poles hold every corner within 0.36 limits. The worst corner is no guide: it
+    # rose from 1.8 to 2.4 limits on the way.)
+    floor = lim / TURNED_FLOORS
+    span = max(float(np.linalg.norm(X - X.mean(0), axis=1).max()), 1e-9)
+    points = 2 * REFINE_POINTS
+    while first[2] == "past the limit" and points < 2 * len(X):
+        m2 = refine_revolution_fine(m, X, points)
+        c = X.mean(0)
+        moved = (np.linalg.norm(np.cross(m2.d, m.d)) * span
+                 + np.linalg.norm(np.cross((m2.a + ((c - m2.a) @ m2.d) * m2.d) - (m.a + ((c - m.a) @ m.d) * m.d), m.d)))
+        m = m2
+        more = _fit_turned_about(m, X, tol, lim, margin, tris, rule)
+        if more[2] == "taken":
+            return more
+        if more[1] < first[1]:
+            first = more
+        if moved < floor:
+            break
+        points *= 2
+    if half == "first":
+        return first
+    return better_half(first, _fit_turned_about(refine_revolution_fine(refine_revolution(mot, X), X), X, tol, lim, margin, tris, rule))
+
+
+def better_half(first, second):
+    """fit_turned's answer from its two readings, where the first was declined."""
+    return second if second[2] == "taken" or second[1] < first[1] else first
+
+
+def turned_closed_round(P, X, tol, motion):
+    """(turned faces) Whether a revolution candidate's profile is closed and goes all the way round, read about the
+    normals' axis: the sweep pass refuses such a candidate whatever the reading finds (code 14: a closed profile all the
+    way round is step 2's), so it is not read. (12-19, the known-answer ring at 0.3 scale: both candidates were read,
+    43.8 s, held within 0.30 and 0.49 limits, and then refused; the output was the switch-off one.) The test is the
+    swept fit's: a closed profile's sweep spans its corners' angles without margin (fit_swept), and the pass refuses past
+    1.95 half turns. At the segmenter's tolerance the normals' axis is close enough to tell closed from open."""
+    mot = set_phi0(copy_motion(motion), P)
+    Q, t = mot.to_profile(np.asarray(X, float))
+    if not (np.isfinite(Q).all() and np.isfinite(t).all()) or len(Q) < 12:
+        return False
+    if mot.turns(float(t.max() - t.min())) <= 1.95 * np.pi:
+        return False
+    O0 = order_curve(Q, 0.25 * tol, all_points=ORDER_ALL)
+    return O0 is not None and len(O0) >= 4 and _is_loop(O0, Q, tol)
+
+
+def _spans_held(spline, u, O, closed, curve, f=None):
+    """(turned faces, DESIGN_TURNED_SPANS) A profile is determined by its rows only where every knot span holds one: a
+    span with no row leaves the cubic free there (Schoenberg-Whitney). 12-20, the known-answer ring: every turned region's
+    corners as one closed profile held each corner within 0.87 limits on 475 poles, but 73 of its knot spans held no row
+    and between the rows the surface stood up to 1,494 limits off the designer's; a counted rule (rows at least 2p + 4)
+    let it through. The spline is returned as it is when every span holds a row; otherwise the knots that bound empty
+    spans are dropped (walking along the profile, a knot is kept only once a row has fallen since the last kept one) and
+    the curve is fitted again by least squares on the knots left (None when that fit can't be made). The rows are placed
+    by their feet on the fitted curve, where it passes them: by their own parameters (u, chord length) every span holds
+    one, since FITPACK puts its knots at the data's parameters, and a curve that runs out and back between two rows still
+    passes the test there. u: the rows' parameters (0..1; a closed profile's without its repeated start), used for the
+    refit; O: the rows; curve: the fitted ProfileCurve."""
+    from scipy.interpolate import make_lsq_spline, splprep
+
+    k = 3
+    t = np.asarray(spline[0] if closed else spline.t, float)
+    br = np.unique(t[k:len(t) - k])
+    br = br[(br >= 0.0) & (br <= 1.0)]
+    uu = np.r_[u, 1.0] if closed else np.asarray(u, float)
+    _, feet = curve.nearest(np.asarray(O, float))
+    feet = np.mod(feet, 1.0) if closed else np.clip(feet, 0.0, 1.0)
+    cnt = np.histogram(feet, bins=br)[0]
+    empty = int((cnt == 0).sum())
+    if not empty:
+        return spline
+    keep = [br[0]]
+    for q in br[1:-1]:
+        if ((feet >= keep[-1]) & (feet < q)).any():
+            keep.append(q)
+    if len(keep) > 1 and not ((feet >= keep[-1]) & (feet <= br[-1])).any():
+        keep.pop()
+    ti = np.array(keep[1:], float)
+    out = None
+    try:
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            if closed:
+                if len(ti) >= k:
+                    full = np.r_[ti[-k:] - 1.0, 0.0, ti, 1.0, ti[:k] + 1.0]
+                    out, _ = splprep(np.vstack([O, O[:1]]).T, u=uu, k=k, per=1, task=-1, t=full)
+            else:
+                out = make_lsq_spline(uu, np.asarray(O, float).T, np.r_[[0.0] * (k + 1), ti, [1.0] * (k + 1)], k=k, axis=1)
+    except Exception as fault:
+        faults.caught(fault)
+        out = None
+    if TURNED_SPANS_LOG:
+        print(f"TURNED spans: smoothing {f}, {'closed' if closed else 'open'} profile, {len(O)} rows, {len(br) - 1} knot spans, "
+              f"{empty} without a row: {'re-knotted to ' + str(len(ti) + 1) + ' spans' if out is not None else 'declined'}", flush=True)
+    return out
+
+
+def _hull_held(spline, u, O, closed, curve, lim, f=None):
+    """(turned faces, DESIGN_TURNED_HULL) Between two consecutive corner rows the mesh says only that its triangles bridge
+    them as flat chords, and a curve there that bends one way and then the other has nothing behind it. The profile is
+    held, between each pair of rows taken in order along it, to the triangle of their chord and its own tangents at them
+    (no inflection where the mesh shows none), within the limit: a point farther outside it than that is a turn the rows
+    don't carry. Where one is, the knots bounding the knot span that holds the gap are dropped and the curve fitted again
+    (as _spans_held does, up to three times); still outside, the spline is refused (None). 12-20, the known-answer ring:
+    the held-axis profile of 877 triangles ran 0.89 mm from the row at radius 37.61 to its end row at 38.50 with no row
+    between, and sagged past the end's tangent 86 limits below the designer's surface (the flat bottom's level, z = -5).
+    Returns the spline (re-knotted or as it was) or None."""
+    from scipy.interpolate import make_lsq_spline, splprep
+
+    k = 3
+    O = np.asarray(O, float)
+    uu = np.r_[u, 1.0] if closed else np.asarray(u, float)
+    for _round in range(4):
+        _, feet = curve.nearest(O)
+        feet = np.sort(np.mod(feet, 1.0) if closed else np.clip(feet, 0.0, 1.0))
+        pairs = list(zip(feet[:-1], feet[1:])) + ([(feet[-1], feet[0] + 1.0)] if closed else [])
+        h = 1e-6
+        worst, gap = 0.0, None
+        for a, b in pairs:
+            if b - a <= 4 * h:
+                continue
+            P0, P1 = curve.at(np.array([a]))[0], curve.at(np.array([b]))[0]
+            T0 = curve.at(np.array([a + h]))[0] - curve.at(np.array([a - h]))[0]
+            T1 = curve.at(np.array([b + h]))[0] - curve.at(np.array([b - h]))[0]
+            S = curve.at(np.linspace(a, b, 18)[1:-1])
+            ch = P1 - P0
+            L = float(np.linalg.norm(ch))
+            if L <= 0:
+                continue
+            def side(o, dvec, pts):
+                n = np.array([-dvec[1], dvec[0]]) / max(float(np.linalg.norm(dvec)), 1e-300)
+                return (pts - o) @ n
+            # outside the chord: on the other side from the tangents' meeting (the bulge's side is the tangent at P0's side)
+            sc = side(P0, ch, S)
+            s0 = side(P0, ch, (P0 + T0)[None])[0]
+            bulge = np.sign(s0) if abs(s0) > 0 else (np.sign(np.median(sc)) or 1.0)
+            out_c = np.maximum(-bulge * sc, 0.0)
+            # past either tangent line, away from the chord
+            st0 = side(P0, T0, S); ref0 = side(P0, T0, P1[None])[0]
+            st1 = side(P1, T1, S); ref1 = side(P1, T1, P0[None])[0]
+            out_0 = np.maximum(-np.sign(ref0) * st0, 0.0) if ref0 != 0 else np.zeros(len(S))
+            out_1 = np.maximum(-np.sign(ref1) * st1, 0.0) if ref1 != 0 else np.zeros(len(S))
+            e = float(max(out_c.max(), out_0.max(), out_1.max()))
+            if e > worst:
+                worst, gap = e, (a, b)
+        if worst <= lim:
+            if TURNED_SPANS_LOG and _round:
+                print(f"TURNED hull: smoothing {f}, {'closed' if closed else 'open'} profile, {len(O)} rows: held after {_round} refit(s)", flush=True)
+            return spline
+        if _round == 3:
+            break
+        t = np.asarray(spline[0] if closed else spline.t, float)
+        br = np.unique(t[k:len(t) - k])
+        inner = br[(br > 0.0) & (br < 1.0)]
+        if not len(inner):
+            break
+        mid = 0.5 * (gap[0] + gap[1]) % 1.0 if closed else 0.5 * (gap[0] + gap[1])
+        lo = inner[inner <= mid]; hi = inner[inner > mid]
+        drop = set()
+        if len(lo):
+            drop.add(float(lo.max()))
+        if len(hi):
+            drop.add(float(hi.min()))
+        ti = np.array([q for q in inner if float(q) not in drop], float)
+        out = None
+        try:
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                if closed:
+                    if len(ti) >= k:
+                        full = np.r_[ti[-k:] - 1.0, 0.0, ti, 1.0, ti[:k] + 1.0]
+                        out, _ = splprep(np.vstack([O, O[:1]]).T, u=uu, k=k, per=1, task=-1, t=full)
+                else:
+                    out = make_lsq_spline(uu, O.T, np.r_[[0.0] * (k + 1), ti, [1.0] * (k + 1)], k=k, axis=1)
+        except Exception as fault:
+            faults.caught(fault)
+            out = None
+        if out is None:
+            break
+        spline = out
+        samples = len(curve.S) if hasattr(curve, "S") else 2000
+        curve = ProfileCurve.from_spline(O, curve.tol if hasattr(curve, "tol") else 0.0, closed, out, samples)
+    if TURNED_SPANS_LOG:
+        print(f"TURNED hull: smoothing {f}, {'closed' if closed else 'open'} profile, {len(O)} rows: outside by {worst / lim:.2f} limits, declined", flush=True)
+    return None
+
+
+def _profile_about(mot, Q, t, X, tol, lim, margin, tris, rule):
+    """(turned faces, DESIGN_TURNED_PROFILE) _fit_turned_about's profile read along the mesh's own section (turned_profile.py):
+    taken only if every corner lies within lim of it and every mesh edge within its allowance (turned_profile.between). The
+    reading's pieces, creases and gaps ride on the curve as profile_info, for the log."""
+    from . import turned_profile as TP
+
+    if tris is None:
+        return None, np.inf, "no triangles"
+    spl, info = TP.read(Q, tris, lim, rule)
+    TP.LAST["info"] = info
+    if spl is None:
+        return None, np.inf, info["why"]
+    curve = ProfileCurve.from_spline(Q, tol, False, spl, TP.samples(info["length"], lim))
+    curve.profile_info = info
+    d, s = curve.nearest(Q)
+    worst = float(d.max())
+    if worst > lim:
+        return None, worst, "past the limit"
+    # (the gaps decide only where the mesher's rule is read; elsewhere they would only be reported, at 15 to 29 s a face of
+    # 10,000 triangles on ring_cut, so they are read then only under the log switch)
+    if not TP.no_rule(rule) or TURNED_GAPS_LOG:
+        held, gaps = TP.between(mot, curve, X, tris, lim, rule)
+        info.update(gaps)
+        if not held:
+            return None, worst, "between chords"
+    ds = max(s.max() - s.min(), 1e-6)
+    dt = max(t.max() - t.min(), 1e-9)
+    surf = SweptSurface(mot, curve, (s.min() - margin * ds, s.max() + margin * ds), (t.min() - margin * dt, t.max() + margin * dt), tol)
+    surf.dev = worst
+    surf.lim = lim
+    return surf, worst, "taken"
+
+
+def _fit_turned_about(mot, X, tol, lim, margin, tris=None, rule=None):
+    """(turned faces) fit_turned about one axis: (surface, worst corner distance, why)."""
+    from scipy.interpolate import make_splprep, splprep
+
+    Q, t = mot.to_profile(X)
+    if not (np.isfinite(Q).all() and np.isfinite(t).all()) or len(Q) < 12:
+        return None, np.inf, "no rows"
+    if TURNED_PROFILE:
+        return _profile_about(mot, Q, t, X, tol, lim, margin, tris, rule)
+    # (12-19: corners grouped into rows by chaining neighbours within a few limits failed on the known-answer ring, whose
+    # FreeCAD mesh lies along the designer's iso-lines, not along circles: 1,295 groups, median 2 corners, spread up to 17
+    # limits, and their means did not order into one curve.) Ordered instead by each corner's foot on the profile the
+    # swept fit reads at the segmenter's tolerance, averaged in cells one limit wide, then reordered by their feet on the
+    # fine curve once it exists.
+    O0 = order_curve(Q, 0.25 * tol, all_points=ORDER_ALL)
+    if O0 is None or len(O0) < 4:
+        return None, np.inf, "not one curve"
+    closed = _is_loop(O0, Q, tol)
+    try:
+        coarse = ProfileCurve(O0, tol, closed=closed)
+    except Exception as fault:
+        faults.caught(fault)
+        return None, np.inf, "not one curve"
+    _, s0 = coarse.nearest(Q)
+    cell = np.floor(Q / lim).astype(np.int64)
+    _, lab = np.unique(cell, axis=0, return_inverse=True)
+    lab = lab.ravel()
+    cnt = np.bincount(lab)
+    R = np.zeros((len(cnt), 2)); np.add.at(R, lab, Q); R /= cnt[:, None]
+    sR = np.bincount(lab, weights=s0) / cnt
+    if len(R) < 8:
+        return None, np.inf, "no rows"
+    O = R[np.argsort(sR, kind="stable")]
+
+    def scan(O):
+        seg = np.linalg.norm(np.diff(np.vstack([O, O[:1]]) if closed else O, axis=0), axis=1)
+        length = float(seg.sum())
+        # dense polyline: its chords' sag stays well under the limit (a sample every limit-sized step, bounded)
+        samples = int(np.clip(length / max(lim, 1e-12), 2000, 400000))
+        best = (np.inf, None)
+        for f in TURNED_SMOOTH:
+            sm = len(O) * (f * lim) ** 2
+            try:
+                import warnings
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    if closed:
+                        u = np.r_[0.0, np.cumsum(seg[:-1])] / length
+                        # (TURNED_NEST: the knots stop one pole past MAX_POLES, which the next line refuses as it did the
+                        # fit run to its end; the knots chosen before that don't depend on where they stop. Not at
+                        # s = 0: interpolation needs room for a knot at every point, or FITPACK calls the input wrong)
+                        tck, _ = splprep(np.vstack([O, O[:1]]).T, u=np.r_[u, 1.0], k=3, per=1, s=sm,
+                                         nest=min(len(O) + 8, TURNED_NEST) if TURNED_NEST and sm > 0 else len(O) + 8)
+                        if len(tck[0]) - 4 > MAX_POLES:
+                            continue
+                        curve = ProfileCurve.from_spline(O, tol, True, tck, samples)
+                        if TURNED_SPANS:
+                            held = _spans_held(tck, u, O, True, curve, f)
+                            if held is None:
+                                continue
+                            if held is not tck:
+                                curve = ProfileCurve.from_spline(O, tol, True, held, samples)
+                                curve.reknotted = True
+                                tck = held
+                        if TURNED_HULL:
+                            h2 = _hull_held(tck, u, O, True, curve, lim, f)
+                            if h2 is None:
+                                continue
+                            if h2 is not tck:
+                                curve = ProfileCurve.from_spline(O, tol, True, h2, samples)
+                                curve.reknotted = True
+                    else:
+                        u = np.r_[0.0, np.cumsum(seg)] / length
+                        # (TURNED_NEST, 12-23: scipy adds knots one at a time, each with a fit of its own, up to one per
+                        # point when the points are no curve: 8,859 rows of a piece that isn't on the profile cost 77
+                        # minutes without ending. Stopped one pole past MAX_POLES the fit is refused just below, as
+                        # before. Not at s = 0: that is interpolation, which takes no knot limit and is quick)
+                        spl, _ = (make_splprep(O.T, u=u, k=3, s=sm, nest=TURNED_NEST) if TURNED_NEST and sm > 0
+                                  else make_splprep(O.T, u=u, k=3, s=sm))
+                        if len(spl.t) - 4 > MAX_POLES:
+                            continue
+                        curve = ProfileCurve.from_spline(O, tol, False, spl, samples)
+                        if TURNED_SPANS:
+                            held = _spans_held(spl, u, O, False, curve, f)
+                            if held is None:
+                                continue
+                            if held is not spl:
+                                curve = ProfileCurve.from_spline(O, tol, False, held, samples)
+                                curve.reknotted = True
+                                spl = held
+                        if TURNED_HULL:
+                            h2 = _hull_held(spl, u, O, False, curve, lim, f)
+                            if h2 is None:
+                                continue
+                            if h2 is not spl:
+                                curve = ProfileCurve.from_spline(O, tol, False, h2, samples)
+                                curve.reknotted = True
+            except Exception as fault:
+                faults.caught(fault)
+                continue
+            d, s = curve.nearest(Q)
+            worst = float(d.max())
+            if worst < best[0]:
+                best = (worst, (curve, d, s))
+            if worst <= lim:
+                break
+        return best
+
+    best = scan(O)
+    if best[1] is not None and best[0] > lim:
+        # reordered by the feet on the best fine curve, and fitted once more
+        _, sf = best[1][0].nearest(R)
+        b2 = scan(R[np.argsort(sf, kind="stable")])
+        if b2[0] < best[0]:
+            best = b2
+    worst, got = best
+    if got is None or worst > lim:
+        return None, worst, "past the limit"
+    curve, d, s = got
+    if closed:
+        surf = SweptSurface(mot, curve, (0.0, 1.0), (t.min(), t.max()), tol)
+    else:
+        ds = max(s.max() - s.min(), 1e-6)
+        dt = max(t.max() - t.min(), 1e-9)
+        surf = SweptSurface(mot, curve, (s.min() - margin * ds, s.max() + margin * ds), (t.min() - margin * dt, t.max() + margin * dt), tol)
+    surf.dev = worst
+    surf.lim = lim
+    return surf, worst, "taken"

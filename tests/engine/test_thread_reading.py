@@ -4,11 +4,22 @@ fitted motion when the first lay off it (_drift), a sharpened lead kept only if 
 import math
 
 import numpy as np
+import pytest
 
 import mms2c  # noqa: F401  (pins OpenBLAS before numpy is used)
-from mms2c import screws, threads
+from mms2c import screws, threadfind, threads
 
 LEAD = 2.0
+
+
+@pytest.fixture(params=[False, True], ids=["today's search", "the quicker one"])
+def quick(request, monkeypatch):
+    """Both thread searches (EFF_THREAD_FIND). The quicker one keeps a motion's landed points while its lead is corrected, and asks for all of them only where
+    few repeat; today's lands them afresh."""
+    monkeypatch.setattr(threadfind, "ON", request.param)
+    return request.param
+
+
 PROFILE = [[0.0, 7.0], [0.5, 7.0], [1.0, 8.0], [1.5, 8.0], [2.0, 7.0]]
 
 
@@ -54,10 +65,11 @@ def test_the_drift_of_a_motion_from_its_fitted_thread():
     assert abs(threads._drift(row(lead=LEAD * 1.005, turns=10.0), model())[0] - 0.005 * LEAD * 10.0) < 1e-9
 
 
-def test_a_reading_on_part_of_a_circle_that_doesnt_repeat_isnt_taken(monkeypatch):
+def test_a_reading_on_part_of_a_circle_that_doesnt_repeat_isnt_taken(monkeypatch, quick):
     got = (model(), np.arange(100))
     monkeypatch.setattr(threads, "_model_of", lambda *a: got)
     monkeypatch.setattr(screws, "landed", lambda *a: surface(1, around=250.0))
+    monkeypatch.setattr(threadfind, "all_landed", lambda *a: surface(1, around=250.0))
     assert threads._read(None, None, None, None, None, row(sc=0.5)) is None
     monkeypatch.setattr(screws, "landed", lambda *a: surface(6, around=250.0))
     assert threads._read(None, None, None, None, None, row(sc=0.5)) is got
@@ -75,17 +87,17 @@ def test_a_whole_reading_isnt_asked_to_repeat(monkeypatch):
     assert threads._read(None, None, None, None, None, row(sc=1.0)) is got
 
 
-def test_a_lead_a_little_off_is_sharpened_and_a_true_one_stands(monkeypatch):
+def test_a_lead_a_little_off_is_sharpened_and_a_true_one_stands(monkeypatch, quick):
     X = surface(20)
     monkeypatch.setattr(screws, "landed", lambda *a: X)
     monkeypatch.setattr(threads, "_landing_ratio", lambda *a: 1.0)     # (the move lands as the read lead does: _lands_as_read)
     moved, points = threads._sharpened(None, None, None, row(lead=LEAD * 1.005, turns=20.0))
-    assert points is None and abs(moved["lead"] - LEAD) < 0.001 * LEAD
+    assert points is (X if quick else None) and abs(moved["lead"] - LEAD) < 0.001 * LEAD
     stood, points = threads._sharpened(None, None, None, row(turns=20.0))
     assert points is X and stood["lead"] == LEAD
 
 
-def test_a_sharpened_lead_that_lands_far_worse_than_the_read_one_is_refused(monkeypatch):
+def test_a_sharpened_lead_that_lands_far_worse_than_the_read_one_is_refused(monkeypatch, quick):
     X = surface(20)
     monkeypatch.setattr(screws, "landed", lambda *a: X)
     r = row(lead=LEAD * 1.005, turns=20.0)
@@ -94,7 +106,7 @@ def test_a_sharpened_lead_that_lands_far_worse_than_the_read_one_is_refused(monk
     assert kept is r and points is X
     monkeypatch.setattr(threads, "_landing_ratio", lambda *a: None)     # (nothing to land: the move stands, as before)
     moved, points = threads._sharpened(None, None, None, r)
-    assert points is None and abs(moved["lead"] - LEAD) < 0.001 * LEAD
+    assert points is (X if quick else None) and abs(moved["lead"] - LEAD) < 0.001 * LEAD
 
 
 def test_a_motion_the_reader_reads_nothing_on_is_read_as_its_sweep(monkeypatch):

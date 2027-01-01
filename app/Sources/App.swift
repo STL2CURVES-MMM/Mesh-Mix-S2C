@@ -18,16 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let installing = updater?.state == .installing
-        if let model, !SelfTest.isActive, !installing {
-            let n = model.unexportedJobs.count
-            if n > 0 {
-                let a = NSAlert()
-                a.messageText = n == 1 ? "Quit without exporting?" : "Quit without exporting \(n) files?"
-                a.informativeText = "\(n == 1 ? "A converted file hasn't" : "\(n) converted files haven't") been exported yet. If you quit now, you'll have to convert \(n == 1 ? "it" : "them") again."
-                a.addButton(withTitle: "Cancel")
-                a.addButton(withTitle: "Quit Anyway")
-                if a.runModal() != .alertSecondButtonReturn { return .terminateCancel }
-            }
+        if let model, !installing, !model.confirmLeaving("Quit", stay: "Cancel", go: "Quit Anyway") {
+            return .terminateCancel
         }
         model?.cancelAll()
         model?.shutdown()
@@ -111,6 +103,10 @@ struct ManifoldMeshMixApp: App {
                     .keyboardShortcut(".", modifiers: .command)
                 Divider()
                 Button("Clear Finished") { model.clearFinished() }
+                Button("Save Report on Selected File…") {
+                    if let j = model.selectedJob { model.saveReport(for: j) }
+                }
+                .disabled(model.selectedJob.map { $0.status == .inspecting } ?? true)
                 Divider()
                 Picker("Preset", selection: $settings.preset) {
                     ForEach(Preset.allCases) { p in Text(p.title).tag(p) }
@@ -159,6 +155,12 @@ struct PreferencesView: View {
                 Toggle("Replace existing files without asking", isOn: $settings.replaceExisting)
                 Toggle("Show in Finder after exporting", isOn: $settings.revealWhenDone)
                 Toggle("Split 3MF projects into parts", isOn: $settings.splitParts)
+                    .disabled(settings.plateLayout != .parts)
+                    .help(settings.plateLayout == .parts ? "" : "A whole build plate is kept in one STEP file (Advanced > 3MF projects, in the column on the right).")
+            }
+            Section("Controls") {
+                Toggle("Reverse scroll to zoom", isOn: $settings.reverseZoom)
+                    .help("Scrolling up zooms out instead of in, as in Fusion and some other CAD programs.")
             }
             Section("Updates") {
                 Toggle("Check for updates when the app opens", isOn: $settings.checkUpdates)

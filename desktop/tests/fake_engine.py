@@ -6,10 +6,12 @@ same JSON events. What it does depends on words in the input file name:
     crash   - convert ends without a result (exit code 3)
     error   - convert reports an error message and exits 1
     slow    - convert takes 60 s (for cancel tests)
+    figures - convert's log holds one of the engine's own figures
     apart   - a project whose second part is ready 1.5 s after the first
     issues  - the check finds a problem
     holes   - the mesh check fixes holes and flipped triangles
     overlap - the mesh check finds overlapping pieces (merged with --merge-overlaps)
+    told    - convert's log says how many files at once it was told of
     mergefail - merging the overlapping pieces fails
     touching  - a project whose two parts touch each other (one part after
                 --touching-parts merge)
@@ -56,6 +58,9 @@ def mesh_check(name, merge, touching="ask"):
         issues.append(issue("touching_parts", "fixed" if merged else "note" if touching == "split" else "action",
                             "2 parts touch each other (Left, Right)", "Merged them into one solid." if merged else "Kept.", 2))
         status = "fixed" if merged else "ok" if touching == "split" else "action"
+    if "tiny" in name or "huge" in name:
+        issues.append(issue("scale", "note", "The model is only 0.8 units across" if "tiny" in name else
+                            "The model is 5,000 units across", "If it was made in another unit, change Units.", 0))
     if "holes" in name:
         issues += [issue("holes", "fixed", "2 holes in the surface", "Filled them.", 2),
                    issue("flipped", "fixed", "3 triangles facing the wrong way", "Turned them around.", 3)]
@@ -108,11 +113,13 @@ def main():
     i.add_argument("--merge-overlaps", action="store_true")
     i.add_argument("--touching-parts", default="ask")
     i.add_argument("--keep-debris", action="store_true")
+    i.add_argument("--suits", action="store_true")
     x = sub.add_parser("fix")
     x.add_argument("input")
     x.add_argument("-o", "--output")
     x.add_argument("--json", action="store_true")
     x.add_argument("--merge-overlaps", action="store_true")
+    x.add_argument("--unit", default="mm")
     c = sub.add_parser("convert")
     c.add_argument("input")
     c.add_argument("-o", "--output")
@@ -155,7 +162,8 @@ def main():
         preview(args.preview)
         ev = {"event": "result", "triangles": 2_060_000 if "dense" in name else 1234, "bodies": 2 if parts else 1,
               "open_shells": 0,
-              "parts": 2 if parts else 1, "bbox": [[0, 0, 0], [40, 30, 20.5]], "part_list": [],
+              "parts": 2 if parts else 1, "bbox": [[0, 0, 0], [0.8, 0.5, 0.4] if "tiny" in name else [2.4, 1.5, 1] if "small" in name else
+                                                   [5000, 30, 20.5] if "huge" in name else [40, 30, 20.5]], "part_list": [],
               "mesh_check": mesh_check(name, args.merge_overlaps, getattr(args, "touching_parts", "ask"))}
         if touching:
             ev["touching"] = [{"parts": [0, 1], "names": ["Left", "Right"]}]
@@ -166,9 +174,19 @@ def main():
                 ev["part_list"].append({"index": k, "name": nm, "triangles": 600 + k, "bbox": [[0, 0, 0], [10, 10, 10]],
                                         "preview": p})
         emit(ev)
+        if args.suits:
+            if "judgecrash" in name:
+                return 3
+            time.sleep(60.0 if "longjudge" in name else 1.0 if "latejudge" in name else 0.0)
+            emit({"event": "suits", "preset": "smooth" if "sculpt" in name else "cad"})
         return 0
     emit({"event": "stage", "stage": "Reading the mesh", "progress": 0.05})
     emit({"event": "log", "message": f"args: {' '.join(rest)}"})
+    if "figures" in name:
+        emit({"event": "log", "message": "TIER1 4 of our surfaces", "own": True})
+        emit({"event": "log", "message": "1 thread placed"})
+    if "told" in name:
+        emit({"event": "log", "message": f"files at once: {os.environ.get('MM_S2C_FILES_AT_ONCE')}"})
     if "slow" in name:
         for k in range(600):
             time.sleep(0.1)
@@ -182,6 +200,9 @@ def main():
         return 1
     emit({"event": "stage", "stage": "Writing STEP", "progress": 0.9})
     emit({"event": "warning", "message": "A small warning."})
+    if "tiny" in name:
+        emit({"event": "warning", "message": "The model is 0.98 units across. If it was made in inches or meters, change Units "
+                                             "in the settings."})
     checks = [{"code": "gaps", "level": "warning", "message": "There is 1 open edge."}] if "issues" in name else []
     base = {"preset": "cad", "valid": True, "solids": 1, "shells": 1, "faces": 69, "seconds": 1.5,
             "volume": 100.0, "mesh_volume": 100.0, "tolerance": 0.05, "checked": True, "checks": checks,

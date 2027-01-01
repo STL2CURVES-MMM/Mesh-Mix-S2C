@@ -81,6 +81,14 @@ def assemble(ver):
     shutil.copytree(ENGINE_DIST, os.path.join(APP_DIR, "engine"), symlinks=True)
     for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "VERSION"):
         shutil.copy2(os.path.join(ROOT, name), APP_DIR)
+    # the Fusion add-in, which Advanced, in the right column, installs into Fusion (fusion_addin.py); Fusion runs on Windows only of
+    # the systems this build makes
+    if IS_WINDOWS:
+        shutil.copytree(os.path.join(ROOT, "fusion_addin", "MeshMixS2C"), os.path.join(APP_DIR, "fusion_addin", "MeshMixS2C"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    # the FreeCAD add-on, which Advanced, in the right column, installs into FreeCAD (freecad_addon.py)
+    shutil.copytree(os.path.join(ROOT, "freecad_addon", "MeshMixS2C"), os.path.join(APP_DIR, "freecad_addon", "MeshMixS2C"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
 
 
 def smoke_test(ver):

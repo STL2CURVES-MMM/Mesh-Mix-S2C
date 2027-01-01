@@ -1,3 +1,254 @@
+# Modified 2026-12-31 (with DESIGN_TWO_ROWS=1, standing on): a ball or
+# ring on two rows of corners becomes the cylinder or cone through them, whoever found it, unless something in the mesh speaks for a round, and only on more corners than that surface
+# has numbers (_straight_where_two_rows, _two_rows_asked, tworows.py). Walls came out as balls bulging up to 0.4 mm, and the check couldn't see it.
+# Modified 2026-12-30 (with EFF_LOOK_CORES=1, off by default, speed only): the second look measures its corners and points in the worker processes (_corners_from, roundcores.corners, nearest_max).
+# Modified 2026-12-30 (with DESIGN_LOOK_BESIDE=1, off by default): where the second look's trial makes another face fail or stray, only the
+# faces fitted again beside that one are given up, not all of them (_second_look).
+# Modified 2026-12-30 (with DESIGN_NEAR_CLIMB=1, off by default): the check of a building round climbs from the highest points drawn
+# on a freeform face to its worst spot (worstspot.py), so that whether the face gets a second look no longer hangs on where the points fell.
+# Modified 2026-12-30 (with DESIGN_ROUND_ENDS=1, off by default): a circle worked out from its two surfaces is held to the mesh's chords less each chord's own depth under it, so the rims of a coarse cylinder of nine sides or more are circles (_circle_edge, _past_own_chords).
+# Modified 2026-12-30 (EFF_SHARE_JOINS, EFF_SHARE_CELLS, EFF_SHARE_CLAIM, EFF_SHARE_LOOSE, standing on, speed only): neighbours tried as one surface (fit_union, out of
+# _pool_pieces), freeform cells (_cells_side_by_side, cells_ahead), our own surfaces' claim (_claim_one, out of _claim_locked) and the loose corners' count are
+# asked ahead in the worker processes and taken in the old order (piecework.py). EFF_CLAIM_NEAR, standing on: fewer of our surfaces are compared by pairs (_maybe_near).
+# EFF_STRIP_SCRATCH, standing on: a flat group's outline is found without an array of the whole mesh (_strip_like).
+# EFF_SEEDS_ASKED, standing on: a part's first segmentation solves its seeds in the workers again, and EFF_SEEDS_HELP, standing on: with two of them this process lends a hand (_seeds_ahead).
+# EFF_TURNED_KEPT and EFF_SHARE_TURNED, standing on: a turned face read once is not read again by the body's next segmentation, and candidates are read side by side (_turned_read).
+# Modified 2026-12-30 (EFF_SEEDS_KEPT, standing on; the same output): what a seed came to is kept, and used again where the same mesh is segmented again and the seed meets the same surroundings (seedkeep.py).
+# Modified 2026-12-30 (EFF_FIT_ONCE, standing on; the same output): no fit is made twice for one seed (fitting.once), and no cone where a cylinder holds already (_designed_run_hypothesis).
+# Modified 2026-12-30 (EFF_AXES_GROW, standing on; the same output): the known axes are gathered on from where they stood when a seed's surface is added, not from the first region again (_known_axes).
+# Modified 2026-12-30 (with DESIGN_DRAWN_OUTLINE=1): a closed outline drawn as a chain of quadratic curves (a star socket, a round letter) is
+# read from its corners before the sketch step's patches (_sketch_first, drawnoutline.py), and such a wall's borders lie where it meets a plane or a round surface (_drawn_rim).
+# Modified 2026-12-30 (with EFF_TESS_SHAPE=1, standing on, speed only): the triangles a building round measures by are kept by the face's shape
+# alone too, so a face whose stated tolerance is all that changed isn't meshed again (_kept_by_shape, _tessellated_uv).
+# Modified 2026-12-30 (with EFF_ASK_ONCE=1, standing on, speed only): when the regions are made anew after a small clean-up, what was asked of the
+# same triangles before isn't worked out again (_Once), and a border's triangles are grouped by region in one go (_each).
+# Modified 2026-12-30 (DESIGN_NO_STRIP_TRIAL, off): no strip trials between the rounds (build_cad_shell).
+# Modified 2026-12-30 (DESIGN_ROUND_FACES, off by default in the code, standing on): a building round takes over the faces the round before didn't change, with their verdicts (roundfaces.py).
+# Modified 2026-12-30 (EFF_ROUND_CORES and DESIGN_READ_SPLIT, off by default in the code, standing on): a building round's borders, face checks, stray-curve looks, triangles and swept curves are worked out
+# in the worker processes (roundcores.py; called from the assembler, _redraw_strays, _broken_when_saved, _tessellated_uv, _pcurves_in_workers and the rounds).
+# Modified 2026-12-30 (with EFF_TURNED_ASK=1, standing on, speed only): a piece offered to a turned profile is asked at a few of its
+# corners first (_some_far, _turned_takes_pieces).
+# Modified 2026-12-29 (for the freeform cells of quicksweep.py alone): a cell's inner points may be lifted off flat triangles to where a round
+# surface through their corners passes (bow: freeform.fit_cell, cad.fit_freeform_cells).
+# Modified 2026-12-29 (with EFF_SMOOTH_ARRAYS=1, standing on since 2026-12-31, speed only): while a face's edge curves are drawn again its soundness is carried
+# from edge to edge instead of asked twice for each, and an old curve known to stray isn't measured again (_redraw_through); a border's second curve is
+# drawn only if the first won't do (fit_chain_curve).
+# Modified 2026-12-29 (with DESIGN_THREAD_NAMES=1, which follows DESIGN_THREAD_PLACED): the "Found..." line counts a thread's faces apart from freeform patches (summarize).
+# Modified 2026-12-29 (with DESIGN_THREAD_KEPT=1, off by default): the sketch step and the border step leave a found thread's own surfaces alone (threadkept.py).
+# Modified 2026-12-29 (with DESIGN_THREAD_LOOK=1, off by default): a border of a thread's flank with another piece of it, or with a
+# plane or a cylinder on its axis, is built once, without trying the crossing rules first (build_chain_edges, _cuts_thread); a thread face's far
+# points are measured by screwlook.py, all at once (_measure_on_own_face, _face_points_on_true_face).
+# Modified 2026-12-28 (with DESIGN_LOOK_PREDICTED=1, standing on): the second look keeps a
+# face's trial only where it also comes nearer to the surface that the mesh's corners predict (lookpredict.py).
+# Modified 2026-12-28 (EFF_PCURVE_POOL, standing on, speed only): the curves of swept faces' edges on their own surfaces are drawn in the worker processes before a round's faces are built (_swept_pcurves_ahead).
+# Modified 2026-12-28 (with DESIGN_STRIP_CLAIM=1, off by default): on a file shown to be rounded the tier claim keeps no ball or
+# torus found on a strip one triangle wide; its triangles are let go and sorted anew (Segmenter._no_ball_of, _keep_tier_one).
+# Modified 2026-12-28: a limit's name says how many of the file's floors it is
+# (precision.E_FLOORS, J_FLOORS, limit_e_or_scatter, limit_j; the asm's file_limit, two floors, is edge_limit). No number changes.
+# Modified 2026-12-28 later (DESIGN_PLANES_SOLVED, standing on; DESIGN_ROUNDED_TESTS and DESIGN_DRAW_HALF, off by
+# default): on a file shown to be rounded, whether the corners state a surface and which triangles it may take is asked at two of the file's floors
+# (Segmenter.test_lim); a plane is solved on the corners it holds and keeps its mark; every solve on corners goes down to that limit, not under it; two rows of corners
+# are told by the file's floor and are no ball or torus; a flat on fewer than seven corners needs neighbours clearly off it. Everything else keeps
+# exact_lim. How closely the sketch step draws a curve has a number of its own (draw_lim).
+# Modified 2026-12-28 (with DESIGN_SWEEP_TANGENT=1, standing on): the build's
+# judge lets an extruded or turned surface off a mesh's chord by the bend round the triangle's corners and by the surface's turn at them (_turns_past_mesh).
+# Modified 2026-12-28 (with DESIGN_REFIT_HOLDS=1, off by default): a surface of ours solved again on some of
+# its corners replaces the one it came with only if it lets go of no triangle that one held at the file's limit and, where those corners don't
+# fix it, holds as many at the fit tolerance (_holds_fewer: _claim_locked, _refit_inside, _pool_locked).
+# Modified 2026-12-28 (DESIGN_TURNED_NO_FOLD, standing on): a turned face held to the
+# file's limit whose profile goes back on itself is found when the segmentation is done (folded_turned), and not read as turned when it is made again (_not_turned).
+# Modified 2026-12-28 (EFF_FAR_FAST, off by default, speed only): in the round's search for places past the far limit, a simple surface's points that the let-off clears at
+# any distance they can have are not measured on their face first (_cleared_anyway).
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): every answer kept here is
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-28 (with DESIGN_FLATS_AGAIN=1, standing on): _make_freeform cuts its clusters again once the designed flats are out of them, before it
+# counts the directions they turn through; the turn of the mesh's ordinary chord is kept (chord_turn) and _apart_by_creases asks it, for stated.final_pass too.
+# Modified 2026-12-27 (with DESIGN_SKETCH_FLAT_HELD=1, off by default): a big flat the file states exactly is held out
+# of the sketch step although it is long and thin (_stated_flat, _sketch_first).
+# Modified 2026-12-26 (with DESIGN_LOOSE_FIRST=1, standing on): a pass ends once our surfaces are marked if ask_first says so (run).
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long product of _radius_sigma summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
+# Modified 2026-12-26 (with DESIGN_SKETCH_KEPT_OWN=1): the sketch's memory (EFF_SKETCH_KEPT) no longer keeps
+# whether a patch stands on exact cylinders, which depends on the surfaces found so far (_sketch_first).
+# Modified 2026-12-26 (with DESIGN_RING_HELD=1, standing on): the build judge's memory of which
+# rounds have three rings holds the region and the surface it was asked about, and knows them by their triangles too (_simple_sag_let_off).
+# Modified 2026-12-25 (with DESIGN_GRID_STEP=1, standing on): the four readings
+# of a body's floor made here (_turned_limit, _turned_rule, the second look's J twice) take the step of the object the body was cut from (precision.body_writer).
+# Modified 2026-12-25 (DESIGN_STATED_FLOOR):
+# _stated_accuracy's floor also takes the file's own limit (precision.limit()) on a body whose every corner lies on one decimal grid
+# (the case's "rounding" reading, booking.rounding; route instrument stated_floor). Any other body keeps its limit.
+# Modified 2026-12-25 (no code changed): DESIGN_TURNED_LIMIT, PROFILE, EXACT, FOOT, PIECES, PIECES_FREE,
+# GUARD, FREEFORM and LOOK, and EFF_LOOK_STOP, stand on through mms2c.STANDING;
+# off in the code, DESIGN_TURNED_LIMIT=0 is the way back. Where a note below says "off by default" of one of them, this line stands.
+# Modified 2026-12-24 (part of DESIGN_TURNED_EXACT, off by default): before the
+# build, a turned face whose triangles use one straight piece of its profile gets the cone or cylinder that piece is (_turned_straight).
+# (After they are tidied, not before.)
+# Modified 2026-12-24 (DESIGN_TURNED_LOOK, off by default): a face the turned reading has refused is not read again when a later pass offers the same triangles about the same axis
+# (_turned_answers); the switch's other half is sweep._one_curve.
+# Modified 2026-12-24 (DESIGN_TURNED_FREEFORM, off by default, only with DESIGN_TURNED_PIECES and
+# DESIGN_TURNED_PROFILE): a taken turned face is also offered the freeform faces beside it, and other turned faces held to the limit;
+# each joins only where the profile, read again over both, still holds every corner to the file's limit (_turned_takes_pieces). On the
+# known-answer ring one profile holds 31,966 of 31,980 triangles this way, 88 of its first round's 90 regions (read offline).
+# Modified 2026-12-24 (DESIGN_TURNED_FOOT, off by default): DESIGN_FOOT_ANY's measure for the faces of held
+# surfaces only (_foot_held: a profile reading held every corner to the file's limit). DESIGN_FOOT_ANY serves every face, and where
+# a loosely fitted freeform face stood, the right measure kept it: test part 33 lost 3 corners (139 times the limit) and test part 1 27.
+# Modified 2026-12-24: the "TURNED profile" log lines give the segments left after joining. With
+# DESIGN_TURNED_PROFILE a turned profile fitted again over a piece beyond its end, or about a held axis, is handed its triangles
+# (_turned_refit; without them every such fit was refused as "no triangles"), and the pieces refused are logged where none joined too.
+# With it a piece of the front end that holds its own corners is offered to the profile as well where its surface misses the rows the
+# turned face's other corners show between the piece's own end rows (_misses_rows). A plane, cylinder, cone, sphere or torus about the
+# axis that its own rows determine, and that no row beside it contradicts, stays out of the turned face (_stands_alone).
+# Modified 2026-12-23 (DESIGN_TURNED_PROFILE, off by default): the turned reading is handed each
+# candidate's triangles and the body's mesher rule (_turned_rule, read once per body by profile.rule), and logs each profile
+# reading's pieces, creases and gaps ("TURNED profile" lines).
+# Modified 2026-12-24: settle_regions taken out of build(); the wall repair's rebuild keeps the regions as they stand.
+# Modified 2026-12-24 (DESIGN_WALL_CROSS, 0 turns it off): _fitted_crossing, a face broken once saved because a circle fitted to a border
+# misses its corner and crosses the border beside it there: that circle alone is drawn through the border's own points instead (curve_instead).
+# Modified 2026-12-25: _split_limit no longer asks where the mesh came from (the same output with
+# the route off, where nobody reads that).
+# Modified 2026-12-23 late (DESIGN_ASM_SPLIT, trial, off: the same output): a simple surface the fit
+# check sends back is split by its corners (_split_by_corners): it keeps the triangles it is shown to hold, only the rest is
+# fitted again, and a refit that leaves fewer of the region's corners within the file's limit is put back (_split_refused).
+# Modified 2026-12-23 (the same output for a single shell): the touching distance travels with the
+# shell: Segmenter.touch (regular.set_touch_floor), handed to its CADAssembler (asm.touch) and passed to contact(), contact_rows(),
+# _meet and its helpers (_laid_point, _densify, _meet_kept), in place of regular._TOUCH, a module value every later shell read.
+# Modified 2026-12-22 (a development aid, nothing changes with MM_S2C_CACHE unset): with it set,
+# build_cad_shell's own segmentation (when it is handed none) is taken up from one saved by an earlier run of the same input
+# with the same everything, or saved for the next (stages.segment, _plain_stage), so the build can be tried without it.
+# Modified 2026-12-20 later: the 2-floor reading is named, Segmenter._assembly_limit, and fed to
+# asm.edge_limit alone (the crossing and held-edge rules, touch points, the near-axis circle); Segmenter._file_limit keeps
+# precision.limit(), so every other reader (variant (a), the plane cure in regular.py) keeps the reading it was adopted with.
+# Modified 2026-12-19 later: the engine's assembly limit
+# (asm.edge_limit, read by the crossing and held-edge rules; variant (a) reads its own reach, _redraw_reach, since 12-20) is LIMIT_FLOORS = 2 floors of each body's own
+# rounding step, not 4 x max(q25, floor); DESIGN_LIMIT_FLOORS=k sets k floors, "limit" the reading before. H, T and the front
+# end's limits are unchanged.
+# Modified 2026-12-20: variant (a) reads its own reach, Segmenter._redraw_reach() =
+# precision.limit() (the reading it was adopted with), no longer the assembly limit, which alone moves to two floors.
+# DESIGN_PCURVE_ANY=1 (measuring only, off, never standing) drops (a)'s gate on the 3D curve's stand-off.
+# Modified 2026-12-23 (DESIGN_TURNED_ROWS's memory; the standing rule on
+# allocations): _turned_rows counts the pairs of corners within the limit before listing them, and past ROW_PAIRS_MAX finds
+# the same rows cell by cell with no list (_turned_rows_by_cells). Corners round a circle fall on one profile point, so a
+# coaxial cylinder piece of 20,000 corners in two rows asked for 1e8 pairs (1.6 GB); by cells it takes 0.36 s and 2 MB.
+# Within the budget the code is the listing as it was.
+# Modified 2026-12-23 (a log line only, inside the switched-off turned reading): the TURNED line also
+# says how long the taken profiles spent being offered the pieces beside them (_turned_takes_pieces), which no line timed: one FreeCAD part spent
+#  77 minutes there on one piece (the cure is sweep.TURNED_NEST).
+# Modified 2026-12-21 (DESIGN_TURNED_CHORD, off by default): the build's judge lets a surface a profile reading held to the file's limit off the
+# mesh's chords as it does a simple surface, bounded by the triangle's greatest sag on that surface (found) plus lim (_held_chords_let_off, _greatest_sag).
+# Modified 2026-12-21 (DESIGN_TURNED_GUARD widened): the guard also holds in _straighten_borders, which was the
+# step that moved test part 30's strip: a held profile's triangle changes sides only where the other surface holds its corners within the limit.
+# Modified 2026-12-20 (DESIGN_TURNED_ROWS, off by default, only with DESIGN_TURNED_PIECES): a simple piece beside a taken profile that holds its corners counts as its own
+# only if it stands on more rows about the axis than its freedoms there (cylinder 1, cone 2, sphere 2, torus 3); otherwise it
+# is offered to the profile, which takes it only where the rows show no tangent break at either end of it (_turned_rows,
+# _tangent_break).
+# Modified 2026-12-20 (DESIGN_TURNED_PIECES_FREE, off by default, only with DESIGN_TURNED_PIECES): a taken turned profile also takes the unlocked simple pieces beside it, by the same
+# test as the locked ones (_turned_takes_pieces).
+# Modified 2026-12-20 (DESIGN_TURNED_GUARD, off by default): a region
+# whose surface a profile reading held to the file's limit (its surface carries lim: turned faces) gives a triangle to a neighbour in _absorb_slivers only when that neighbour holds the triangle's
+# corners within the limit (_held_limit).
+# Modified 2026-12-20 (DESIGN_LOOK_ANYPAST, off by default, only with DESIGN_LOOK_COUNT and
+# DESIGN_FOOT_ANY): the second look also takes every face that isn't simple with any of its region's
+# corners, all of them measured, past the judge's J, not only those with a point witnessed past near (_look_anypast).
+# Modified 2026-12-20 (DESIGN_TURNED_AXES and DESIGN_TURNED_NOFALL, off by default): a revolution candidate the turned reading declines is read again about the axes turned profiles
+# of the body already hold (_turned_on_held_axis); one still declined past the limit gets no fit_swept surface held only to the
+# ordinary tolerance: its triangles stay for the later steps, and where they end is logged.
+# Modified 2026-12-20 (DESIGN_TURNED_PIECES, off by default):
+# a taken turned profile takes the locked simple pieces beside it whose corners stand past the limit on their own surface:
+# within its span when their corners lie on it, beyond its ends one at a time with the profile refitted (_turned_takes_pieces).
+# Modified 2026-12-20 (DESIGN_TURNED_JOIN, off by default): a region
+# holding the same turned surface as a neighbour it shares an edge with joins it, never across a full turn's seam (_join_same_turned).
+# Modified 2026-12-20 (DESIGN_LOOK_COUNT, off by default): rule A (_look_wins) can compare at the corners first the count past the judge's J (precision.FILE_LIMIT_K times the body's floor read with its writer), the farthest corner as the tie-break; under the triangles and the face's worst unchanged.
+# Modified 2026-12-19 (DESIGN_FOOT_ANY): the second look's corners and under measures
+# take the least of BRepExtrema and the foot on each face too (_look_measure, _least_foot), as round 0 does.
+# Modified 2026-12-19 (DESIGN_FOOT_ANY, off by default): the build's judge measures a
+# far point's foot on a face of any surface, B-splines too (_FootOnFace._projected: projection, classified by IntTools_FClass2d),
+# where BRepExtrema returned the face's border for a point on it. With DESIGN_TURNED_LIMIT a closed profile all the way round
+# is not read (sweep.turned_closed_round; the pass refuses it, code 14).
+# Modified 2026-12-19 (the turned-face reading step 1, DESIGN_TURNED_LIMIT, off by default): in
+# _find_sweeps a revolution candidate is first read by sweep.fit_turned, its profile held to the file's limit (_turned_limit:
+# DESIGN_TURNED_FLOORS times the body's floor read with its writer, 8 = the judge's J); declined, the candidate goes on as
+# before. Each reading is logged (TURNED) and traced (code 30: declined past the limit).
+# Modified 2026-12-19: DESIGN_PCURVE_AFTER, standing through
+# stl2curves.STANDING; off in the code, "0" is the way back. Carries variant (a) alone (the first cure DESIGN_PCURVE_LIMIT is not here).
+# Modified 2026-12-19 later (DESIGN_PCURVE_AFTER, off by default): redraw_after draws the curves on the faces that stand again, to min(build tolerance, the file's limit), where the 3D curve lies within the limit, on a copy, kept per edge only where the gap comes down and the face stays valid; build_cad_shell records each body's precision with its body index (PCURVE_PRECS, PCURVE_BODY) and the pipeline calls it before the save, each body to its own limit (12-19).
+# Modified 2026-12-19 (trace only, DESIGN_EDGE_TRACE off by default, no result changes): each border edge _build_chain_edges lays is written with the step that laid it, the two regions' kinds, its ends and middle and its distance to each region's surface when laid to its own file (path.<pid>.jsonl).
+# Modified 2026-12-18 later: DESIGN_LOOP_SIGN, standing through
+# stl2curves.STANDING; off in the code, "0" is the way back.
+# Modified 2026-12-18 (DESIGN_LOOP_SIGN, off by default): a face whose outer (u, v) loop runs against its flag (inside out) counts as a face of negative area, in the NEARAXIS refusal (_signed_area) and in the end check (_no_area); BRepGProp in memory gave test part 3's inside-out cone +4.35e-4.
+# Modified 2026-12-18 (no result changes): the seconds of the CROSSHELD and EDGEGAP reports go to the trace output (print), not the app's log, which tests compare between runs (test_parts_at_once failed on 0.02 s against 0.01 s).
+# Modified 2026-12-18 (speed only, the same results): CROSS_HELD keeps a border's verdict under a freeform surface's own definition (its frame, knots and control net), no longer its distances sampled at seven points per corner, which took 66 s of test part 1's 103 s in the condition (8 build rounds of about 900 borders, each sample an exact projection); the logged seconds now cover the whole condition, key and both builds included.
+# Modified 2026-12-17 (the ellipse rule, under DESIGN_EDGE_CROSS, off by default): a circle laid for a pair nearly on one axis (_known_curve) stands in for the exact curve only where it also holds within the file's own limit (precision.limit()); past it the exact ellipse (or none) is taken, and each such refusal is logged ('NEARAXIS'); an exact ellipse whose axes differ by less than that limit is saved as the circle in its plane.
+# Modified 2026-12-17 night (under DESIGN_EDGE_CROSS, CROSS_HELD): step 3b's corners where surfaces touch (solve_corners' touch points, split_at_touching_points) are taken only where a mesh corner stands within the file's limit of the point (_touch_held), the borders the per-edge condition can't see; the condition's seconds and the touch points are logged; the condition measures only the mesh's own corners (points the build added are none), and a border with none is built as today's.
+# Modified 2026-12-17 evening (under DESIGN_EDGE_CROSS, CROSS_HELD): an edge the crossing rules lay is kept only if every mesh corner on its border stands within the file's limit of it, or no farther from it than from today's edge (built with the rules off); else today's edge; each verdict kept while both surfaces and the border's corners are unchanged; refusals logged ('CROSSHELD').
+# Modified 2026-12-17 later (the same rule): the corners decide a refusal (_on_one_axis): the circle is refused only where, fitted again on one shared axis, the two surfaces' corners stand farther than on their own fits by more than the file's limit; too few corners keep the circle. A face left with a negative area by the rule's choice sends its borders back to the circle held before the rule, and the build runs again.
+# Modified 2026-12-17 (DESIGN_SEED_INTERIOR_REFIT, off in the code, standing on from the development version of 2026-12-17): a locked seed that
+# fails tier 1 and its interior corners is refitted on them alone; the refit is kept only if they hold it (the shared test).
+# Modified 2026-12-17 (DESIGN_TIER1_INTERIOR, trial, off): tier 1 (_claim_locked) gives a
+# locked seed that fails its test a second hearing on its interior corners (precision.holds_on_interior, the shared test):
+# claimed if they hold it to the file's limit, its border triangles free. Not on a mesh read as remeshed.
+# Modified 2026-12-17 (EFF_LOOK_SEEDED=1, off in the code, standing on from the development version of 2026-12-17): the second look measures face by face, nearest
+# box first, and lays its face points on by a local search from their own (u, v) (_look_nearest_max, _look_lay_on).
+# Modified 2026-12-24 (EFF_LOOK_STOP=1, off in the code): the second look leaves a point once a face lies no
+# farther from it than the worst point so far, the region's own faces asked first (_look_nearest_max); and a trial is
+# measured only as far as rule A needs: it stops at the first point farther than the first build's worst allows, and points
+# closer than it needs to win aren't told apart (_look_against).
+# Modified 2026-12-17 (EFF_NEAR_MEMO=1, off in the code, standing on from the development version of 2026-12-17): the fit check's nearest-point passes (face to mesh, its
+# measured pieces, mesh to each region's own face) ask fidelity's memo, and each check opens a memo round.
+# Modified 2026-12-17 (EFF_SAREA_KEEP=1, off in the code, standing on from the development version of 2026-12-17): the fit check keeps each face's surface areas
+# across rounds (_surface_areas_kept), the same numbers.
+# Modified 2026-12-17 (DESIGN_CLAIM_INTERIOR, off by default): the extrusion look (_sketch_first)
+# leaves alone a locked cylinder that holds on its interior corners to the file's limit (precision.holds_on_interior);
+# not on a mesh read as remeshed.
+# Modified 2026-12-15 (base item, DESIGN_FAR_OWN=1, off by default): the build's fit check (cad._inaccurate_regions)
+# judges each face and region on points of its own (fidelity.sample_owned, own_seed): its mesh corners, and area points from a
+# stream keyed to the region's facets or the face's key, at least count / share of them; no stream over the whole shell.
+# Modified 2026-12-16 (the same switch): the face draw deals by the surface's own area (fidelity.surface_areas);
+# a region is far by its measured area past the far limit against one named spot (_far_spot_area), found by a search that
+# misses no point past far (_far_areas); what passes with a part past far goes to the log and the fault record.
+# Modified 2026-12-16 later (the same switch): each region's far area is an interval from
+# the search (_far_interval); only regions whose interval holds the spot are measured; the mesh side searches each region
+# against its own face; no piece is cut finer than the target's own sag; freeform and swept regions stop once the spot is proved.
+# Modified 2026-12-17 (DESIGN_NEAR_LOOK): the look's trial builds are recorded as 'trial:...' phases, so a thrown-away trial's failures stay out of the user's summary; the kept trial's are counted.
+# Modified 2026-12-16 night (DESIGN_NEAR_LOOK): the look's trial fits its
+# regions again by the rounds' own refit (build_cad_shell's refit, which the rounds now call too), and a region given
+# back as the same surface on the same triangles counts as "nothing tried"; the witnesses come from the last round's
+# check when no region changed since it; rule A's three measures are taken cheapest first, stopping at the first that
+# is farther (the same decision).
+# Modified 2026-12-16 evening (DESIGN_NEAR_LOOK=1 with DESIGN_FAR_OWN=1, off by default): a
+# face that isn't a plane, cylinder, cone, sphere or torus is no longer refitted by the count of its points past near; one
+# witnessed point past near puts it in a second look after the fit rounds (_second_look): its region is refitted in a trial,
+# kept only where it is no farther from the mesh at its corners, under its triangles and at the face's worst, and closer in
+# one of them, the file's precision for a tie; otherwise the first surface is put back and its witnessed worst recorded.
+# Modified 2026-12-16 (with DESIGN_EXTRUDE_REACH=1, off by default): before a build, an
+# extruded surface's range along its direction is widened to the corners its regions hold by then, where they lie on it as
+# well as its other corners do (CADAssembler._extrusions_reach).
+# Modified 2026-12-15: the Segmenter's "never a scan" test is fidelity.flats_rule_out_scan, the one
+# the reader calls too (the same arithmetic, moved).
+# Modified 2026-12-15: each Segmenter asks its body's tray whether the stated rules hold past
+# the tolerance (stated_past, for stated.applies); its chord measurement is shared with the case's reading (shell_chords).
+# Modified 2026-12-15 (with DESIGN_EDGE_CROSS=1: a plane, cylinder or cone meeting a surface on (nearly) its axis meets it in the circle when that circle stands within what the border is held to of both surfaces, measured (_circle_holds), not by a fixed 1 - 1e-12 on the directions or 1e-9 on the offsets; an ellipse whose minor comes out over its major is described the other way round, and one OCC refuses fails that curve only)
+# Modified 2026-12-15 (with DESIGN_EDGE_CROSS=1 and EFF_SEEDED_FOOT, on by default: 3c's measures find a freeform foot from a seed, the thread model's own (U, s) or the previous sample's, as a bound, and search the whole surface only where the bound can't decide: the same decisions; _off_bounds, _off_max)
+# Modified 2026-12-14 (with DESIGN_EDGE_CROSS=1, off by default): a border with a freeform surface on one side or both is laid where its two surfaces meet (crossing) or midway between them (near-tangent), its corners kept, where the usual edge stands over the build tolerance off either surface, and taken only if it stands within it of both everywhere and nearer than the usual one, and only while the mesh's own corners on the border stand within it of the laid curve (_laid_instead, _laid_edge, _keeps_corners); before, it was fitted within a whole tolerance of the mesh's points; a plane slanting across a cone meets it in a known ellipse (_plane_cone_ellipse).
+# Modified 2026-12-14 (with DESIGN_EDGE_CROSS=1, off by default): a corner whose surfaces touch at one point (two cylinders whose axes pass at the sum or difference of their radii) is that point, taken from the parameters, where the solve slid along the agreeing normals (_touch_point).
+# Modified 2026-12-14 (with DESIGN_EDGE_CROSS=1, off by default): the edge between two right simple surfaces is their true meeting curve where the mesh's coarse chords used to refuse it: an open border going all the way round to the same point (a hole tangent to a side) gets the whole circle, not a polyline; a circle where two surfaces touch (contact) is checked by its border's points lying on both surfaces, not by the mesh's chords, whose sag and in-plane drift at a tangent are the mesh's error, and the lone corner of such a closed circle goes onto it; a cylinder coaxial with a sphere meets it in a known circle (_known_curve).
+# Modified 2026-12-14 (measured first, off by default): with DESIGN_EDGE_GAP_FAIL=1 a face an edge of which is measured over the build tolerance fails itself and is built again (step 4); with DESIGN_EDGE_GAP_SPARE=1 step 1 lowers no edge of such a face (its in-between form).
+# Modified 2026-12-14 (with DESIGN_EDGE_GAP=2, off by default): an edge stated over the build tolerance whose 3D curve lies on a face's surface but whose curve on that face is off it at the same parameter (kinds b and c) gets the 3D curve's projection as that curve, kept only where the gap comes down (_reprojected_pcurves).
+# Modified 2026-12-14 (with DESIGN_EDGE_GAP=1, off by default): once the tolerances are settled, every edge's tolerance becomes its measured gap (its 3D curve against each face's curve on the surface at the same parameter), never below a face it bounds (OpenCASCADE refuses that), not the figure the forced SameParameter states, and each corner what its edges' ends need (_measured_tolerances); edges over the build tolerance are counted and logged, failing nothing yet.
+# Modified 2026-12-14 (with DESIGN_EDGE_GAP_CENSUS=1, off by default, REPORT ONLY): after each build round, before the tolerances are settled, every edge of the built faces is measured against what it must satisfy (its 3D curve on each face's surface by projection, the face's curve on its 3D curve, and the two at the same parameter) and sorted into the kinds (a) to (d) against the build tolerance; after the settle each edge's tolerance is read again. Logged only (_edge_gap_census): nothing is changed.
+# Modified 2026-12-13 (a bug fix): _face_box gives a face OCC can't bound at all the empty box instead of raising, so one such face no longer ends the whole CAD attempt (test part 21 unthinned).
+# Modified 2026-12-12 (DESIGN_TOUCH_FILE): each Segmenter sets regular's touching distance from the file's floor.
+# Modified 2026-12-10 (with DESIGN_FAR_CORNER=1, off by default): edges_made's look at a corner (_fitted_reaches) no longer takes two borders'
+# meeting at the other corner they share for a crossing, which sent the whole exact curve back to the mesh's own lines (_far_shared).
+# Modified 2026-12-10 (with DESIGN_EDGE_ON_BOTH=1, off by default): a border between two simple surfaces that the exact route gave up is drawn through its own points, with more found on both surfaces, where the circle fitted to them stands further off the two surfaces than the points do and the curve stands nearer (_edge_on_both).
+# Modified 2026-12-05 (with DESIGN_HORN_TORUS=1, off by default): the spindle tests of _sweep_simple and the pooled joins (POOL_SPINDLE, removed: its factor was 1.0) ask fitting.ring_radius, shared with the hand-over and pipes: a horn torus (R = r within the shared precision's floor, _horn_floor) is kept with R = r; and CADAssembler._make_surface makes a torus the rule calls horn with R == r exactly (horn_floor, handed over by build_cad_shell), so the save's strict spindle check (stepio._revolved_when_written) sees no spindle in it.
+# Modified 2026-12-04 (a bug fix): _face_box falls back to the plain box for a face whose exact box OCC can't work out, so one face no longer ends the whole CAD attempt.
+# Modified 2026-12-03 (the same output): _stated_accuracy reads its measurement from the shared precision.of_mesh, kept as self.precision.
+# Modified 2026-12-01 (with DESIGN_LAND_LETOFF=1): the build's fit check lets a thread land's far points off as
+# the chords of their own triangles (corners on the land within seg.tol, standing within the triangle's sag plus seg.tol).
+# Modified 2026-11-29 (DESIGN_TORUS_HOLED, CHANGES RESULTS, on by default since 5.0.0; DESIGN_TORUS_HOLED=0 turns it off): a torus region whose outline loops all go round neither the axis nor the tube, and which covers more than half the torus, is the whole torus less holes: built as the whole torus in a (u, v) window whose seams miss every loop, with the loops as holes (_holed_torus_face). test part 35's R0.3 r0.1 donut sitting on a face was trimmed to 0.175 of its 1.005 mm2 and fell into 36 freeform faces.
+# Modified 2026-11-29 (DESIGN_CUT_WAY, CHANGES RESULTS, on by default since 5.0.0; DESIGN_CUT_WAY=0 turns it off): a cut between two pieces of one cylinder, cone or torus, laid as the line between its end corners on the surface (_on_surface_edge), is refused if it goes round the axis or the tube a different way from the mesh's own border (by more than half a turn): on a closed surface a curve between the same corners the other way round changes the pieces. test part 35's R0.3 r0.1 donut, cut at a meridian by split_turns: the border ran 260 deg round the tube, the laid cut 100 deg the other way, and both faces failed (_cut_goes_round_as).
+# Modified 2026-11-29 (DESIGN_CLAIM_STRIP, on by default, =0 turns it off): the tier-1 claim keeps with a locked surface the triangles it would release that lie within the mesh's tolerance of it, in pieces enclosed by the surface's kept triangles (Segmenter._claim_strips; ABC 1913, 8482: the mesher's loose seam row on a doubly curved surface).
+# Modified 2026-11-28: a second, identical copy of the sketch step's gate_comp (left by a merge) is removed; lint failed on it.
 # Modified 2026-11-26 (design intent, Freeform Face agent; with DESIGN_SIMPLE_SAG=1): the build's judge lets a simple surface off a mesh chord past tol_mid where the triangle's corners lie on it, the point stands off no more than the surface's own sag over that flat triangle, on a surface its own corners determine (three rings or more) (_simple_sag_let_off).
 # Modified 2026-11-26 (design intent, Freeform Face agent; with DESIGN_BUILD_SURFACE=1): the build's fit check (_inaccurate_regions) draws its face points on the faces' own surfaces, in each triangulation's (u, v) (fidelity.sample_on_faces, Profile Surfaces' DESIGN_JUDGE_SURFACE helper), and doesn't lay those points onto the face again (_face_points_on_true_face), which moved them off their own foot (_tessellated_uv). The floor of points a small face gets from the sampler counts for its far points, not its shares (_point_counts).
 # Modified 2026-11-26 (design intent, Freeform Face agent; with DESIGN_PIPE_HOLD=1): a group of same-radius tori and cylinders that one member's own surface already holds (corners within tol, midpoints within tol_mid, no worse) goes to that member, and no pipe is fitted (_find_fillets).
@@ -201,12 +452,24 @@
 import collections
 import concurrent.futures as _futures
 import copy
+import hashlib
 import time as _time
 from types import SimpleNamespace
 
 import numpy as np
 from . import faults
+from . import lookpredict
+from . import roundcores
+from . import keptcheck
+from . import seedkeep
+from . import fitting
 from . import meshguard
+from mms2c import threadnames
+from . import threadkept
+from . import screwlook
+from . import piecework
+from . import tworows
+from mms2c.longsum import product
 
 from OCP.BRep import BRep_Tool
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
@@ -229,10 +492,11 @@ from OCP.gp import gp_Ax2, gp_Ax3, gp_Circ, gp_Dir, gp_Dir2d, gp_Pnt2d
 from OCP.collections import Array1_gp_Pnt
 
 from .brep import MIN_TOL, BRepAssembler, _pnt, make_compound
-from .fitting import CURVED, fit_circle_2d, Cone, Cylinder, Plane, Sphere, Torus, _OnAxis, on_axis, perp_basis, unit
+from .fitting import CURVED, fit_circle_2d, Cone, Cylinder, Plane, Sphere, Torus, _OnAxis, on_axis, perp_basis, unit, ring_radius
 from .meshio import face_normals_areas
 from .planar import planar_regions
-from .regular import contact, contact_rows, regularise
+from .regular import contact, contact_rows, regularise, regularise_to_rest
+from .regular import set_touch_floor as _rg_touch
 from .report import NULL
 from .topology import RegionGraph
 
@@ -250,11 +514,21 @@ TIER_CORNERS = int(__import__("os").environ.get("DESIGN_TIER_CORNERS", "10"))   
 TIER_ZONE = float(__import__("os").environ.get("DESIGN_TIER_ZONE", "10"))     # ... times the limit: neighbours this close are "only just off"
 TIER_FADE = float(__import__("os").environ.get("DESIGN_TIER_FADE", "0.3"))     # ... and at most this share of its neighbours may be
 CHORD_KINDS = ("plane", "cylinder", "cone", "sphere", "torus")     # surfaces that can't bulge between a triangle's corners
+_TURNED_CHORD = __import__("os").environ.get("DESIGN_TURNED_CHORD", "0") == "1"   # (12-21, off) a profile held to the file's limit is let off the mesh's chords as a simple surface is (_held_chords_let_off)
+_FOOT_ANY = __import__("os").environ.get("DESIGN_FOOT_ANY", "0") == "1"   # (turned faces, step 1 (c1)) the build's judge measures a far point's foot on a face of any surface, B-splines too (_FootOnFace)
+_TURNED_FOOT = __import__("os").environ.get("DESIGN_TURNED_FOOT", "0") == "1"   # (turned faces, 12-24, off) the same, only for a face whose surface a profile reading held to the file's limit (_foot_held)
+_TURNED_PROFILE = __import__("os").environ.get("DESIGN_TURNED_PROFILE", "0") == "1"   # (turned faces, 12-23, off) the profile read along the mesh's section (sweep.fit_turned, turned_profile.py)
+_TURNED_NO_FOLD = __import__("os").environ.get("DESIGN_TURNED_NO_FOLD", "0") == "1"   # (12-28, standing on) a turned face left with a profile that goes back on itself is not read as turned, and its shell is segmented again (folded_turned, merged._seeded_stage)
+_TURNED_LOOK = __import__("os").environ.get("DESIGN_TURNED_LOOK", "0") == "1"   # (turned faces, 12-24, off) a face the turned reading refused is not read again (_turned_answers); sweep._one_curve is the switch's other half
+_TURNED_EXACT = __import__("os").environ.get("DESIGN_TURNED_EXACT", "0") == "1"   # (turned faces, step 1 (b), off) its half in the build: a turned face on one straight piece of its profile is the cone or cylinder it is (_turned_straight); sweep.TURNED_EXACT is the other
+_TURNED_LIMIT = __import__("os").environ.get("DESIGN_TURNED_LIMIT", "0") == "1"   # (turned faces, step 1) a revolution's profile held to the file's limit (sweep.fit_turned)
 _SWEEP_SAG = __import__("os").environ.get("DESIGN_SWEEP_SAG") == "1"   # (profile surfaces 11-25) the build's judge lets a swept surface off the mesh's chords its corners' curvature predicts (_swept_sag_let_off)
+_SWEEP_TANGENT = __import__("os").environ.get("DESIGN_SWEEP_TANGENT", "0") == "1"   # (2026-12-28, standing on) for an extruded or turned surface _swept_sag_let_off reads the mesh's bend round the triangle's corners, and holds the surface's turn at each corner to the mesh's there (_turns_past_mesh)
 _BUILD_SURFACE = __import__("os").environ.get("DESIGN_BUILD_SURFACE") == "1"   # (11-26) the build's fit check measures from points on the faces' own surfaces and doesn't lay them on again (_inaccurate_regions)
 SWEEP_SAG_STEP = 0.1    # share of an edge's parameter span used for the second difference at its corners
 SWEEP_SAG_CURVED = 0.1  # share of a triangle's largest predicted sag past which an edge's bend must agree with the mesh's
 _SIMPLE_SAG = __import__("os").environ.get("DESIGN_SIMPLE_SAG") == "1"   # (11-26) the build's judge lets a simple surface off the chord its own sag over the triangle predicts (_simple_sag_let_off)
+_RING_HELD = __import__("os").environ.get("DESIGN_RING_HELD", "0") == "1"   # (2026-12-26, standing on) the three-rings memory holds what it was asked about, see _simple_sag_let_off
 SIMPLE_SAG_MARGIN = 1.0  # a far point may stand off up to this many times the surface's own sag over its triangle (plus tol): measured 2026-11-26 on the two-ring short set, 383 points on 10 designer tori, d/sag median 0.90, max 1.000
 _FREEDOMS = {"cylinder": 5, "cone": 6, "sphere": 4, "torus": 7}     # numbers that fix each simple curved surface
 TIER_SPARE = int(__import__("os").environ.get("DESIGN_TIER_SPARE", "4"))     # corners beyond those, at least, for the mesh to state one (patch 118, _over_determined)
@@ -271,7 +545,39 @@ SAVED_TINY = __import__("os").environ.get("DESIGN_SAVED_TINY") == "1"   # a sliv
 FLAT_FEW = 24           # triangles: a stray freeform surface of more than this is cut up and fitted again before any flat faces
 EVEN_STEPS = 0.5        # the narrowest of a round's strips, past the mesh's ordinary sag, at least this share of the widest
 CHORD_TURN_K = 2.0      # a chord past the mesh's ordinary sag must turn no more than this many times its ordinary chord
+_FAR_OWN = __import__("os").environ.get("DESIGN_FAR_OWN") == "1"   # (12-15, base item; standing on 12-17) the fit check judges each region on its own points: its mesh corners, and area points from a stream of its own (_inaccurate_regions)
+FAR_FINE = 0.5          # (DESIGN_FAR_OWN) the search's finest piece: every point of it within this many allows (the judged tolerance) of its centroid
+FAR_LEVELS = 16         # (DESIGN_FAR_OWN) halvings the search may make of a triangle's longest side (past them, the reach it reached is recorded)
+FAR_RIM_K = 0.5         # (EFF_FAR_FAST) tolerances: how far a face's triangles may reach past its outline (meshed to a quarter of the tolerance, twice that)
+FAR_SAG_K = 1.5         # (DESIGN_FAR_OWN) margin on a face triangle's sag off its surface, measured at its sides' midpoints only
+_FAR_LAST = {}          # (DESIGN_FAR_OWN) the last check's far areas: (region, side) -> what was measured, for probes and the judge
+_NEAR_LOOK = _FAR_OWN and __import__("os").environ.get("DESIGN_NEAR_LOOK") == "1"   # (12-16, rule A; standing on 12-17) a non-simple face past near gets a second look after the rounds, not a refit by count (_second_look)
+_NEAR_CLIMB = _NEAR_LOOK and __import__("os").environ.get("DESIGN_NEAR_CLIMB", "0") == "1"   # (2026-12-30, off) the witness past near is looked for by climbing from the highest drawn points (worstspot.py)
+_LOOK_BESIDE = _NEAR_LOOK and __import__("os").environ.get("DESIGN_LOOK_BESIDE", "0") == "1"   # (2026-12-30, off) a face the second look's trial made bad costs only the refits beside it (_second_look)
+LOOK_POINTS = 4000      # (DESIGN_NEAR_LOOK) at most this many corners, and as many points under the triangles, measured per region (more: an even share, said so)
+_LOOK_CORES = __import__("os").environ.get("EFF_LOOK_CORES", "0") == "1"   # (2026-12-30, off, speed only) the second look's corners and points are measured in the worker processes (roundcores.corners, nearest_max); one at a time here they took 200 s of a greaser's 284
+_NEAR_WIT = {}          # (DESIGN_NEAR_LOOK) the last check's non-simple regions with a measured point past near: region -> worst distance
+_LOOK_LAST = []         # (DESIGN_NEAR_LOOK) the last second look's records, one per region, for probes and the judge
+_FAR_HOW = {}           # (DESIGN_FAR_OWN) the last check: region -> how its face's side was settled (_FAR_SEARCHED or _FAR_PLANE)
+_FAR_SEARCHED = "searched: no point past far is missed"
+_FAR_PLANE = ("plane: outline and tessellation measured, drawn points refined round those past near; an inside spot no "
+              "point comes near is not seen")
+_FAR_MESH_SETTLED = ("every triangle settled by arithmetic against the untrimmed surface (corners plus sag within far); a "
+                     "gap or hole in the trimmed face narrower than the triangle over it is not seen")
+_FAR_MESH_HOW = {}      # (DESIGN_FAR_OWN) the last check: region -> how its mesh side was settled
+_FAR_EARLY = ("freeform or swept: the search stopped once the area proved past far reached the spot; the area is the "
+              "proved area, a lower bound")
+_FAR_BOUND = "the search's upper bound: no piece of the region was measured, its interval settled it"
+_FAR_SIMPLE = ("simple surface with its region's corners on it within near: the chord's sag bounds the inside; outline and "
+               "tessellation measured, drawn points refined round those past near; an inside spot no point comes near is "
+               "not seen")
 TRUE_FACE_POINTS = 4000 # far points of a region measured against its true face in the fit check; past this, an even random share stands for the rest
+CUT_WAY = __import__("os").environ.get("DESIGN_CUT_WAY", "1") != "0"   # on; DESIGN_CUT_WAY=0 turns it off. Refuse a laid cut that goes round the surface the other way from the mesh border (_cut_goes_round_as)
+TORUS_HOLED = __import__("os").environ.get("DESIGN_TORUS_HOLED", "1") != "0"   # on; DESIGN_TORUS_HOLED=0 turns it off. A torus region that is the whole torus less holes: one face with its seams clear of them (_holed_torus_face)
+PCURVE_AFTER = __import__("os").environ.get("DESIGN_PCURVE_AFTER", "0") == "1"   # (variant (a), standing through mms2c.STANDING; "0" turns it off) after the build has decided which faces stand, their curves on faces are redrawn to the file's limit where the 3D curve lies within it (redraw_after, called before the save)
+PCURVE_PRECS = []      # (PCURVE_AFTER) (body index, precision to draw to, the file's limit) as each build recorded it, this conversion
+PCURVE_ANY = __import__("os").environ.get("DESIGN_PCURVE_ANY", "0") == "1"   # (measuring only, never standing) redraw_after offers every edge, not only those whose 3D curve lies within the reach; each is still kept only where its gap comes down and the face stays valid
+PCURVE_BODY = [None]   # (PCURVE_AFTER) the body being built now, set by the pipeline, so each limit is kept with its own body
 SEAM_SHALLOW = 0.03     # a loop near a seam must stand off it at least this share of how far along the seam it is (about 1.7 degrees)
 SEAM_LOOKS = 720        # meridians tried for a seam when no corner will do
 SEAM_END = 0.02         # share of a seam's length at each end where the loops it joins don't count against it
@@ -288,6 +594,7 @@ _SWEEP_UNLOCKED = __import__("os").environ.get("DESIGN_SWEEP_UNLOCKED", "0") == 
 _SKETCH_LINE_PLANE = __import__("os").environ.get("DESIGN_SKETCH_LINE_PLANE", "0") == "1"   # (profile surfaces, B1) see _sketch_first, corners_on_line
 _SEED_LIGHT = __import__("os").environ.get("EFF_SEED_LIGHT", "1") == "1"   # (efficiency group B, review 3 finding 12) a seed job's labels as one byte a triangle
 _SOLVE_ONCE = __import__("os").environ.get("EFF_SOLVE_ONCE", "1") == "1"   # (efficiency group B, review 3 finding 7) a seed's solve works out a set's corners once and its corners' distances once
+_ASK_ONCE = __import__("os").environ.get("EFF_ASK_ONCE", "0") == "1"   # (review w16, package 1; speed only) see _Once, _each, _drawn_flats_in
 # (DESIGN_CLAIM_SEES_OPEN, Freeform Face 11-23: a seed's neighbourhood, the triangles each surface kind is first fitted to,
 # takes what the seed's growth may take: the unlabelled ones and those of our freeform patches open to a surface (patch 119,
 # _open_too), as grow does. Without it the neighbourhood stops at an open patch that grow then goes through. The claim pool's
@@ -306,12 +613,18 @@ _SKETCH_EXACT_SKIP = __import__("os").environ.get("DESIGN_SKETCH_EXACT_SKIP", "0
 _SKETCH_TRIOS = __import__("os").environ.get("EFF_SKETCH_TRIOS", "0")   # (profile surfaces) "1": the tangent chords' trios found for every point at once (first_trios), the same output; "check": both, the lean search's used, agreements counted (SKTRIO)
 _SKETCH_ONCE = __import__("os").environ.get("EFF_SKETCH_ONCE") == "1"   # (profile surfaces) the arcs loop's chord median worked out once, not twice: the same numbers
 _SKETCH_LOG = __import__("os").environ.get("EFF_SKETCH_LOG") == "1"     # print the sketch step's seconds and counts
+_SKETCH_KEPT_OWN = __import__("os").environ.get("DESIGN_SKETCH_KEPT_OWN", "0") == "1"   #  whether a patch stands on exact cylinders is asked each time, never kept, see _sketch_first
+_SKETCH_FLAT_HELD = __import__("os").environ.get("DESIGN_SKETCH_FLAT_HELD", "0") == "1"   #  a big strip-like flat the file states exactly is held out of the sketch step, see _stated_flat
+FLAT_STEPS = 2.0        # (_stated_flat) the file's own steps a corner may stand off the plane the flat's largest triangle states: its corners are rounded too
+FLAT_PLACES = 3         # (_stated_flat) places its corners stand at, along and across: a chord of a curve has corners at its two ends only
+FLAT_SAG_K = 2.0        # (_stated_flat) times the mesh's highest chord sag: as much as tol_mid allows between corners
 _SKETCH_KEEP = {}       # the mesh's key (_sketch_key) -> {(direction, patch triangles): what its analysis came to}; the last two meshes
 _EFF_COL = __import__("os").environ.get("EFF_COL", "1") == "1"   # (efficiency review G-l) corners_on_line's patch lookup made once a patch
 _SWEEP_AXIS = __import__("os").environ.get("DESIGN_SWEEP_AXIS", "0") == "1"   # (profile surfaces, C2) a revolution's axis refined on its corners when its swept fit is off (_find_sweeps)
 _SWEEP_TURN = __import__("os").environ.get("DESIGN_SWEEP_TURN", "0") == "1"   # (profile surfaces, C1) a revolution all the way round is built as two half turns (_find_sweeps)
 _SWEEP_KINK = __import__("os").environ.get("DESIGN_SWEEP_KINK", "0") == "1"   # (profile surfaces, C2) a swept piece whose off corners sit at one profile point is cut there (_find_sweeps)
 KINK_SPREAD = 0.02      # share of the profile: off corners within this span of it are one corner of the profile
+LIMIT_FLOORS = 2.0       # floors (the body's own rounding step, precision.floor) the engine's assembly limit (asm.edge_limit, Segmenter._assembly_limit) allows a border corner
 _SWEEP_STRETCH = __import__("os").environ.get("DESIGN_SWEEP_STRETCH", "0") == "1"   # (profile surfaces) far corners in one short stretch of the profile: cut at both its ends (cut_at_kink)
 _SWEEP_OVER_FF = __import__("os").environ.get("DESIGN_SWEEP_OVER_FF", "0") == "1"   # (profile surfaces) a sweep within the tolerance beats freeform regions (_no_worse)
 _SKETCH_ROWS_STATE = __import__("os").environ.get("DESIGN_SKETCH_ROWS_STATE", "0") == "1"   # (profile surfaces) a run's direction stated by its corners' heights (_sketch_first)
@@ -325,9 +638,11 @@ _SWEEP_CLAMP = __import__("os").environ.get("DESIGN_SWEEP_CLAMP", "0") == "1"   
 _SWEEP_CHORD = __import__("os").environ.get("DESIGN_SWEEP_CHORD", "0") == "1"   # (profile surfaces) a swept surface's edge midpoints and centres are judged past the chord's own sag on it (_swept_chord_gap)
 _SKETCH_EXACT_SKIP = __import__("os").environ.get("DESIGN_SKETCH_EXACT_SKIP", "0") == "1"   # (profile surfaces) the sketch step skips a patch wholly on locked exact cylinders (_sketch_first)
 _SWEEP_TAKES_SKETCH = __import__("os").environ.get("DESIGN_SWEEP_TAKES_SKETCH", "0") == "1"   # (profile surfaces) the sweep pass may take a sketch's locked extrusion of its own motion (_find_sweeps, sketch_worse)
+_DRAWN_OUTLINE = __import__("os").environ.get("DESIGN_DRAWN_OUTLINE", "0") == "1"   # (12-30) the sketch step first makes one wall of each closed outline whose corners say which curves it was drawn with (_sketch_first, drawnoutline.py); its borders lie where it meets its neighbours (_drawn_rim)
 SKETCH_DIR_DEG = 1.0    # deg: a sketch's extrusion and the candidate's motion this far apart are two extrusions (DESIGN_SWEEP_TAKES_SKETCH)
 SKETCH_HOLD = float(__import__("os").environ.get("DESIGN_SKETCH_FIT", "12"))   # of the measured precision: the sketch's own fit limit, which its corners must keep
 _SLIVERS_FIRST = __import__("os").environ.get("DESIGN_SLIVERS_FIRST", "0") == "1"   # (profile surfaces) build(): slivers and fragments absorbed before the first pinch split too
+_REFIT_HOLDS = __import__("os").environ.get("DESIGN_REFIT_HOLDS", "0") == "1"   #  a surface of ours solved again on corners that don't fix it must hold as many of its triangles as before (_holds_fewer)
 _SWEEP_SIMPLE = __import__("os").environ.get("DESIGN_SWEEP_SIMPLE", "0") == "1"   # (profile surfaces) a taken sweep a simple surface holds at the measured precision becomes it (_sweep_simple)
 _SWEEP_KEEP_EXACT = __import__("os").environ.get("DESIGN_SWEEP_KEEP_EXACT", "0")   # (profile surfaces) "1": a simple surface holding its corners stays beside a sweep; "2": beside a revolution only
 KEEP_CORNER = 0.06      # tolerances: a simple surface's corners all within this lie on it (designer faces: 0.052 at most)
@@ -354,12 +669,10 @@ POOL_EXACT_SHARE = 90   # percentile of a piece's interior vertices that must li
                         # of its neighbours' triangles at its border (test13: a drawn cylinder's median 0.0003 mm, one in eight over 0.005)
 POOL_INTERIOR = 4       # interior vertices a piece needs for its exactness to be judged on them alone
 POOL_LEAVE = 3          # rounds in which the members a cell doesn't hold leave the cluster and the rest are fitted again
-POOL_SPINDLE = 1.0      # a joined torus with r at R or more is refused: a spindle can't be saved (stepio._readable_everywhere);
-                        # fat ones below that are the limit rule's to judge (designers draw blends up to r/R 0.92, the hopper's
-                        # funnel; at 0.9 the bound refused 366 joins on it and 212 on tc that the limit rule refuses anyway:
-                        # both files identical at 0.9 and 1.0, 2026-11-07)
-                        # and a true spindle can't be saved (stepio._readable_everywhere); tc: cylinder tiles with a few plane
-                        # triangles fitted as tori with r 2 to 11 times R
+# (a joined torus that is a spindle is refused: fitting.ring_radius, shared with every spindle test. Fat ones below a spindle
+# are the limit rule's to judge: designers draw blends up to r/R 0.92, the hopper's funnel; a bound at 0.9 refused 366 joins
+# on it and 212 on tc that the limit rule refuses anyway, both files identical at 0.9 and 1.0, 2026-11-07. tc: cylinder
+# tiles with a few plane triangles fitted as tori with r 2 to 11 times R.)
 POOL_BEND = 2.0         # degrees: cylinders whose axes are within this are one cylinder or a draft cone, never a bend (torus)
 POOL_SIGMA = 3.0        # a torus or cone joined from cylinder tiles keeps each tile's radius (as its tube, or its radius where the
                         # tile is) within this many times the tile's own radius uncertainty (sigma_r of its least-squares fit: a
@@ -380,9 +693,15 @@ EDGE_TANGENT_DEG = 5.0  # degrees: two faces meeting closer to flat than this ha
 EDGE_LINE_AT = (0.5, 0.25, 0.75)    # shares along a chord where a border is tested for being that straight line
 EDGE_START = 12         # points of the mesh's a curved edge starts from; more are added where it needs them
 EDGE_POINTS = 200       # most points an edge's curve is laid through
+LAY_FIT = 0.5           # build tolerances: a laid freeform border gets another point where the curve between two stands further off either surface; half, so half is left for each face's own curve of it, made by projection
+LAY_ITERS = 8           # steps a point takes toward the middle of its two surfaces' nearest points where they don't cross
+LAY_START = 5           # points a short laid border starts from, its two corners included, where the mesh gives fewer
 CHAIN_START = 400       # points of a longer border its curve starts from, more being added where it strays: this sets how long the fit takes, not whether it works
 FACET_TURNS = 3        # distinct directions a cluster of loose flat pieces must turn through to be a coarse curve's facets
 FACET_SAME_DEG = 1.0   # degrees: two flat pieces this close in direction are one plane's (for FACET_TURNS)
+FACET_SMOOTH_DEG = 35.0   # degrees: _make_freeform's flat pieces that meet at less than this may be one curve's facets
+CHORD_ROOM = 1.05      # times the turn of this mesh's ordinary chord (chord_turn): a crease that turns more is no chord's (_apart_by_creases)
+_FLATS_AGAIN = __import__("os").environ.get("DESIGN_FLATS_AGAIN", "0") == "1"   # (12-28, standing on) _make_freeform's clusters are cut again once the designed flats are out
 LINE_BEND = 0.05       # share of its length a border between two flat faces may stand off its chord to become one line
 AXIS_AROUND_DEG = 90.0  # degrees: a fitted cylinder, cone or torus lends its axis once it reaches this far round
 AXIS_REACH = 0.05       # share of the model's diagonal, past twice the surface's radius, an axis reaches
@@ -414,7 +733,7 @@ FOLD_TRIS = 64          # triangles at most in a fold of the mesh taken back int
 ON_PLANE = 0.002        # mm: a triangle whose corners are all this near a designed plane lies on it ...
 ON_PLANE_SIZE = 2e-5    # ... or this share of the mesh's size, for a big part's float32 noise
 PLANE_SEED_SHARE = 0.75 # an exactly flat seed holding this share of what its plane would grow over at the tolerance is that plane
-SCAN_COPLANAR = 0.25    # share of a mesh's area in exactly coplanar groups of triangles from which it can't be a scan
+from .fidelity import SCAN_COPLANAR  # noqa: E402,F401  (the share of exactly coplanar area that rules a scan out: one rule, fidelity.flats_rule_out_scan)
 TIE_FIT = 0.1           # share of the tolerance the mesh's corners may stand further off a simpler surface (on top of twice) for it to win a near tie
 
 
@@ -442,6 +761,126 @@ def _sweep_trace(seg, stage, **arrays):
                             tol_mid=getattr(seg, "tol_mid", -1.0), **arrays)
     except Exception as e:
         faults.caught(e)
+
+
+ROW_FREEDOMS = {"cylinder": 1, "cone": 2, "sphere": 2, "torus": 3}   # (DESIGN_TURNED_ROWS) a coaxial piece's freedoms about a known axis: radius; radius and angle; centre on the axis and radius; centre, tube and ring radii
+
+
+ROW_PAIRS_MAX = 2_000_000   # pairs of corners _turned_rows lists at most (32 MB of indices); past it the rows are found cell by cell, with no list
+
+
+def _turned_rows(Q, lim, means=False):
+    """(DESIGN_TURNED_ROWS) Corners in a profile plane grouped into rows: those within the limit of each other, chained. The
+    count, or the rows' means in no particular order.
+    12-23: the pairs within the limit are listed only while there are at most ROW_PAIRS_MAX of them (counted first, without
+    listing). Corners round a circle fall on one profile point, so a row of k corners has k squared over two pairs: a coaxial
+    cylinder piece of 20,000 corners in two rows would have asked for 1e8 pairs, 1.6 GB. Past the budget the same rows are
+    found cell by cell (_turned_rows_by_cells)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    Q = np.asarray(Q, float)
+    if not len(Q):
+        return np.zeros((0, 2)) if means else 0
+    tree = cKDTree(Q)
+    # (count_neighbors counts each pair twice and each corner with itself)
+    if (int(tree.count_neighbors(tree, lim)) - len(Q)) // 2 > ROW_PAIRS_MAX:
+        n, lab = _turned_rows_by_cells(Q, lim)
+    else:
+        pr = tree.query_pairs(lim, output_type="ndarray").reshape(-1, 2)
+        n, lab = connected_components(coo_matrix((np.ones(len(pr)), (pr[:, 0], pr[:, 1])), shape=(len(Q), len(Q))), directed=False)
+    if not means:
+        return int(n)
+    out = np.zeros((n, 2)); np.add.at(out, lab, Q)
+    return out / np.bincount(lab, minlength=n)[:, None]
+
+
+def _turned_rows_by_cells(Q, lim):
+    """(DESIGN_TURNED_ROWS, 12-23) The rows of _turned_rows without the list of pairs: (count, each corner's row), the rows
+    numbered by their first corner as the listing numbers them. Memory grows with the corners, not with their pairs.
+    The plane is cut into square cells of side lim / 1.5, whose diagonal is 0.943 lim: every two corners of one cell are
+    within the limit, so a cell is in one row whole, with no pair looked at. Two cells are chained when a corner of one
+    lies within the limit of a corner of the other, which only cells up to two apart can: for each of those 12 directions,
+    each corner asks for its nearest corner in that one neighbouring cell. One tree answers that for every cell at once:
+    the corners are lifted to a third coordinate, their cell's number times 4 lim, so a search no wider than the limit
+    round a point lifted to the wanted cell's height can only meet that cell's corners."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    h = lim / 1.5
+    cell = np.floor((Q - Q.min(0)) / h).astype(np.int64)
+    uc, cid = np.unique(cell, axis=0, return_inverse=True)
+    cid = cid.ravel()
+    nc = len(uc)
+    W = int(uc[:, 1].max()) + 5                     # (room for the two cells either side, so a cell's code is its own)
+    code = uc[:, 0] * W + uc[:, 1]                  # (ascending, as np.unique orders the cells)
+    lift = 4.0 * lim
+    tree = cKDTree(np.c_[Q, cid * lift])
+    ea, eb = [], []
+    for dx, dy in [(0, 1), (0, 2)] + [(i, j) for i in (1, 2) for j in (-2, -1, 0, 1, 2)]:
+        want = code + dx * W + dy
+        pos = np.minimum(np.searchsorted(code, want), nc - 1)
+        there = (code[pos] == want) & (uc[:, 1] + dy >= 0)
+        if not there.any():
+            continue
+        to = np.where(there, pos, -1)[cid]          # each corner's neighbouring cell in this direction, or -1
+        pts = np.nonzero(to >= 0)[0]
+        d, _ = tree.query(np.c_[Q[pts], to[pts] * lift], k=1, distance_upper_bound=lim * (1.0 + 1e-9))
+        hit = d <= lim
+        if hit.any():
+            pair = np.unique(np.c_[cid[pts[hit]], to[pts[hit]]], axis=0)
+            ea.append(pair[:, 0]); eb.append(pair[:, 1])
+    if ea:
+        ea, eb = np.concatenate(ea), np.concatenate(eb)
+        n, comp = connected_components(coo_matrix((np.ones(len(ea)), (ea, eb)), shape=(nc, nc)), directed=False)
+    else:
+        n, comp = nc, np.arange(nc)
+    lab = comp[cid]
+    first = np.full(n, len(Q), dtype=np.int64)
+    np.minimum.at(first, lab, np.arange(len(Q)))
+    number = np.empty(n, dtype=np.int64)
+    number[np.argsort(first)] = np.arange(n)
+    return int(n), number[lab]
+
+
+def _held_limit(prim):
+    """(DESIGN_TURNED_GUARD, 12-20) The file's limit a profile reading held this surface to
+, or 0.0: off, or not such a surface. 12-20, the
+    known-answer ring as pan: the sweep pass took a locked 63-triangle strip as a revolution about a held axis at 0.70
+    limits, which replaced its locked surface by an unlocked one; _absorb_slivers then gave it, too thin for a face, to the
+    torus beside it at the ordinary tolerance, and 13 corners held at 0.00 J stood 74-129 J off."""
+    if not _TURNED_GUARD:
+        return 0.0
+    lim = getattr(prim, "lim", None)
+    return float(lim) if lim else 0.0
+
+
+def _held_lim(prim):
+    """(DESIGN_TURNED_CHORD) The file's limit a profile reading held this surface to (lim), or 0.0: off, or not such a surface."""
+    if not _TURNED_CHORD:
+        return 0.0
+    lim = getattr(prim, "lim", None)
+    return float(lim) if lim else 0.0
+
+
+def _foot_held(regions, r):
+    """(DESIGN_TURNED_FOOT) Is region r's surface one a profile reading held to the file's limit (its prim carries it as lim)?
+    Then a point's foot on its face is measured by projection, as DESIGN_FOOT_ANY does for every face. The projection is the
+    right measure for any face, but only a held surface is known to follow the mesh at every corner: on the others the
+    second look's rescue rested on BRepExtrema's misread, and with the right measure a loose freeform face stays as first built
+    (test part 33's wall, 139 times the file's limit at its worst corner; test part 1). Their cure is the fit, not the measure."""
+    if not _TURNED_FOOT or regions is None or not 0 <= int(r) < len(regions) or regions[int(r)] is None:
+        return False
+    return bool(getattr(regions[int(r)].prim, "lim", None))
+
+
+def _offered_whole(reg):
+    """(DESIGN_TURNED_FREEFORM) Is this region one a turned face is offered whole: a freeform face, which claims no shape of its
+    own, or another turned face held to the file's limit? A sweep along another motion states a shape, and stays."""
+    if reg is None or reg.kind != "freeform":
+        return False
+    m = getattr(reg.prim, "motion", None)
+    return m is None or bool(getattr(reg.prim, "lim", None)) and m.kind == "revolution"
 
 
 def _locked(prim):
@@ -491,9 +930,119 @@ def _round_radius(prim, p):
     return min(rho, float(prim.r)) if prim.kind == "torus" else rho
 
 
+def _chords_of(V, topo, fn, fa, tiny):
+    from .fidelity import chord_stats
+
+    twin = topo.twin
+    h = np.nonzero(twin >= 0)[0]
+    t = twin[h]
+    m = h < t
+    h, t = h[m], t[m]
+    L = np.linalg.norm(V[topo.he_to[h]] - V[topo.he_from[h]], axis=1)
+    return chord_stats(fn, fa, h // 3, t // 3, L, tiny=tiny)
+
+
+def shell_chords(V, F, topo):
+    """A Segmenter's own chord measurement of a shell, (typical sag, high sag, the turn of an ordinary chord), without
+    making one: for the case's "chords" reading (mms2c/booking.py chords), so the route reads the very line
+    stated.applies() cuts at."""
+    fn, fa = face_normals_areas(V, F)
+    ext = float(np.linalg.norm(V.max(0) - V.min(0)))
+    return _chords_of(V, topo, fn, fa, fa < 1e-10 * ext ** 2)
+
+
+ASK_FIRST = 16      # corners asked before a whole piece: one of them off the profile settles it
+ASK_PAST = 1.01     # times the limit a corner must stand off to settle it: a distance worked out for a few corners can differ from the one
+#                     worked out for all in its last digit, so whatever lies this near the limit is asked of the whole piece
+
+
+def _some_far(surf, C, lim):
+    """(EFF_TURNED_ASK) Whether a few of these corners, spread over the piece, already show that not all of them lie within lim of the turned
+    surface. No is no answer: the whole piece is then asked. The nearest place on a profile laid out in hundreds of thousands of points is found
+    at once for a corner on it and slowly for one far away: on a nut of 79,196 triangles the thread's pieces, 13,600 to 17,100 corners each, were
+    asked whole in every round, 208 of the conversion's 416 s, and never lay on it."""
+    if len(C) <= 4 * ASK_FIRST:
+        return False
+    k = np.linspace(0, len(C) - 1, ASK_FIRST).astype(np.int64)
+    return bool((np.asarray(surf.distance(C[k]), float) > ASK_PAST * lim).any())
+
+
+def _each(values):
+    """(each different value, its places in rising order), the values rising. With EFF_ASK_ONCE the places of all are found in one go, not by looking through the whole
+    list again for each."""
+    if not _ASK_ONCE:
+        return [(v, np.nonzero(values == v)[0]) for v in np.unique(values)]
+    order = np.argsort(values, kind="stable")
+    s = values[order]
+    cut = np.r_[0, np.nonzero(np.diff(s))[0] + 1] if len(s) else np.zeros(0, int)
+    return list(zip(s[cut], np.split(order, cut[1:]))) if len(s) else []
+
+
+class _Once:
+    """(EFF_ASK_ONCE; review w16, package 1) What the rebuilds ask of a region again and again, asked once. After every small clean-up all regions are looked at anew, and most
+    are the same triangles as before: 7,184 of 9,138 curved ones on a large part, and trying each as a simpler surface gave the same answer to the last bit every time.
+
+    A region goes by its triangles, in their order. Its corners (points) hang on the mesh alone, and are kept from one rebuild to the next. Whether a simpler kind holds it
+    (simpler) hangs on its kind, on its axis where that is known, on the mesh and on the segmenter's fixed limits. It would also hang on marks that change, while surfaces
+    are claimed by their exact corners (_strict) or single flats gathered (_gathering), or by the measurement switch DESIGN_CORNER_LIMIT: then nothing is kept."""
+
+    def __init__(self, seg=None):
+        self.seg, self.reads = seg, None if seg is None else self._reads(seg)
+        self.now, self.before, self.tried = {}, {}, {}
+
+    def __reduce__(self):
+        return _Once, ()            # (a segmenter that is saved, or sent to another process, leaves its answers behind)
+
+    @staticmethod
+    def _reads(seg):
+        return (seg.V, seg.F, seg.fn, seg.fa, seg.cos_ok), (seg.ext, seg.tol, seg.tol_sag, seg.tol_mid, seg.cos_chord, seg.cos_extent)
+
+    @classmethod
+    def of(cls, seg):
+        """The segmenter's store at the start of a rebuild: a new one where it has none, or where anything the answers hang on is another."""
+        it = seg.__dict__.get("_once")
+        if it is None or it.seg is not seg or not all(a is b for a, b in zip(it.reads[0], cls._reads(seg)[0])) or it.reads[1] != cls._reads(seg)[1]:
+            it = seg._once = cls(seg)
+        it.before, it.now = it.now, {}
+        return it
+
+    @staticmethod
+    def _name(faces):
+        return hashlib.blake2b(np.ascontiguousarray(faces).tobytes(), digest_size=16).digest()
+
+    def points(self, faces, with_weights=True):
+        name = self._name(faces)
+        got = self.now.get(name) or self.before.get(name)
+        if got is None:
+            got = self.seg.region_points(faces, True)
+        elif keptcheck.ON:
+            keptcheck.same("corners of a region", got, self.seg.region_points(faces, True), f"{len(faces)} triangles")
+        self.now[name] = got
+        return got
+
+    def simpler(self, prim, sense, faces):
+        seg = self.seg
+        if (_locked(prim) or getattr(prim, "exact", None) is not None or getattr(seg, "_strict", False) or getattr(seg, "_gathering", False) or not getattr(seg, "tiers", False)
+                or _os.environ.get("DESIGN_CORNER_LIMIT")):
+            return seg.simplify(prim, sense, faces)
+        axis = (np.asarray(prim.ka, float).tobytes(), np.asarray(prim.kd, float).tobytes()) if isinstance(prim, _OnAxis) else None
+        key = prim.kind, axis, self._name(faces)
+        if key in self.tried:
+            got = self.tried[key]
+            if keptcheck.ON:
+                p2, s2 = seg.simplify(prim, sense, faces)
+                keptcheck.same("surfaces tried as simpler ones", got, None if p2 is prim else (p2, s2), f"{prim.kind}, {len(faces)} triangles")
+        else:
+            p2, s2 = seg.simplify(prim, sense, faces)
+            got = self.tried[key] = None if p2 is prim else (copy.deepcopy(p2), s2)
+        # (a surface of its own each time: marks are set on it later)
+        return (prim, sense) if got is None else (copy.deepcopy(got[0]), got[1])
+
+
 class Segmenter:
     def __init__(self, V, F, topo, tol, report=NULL, normal_deg=25.0, smooth_deg=50.0, extent_deg=50.0):
         self.V = V
+        self._turned_answers = {}   # (turned faces, DESIGN_TURNED_LOOK) the candidates the turned reading refused: _turned_asked -> (worst corner, why)
         self.F = F
         self.topo = topo
         self.tol = tol
@@ -513,6 +1062,23 @@ class Segmenter:
         lmax = np.linalg.norm(T - np.roll(T, -1, axis=1), axis=2).max(1)
         self.needle = 2.0 * self.fa < 0.5 * tol * np.maximum(lmax, 1e-30)
         self.deflection, defl_hi, turn = self._estimate_deflection()
+        self.deflection_hi = defl_hi
+        self.chord_turn = float(turn)   # radians an ordinary chord turns on this mesh's curves (0: it has none to speak of); see _apart_by_creases
+        #  whether the stated rules hold here though the chords sag past the tolerance: the tray
+        # decides, the switch DESIGN_STATED_COARSE having the last word. Its indication is the "chords" reading, and
+        # this segmentation books its own on the body's tray first: its own sag against its own tolerance. On the
+        # body's segmentation that is the body's reading (booking.chords: the same measurement, the same tolerance);
+        # a Segmenter of another mesh (the smooth path's working copy) or made before any body's tray (the front's
+        # choice of preset, a tool run alone) is judged by its own. Asked once, here, and carried with the Segmenter.
+        from mms2c import carts as _carts, route as _route      # (carts: registers the instruments)
+        tray = _route.current()
+        if self.deflection > 0.0:
+            past = self.deflection > tol
+            tray = tray.later("segmenting", chords=_route.Reading(
+                _carts.CHORDS_PAST if past else _carts.CHORDS_WITHIN,
+                f"chord sag {self.deflection:.3g} {'>' if past else '<='} tolerance {tol:.3g} (this segmentation's)",
+                None, {"sag": [float(self.deflection)], "tolerance": float(tol)}))
+        self.stated_past = tray.has("stated_on_coarse")
         # surfaces must also follow the mesh between its vertices, within the
         # mesh's own tessellation coarseness
         self.tol_mid = max(3.0 * tol, 5.0 * self.deflection, 2.0 * defl_hi)
@@ -547,8 +1113,8 @@ class Segmenter:
         # and the wall's outline folded over itself along 32 mm (2026-11-02). Measured here, on the
         # mesh, as CLAUDE.md asks of a mesh's kind.
         if self.scan:
-            grp, _ = planar_regions(V, F, topo, self.fn, self.fa, max(min(tol * 0.05, 2e-6 * self.ext), 1e-9))
-            self.scan = float(self.fa[np.bincount(grp)[grp] >= 2].sum()) < SCAN_COPLANAR * float(self.fa.sum())
+            from .fidelity import flats_rule_out_scan
+            self.scan = not flats_rule_out_scan(V, F, topo, self.fn, self.fa, tol, self.ext)[0]
         # triangles whose direction says nothing: tiny ones, and on a scan
         # the ones thin enough for the noise to tilt
         self.unsure = self.tiny | noisy if self.scan else self.tiny
@@ -569,20 +1135,13 @@ class Segmenter:
         self._stamp_id = 0
         self.regions = []
         self._axes, self._axes_n = [], -1
+        _rg_touch(self)    # (DESIGN_TOUCH_FILE: this shell's touching distance, 2 floors)
 
     # --- helpers --------------------------------------------------------
     def _estimate_deflection(self):
         """The chordal deflection the mesh was tessellated with (see
         fidelity.chord_stats): (typical, high, the turn of an ordinary chord)."""
-        from .fidelity import chord_stats
-
-        twin = self.topo.twin
-        h = np.nonzero(twin >= 0)[0]
-        t = twin[h]
-        m = h < t
-        h, t = h[m], t[m]
-        L = np.linalg.norm(self.V[self.topo.he_to[h]] - self.V[self.topo.he_from[h]], axis=1)
-        return chord_stats(self.fn, self.fa, h // 3, t // 3, L, tiny=self.tiny)
+        return _chords_of(self.V, self.topo, self.fn, self.fa, self.tiny)
 
     def _new_stamp(self):
         self._stamp_id += 1
@@ -708,35 +1267,43 @@ class Segmenter:
         than the rest? Each curved surface of ours with enough of both kinds is solved on all its corners. If one
         surface holds them all to the exact limit, none of them is loose. If not, and its other corners lie on it,
         the crossing corners that don't are counted. Returns (crossing corners measured, of them off)."""
-        lim = self.exact_lim
-        lv = self.loose_v
-        seen = off = 0
-        for reg in self.regions:
+        asked = []
+        for i, reg in enumerate(self.regions):
             prim = reg.prim
             if (not _locked(prim) or hasattr(prim, "geom") or prim.kind not in CHORD_KINDS or prim.kind == "plane"
                     or not hasattr(type(prim), "fit") or len(reg.faces) < 8):
                 continue
-            faces = np.asarray(reg.faces, dtype=np.int64)
-            vid = np.unique(self.F[faces])
-            cand = lv[vid]
-            if int(cand.sum()) < 4 or int((~cand).sum()) < 8:
-                continue
-            p2 = prim
-            if float(np.abs(prim.distance(self.V[vid])).max()) > lim:
-                P, N, ok, W = self.region_points(faces, True)
-                if int(ok.sum()) < 8:
-                    continue
-                p2 = self._solve_tight(prim, P[ok], N[ok], W[ok])
-            if float(np.mean(np.abs(p2.distance(self.V[vid[~cand]])) <= lim)) < 0.9:
-                continue        # (the surface isn't solved, so it can't say anything about its crossing corners)
-            dc = np.abs(p2.distance(self.V[vid[cand]]))
-            if _os.environ.get("DESIGN_AUDIT_TRACE"):
-                print(f"LOOSETRACE {prim.kind} {len(faces)} tris: crossing corners {len(dc)}, off {int((dc > lim).sum())}; "
-                      f"p50 {float(np.median(dc)):.1e} p90 {float(np.percentile(dc, 90)):.1e} max {float(dc.max()):.1e}; "
-                      f"limit {lim:.1e}, mesh tolerance {self.tol_mid:.1e}", flush=True)
-            seen += len(dc)
-            off += int((dc > lim).sum())
-        return seen, off
+            asked.append(i)
+        if piecework.LOOSE:
+            # (EFF_SHARE_LOOSE: a count over our surfaces, each by itself)
+            ahead = piecework.run(self, "loose", [(i,) for i in asked], self.regions)
+            got = [ahead.take(k) for k in range(len(asked))]
+        else:
+            got = [self._loose_measured_on(self.regions[i]) for i in asked]
+        return sum(n for n, _ in got), sum(o for _, o in got)
+
+    def _loose_measured_on(self, reg):
+        """_loose_measured's question of one surface of ours: (its crossing corners measured, of them off), none measured where it can't say."""
+        lim, lv, prim = self.exact_lim, self.loose_v, reg.prim
+        faces = np.asarray(reg.faces, dtype=np.int64)
+        vid = np.unique(self.F[faces])
+        cand = lv[vid]
+        if int(cand.sum()) < 4 or int((~cand).sum()) < 8:
+            return 0, 0
+        p2 = prim
+        if float(np.abs(prim.distance(self.V[vid])).max()) > lim:
+            P, N, ok, W = self.region_points(faces, True)
+            if int(ok.sum()) < 8:
+                return 0, 0
+            p2 = self._solve_tight(prim, P[ok], N[ok], W[ok])
+        if float(np.mean(np.abs(p2.distance(self.V[vid[~cand]])) <= lim)) < 0.9:
+            return 0, 0         # (the surface isn't solved, so it can't say anything about its crossing corners)
+        dc = np.abs(p2.distance(self.V[vid[cand]]))
+        if _os.environ.get("DESIGN_AUDIT_TRACE"):
+            print(f"LOOSETRACE {prim.kind} {len(faces)} tris: crossing corners {len(dc)}, off {int((dc > lim).sum())}; "
+                  f"p50 {float(np.median(dc)):.1e} p90 {float(np.percentile(dc, 90)):.1e} max {float(dc.max()):.1e}; "
+                  f"limit {lim:.1e}, mesh tolerance {self.tol_mid:.1e}", flush=True)
+        return len(dc), int((dc > lim).sum())
 
     def _loose_for(self, prim=None):
         """The corners that count as loosely stated: the mesh's crossing corners when the mesh as a whole places
@@ -818,7 +1385,7 @@ class Segmenter:
         if ex is not None:
             return ex
         if getattr(self, "_strict", False):
-            return self.exact_lim
+            return self._tests()
         if getattr(self, "tiers", False):
             return None
         lim = _os.environ.get("DESIGN_CORNER_LIMIT")
@@ -826,118 +1393,522 @@ class Segmenter:
 
     def _stated_accuracy(self, sf_lab):
         """How closely this mesh's corners state its surfaces (mm): four times how far the corners of its exactly
-        flat groups of four or more triangles stand off their own best plane (the 90th percentile of the groups'
-        worst), and no less than a float32 file's rounding at the part's size."""
-        counts = np.bincount(sf_lab)
-        big = np.nonzero(counts >= 4)[0]
-        order = np.argsort(sf_lab, kind="stable")
-        starts = np.r_[0, np.cumsum(counts)]
-        worst = []
-        for g in big[np.argsort(-counts[big], kind="stable")][:400]:
-            gf = order[starts[g]:starts[g + 1]]
-            if self._strip_like(gf):
-                continue        # (a chord's strip on a round: flat only to the grouping's limit)
-            P = self.V[np.unique(self.F[gf])]
-            c = P - P.mean(0)
-            n = np.linalg.svd(c, full_matrices=False)[2][2]
-            worst.append(float(np.abs(c @ n).max()))
-        rounding = 4.0 * float(np.spacing(np.float32(np.abs(self.V).max())))
+        flat groups of four or more triangles stand off their own best plane (the lower quartile of the groups'
+        worst), and no less than a float32 file's rounding at the part's size. The measurement is precision.of_mesh's,
+        shared with the hand-over's flat test (2026-12-03); the floor of 2e-5 and the cap of a tenth of the tolerance
+        stay here, so the limit is what it was."""
+        from . import precision
+        self.precision = precision.of_mesh(self.V, self.F, sf_lab, strip_like=self._strip_like, name="MMM's shell")
+        worst = self.precision.worst
+        rounding = 4.0 * self.precision.spacing32
         # (the lower quartile: the upper part of the groups is gently curved faces, flat only to the grouping's limit)
         pct_ = float(_os.environ.get("DESIGN_ACC_PCT", "25"))
-        seen = 4.0 * float(np.percentile(worst, pct_)) if worst else 0.0
-        self.accuracy_seen = (float(np.percentile(worst, pct_)) if worst else None, rounding / 4.0)
-        return float(min(max(seen, rounding, 2e-5), 0.1 * self.tol))
+        seen = 4.0 * float(np.percentile(worst, pct_)) if len(worst) else 0.0
+        self.accuracy_seen = (float(np.percentile(worst, pct_)) if len(worst) else None, rounding / 4.0)
+        # (switch "DESIGN_STATED_FLOOR", standing on: route instrument stated_floor) The flats'
+        # quartile alone reads how exactly the flats were written: a file whose flats each sit on one written value but
+        # whose walls were rounded to a grid states its surfaces only to that grid, which limit() takes. Only on a body
+        # read as rounded through and through (booking.rounding): a switch has the last word on the tray, so the reading
+        # is asked for by name. The cap of a tenth of the tolerance stays as it was.
+        from mms2c import carts as _carts, route as _route      # (carts: registers the instruments)
+        tray_ = _route.current()
+        if tray_.has("stated_floor") and tray_.case.get("rounding") == _carts.ROUNDED_WHOLE:
+            seen = max(seen, float(self.precision.limit_e_or_scatter()))
+        lim = float(min(max(seen, rounding, 2e-5), 0.1 * self.tol))
+        # (DESIGN_ROUNDED_TESTS, off) With 3 decimals or 5 digits this number can lie at 0.02 to 1.2 of what the file states at all, and
+        # rounding alone puts a corner up to one floor off the best surface through its corners: true surfaces were refused. Raised as a whole it cost corners (12-20,
+        # 12-22) and changed what else hangs on it: how closely a curve is drawn, whole degrees, false surfaces on smooth bumps. So the two
+        # questions "do the corners state this surface" and "may it take this triangle" get a number of their own, two floors: never under one,
+        # never under today's, and no more than half of the fit tolerance where that is over one floor. On a very small body with few digits one floor can be
+        # wider than the fit tolerance itself: then what is stated may stand further off than what is merely fitted, and the build's own tests decide.
+        self.draw_lim = self.test_lim = lim
+        step = Segmenter._shown_rounded(self)
+        self.rounded = step is not None
+        if self.rounded:
+            # (the file's floor; the flats' scatter, or half the shown step along each axis combined, where that is more: 5 of 240 made files had a floor one digit
+            # too fine, and the step was right in all)
+            noise = self.rounding_floor = max(float(self.precision.limit_e_or_scatter()) / precision.E_FLOORS, 0.5 * np.sqrt(3.0) * float(step))
+            if _ROUNDED_TESTS:
+                self.test_lim = max(lim, noise, min(TEST_FLOORS * noise, 0.5 * self.tol))
+            if _DRAW_HALF:
+                self.draw_lim = DRAW_FLOORS * noise
+            if _PLANES_SOLVED:
+                self.refit_planes = self.planes_solved = True
+        return lim
+
+    def _shown_rounded(self):
+        """The step this body's numbers were rounded to, where they are coarser than 32 bits AND something shows it, else None: a part drawn on round sizes loses
+        nothing by its step. The reading is precision.shown_rounding, the one place that says so. Asked only
+        with a switch that needs the answer; once that reading's own switches stand, floor() says it by itself and this falls away."""
+        if not (_ROUNDED_TESTS or _DRAW_HALF or _PLANES_SOLVED) or self.scan or self.precision.floor() <= self.precision.spacing32:
+            return None
+        from . import precision
+        return precision.shown_rounding(self.V, self.F, writer=precision.body_writer(self.V, self.F))[0]
+
+    def _tests(self):
+        """The limit for "do the corners state it" and "may it take this triangle" (test_lim; exact_lim without DESIGN_ROUNDED_TESTS)."""
+        return getattr(self, "test_lim", None) or self.exact_lim
+
+    def _row_lengths(self):
+        """(how near in height two corners are one row, how near one circle they are on it): RING_MM and CIRCLE_MM, or two floors of a rounded
+        file, whose rows scatter by that much (DESIGN_ROUNDED_TESTS)."""
+        two = 2.0 * self.rounding_floor if _ROUNDED_TESTS and getattr(self, "rounded", False) else 0.0
+        return max(RING_MM, two), max(CIRCLE_MM, two)
+
+    def _turned_limit(self):
+        """(turned faces, DESIGN_TURNED_LIMIT) the limit a turned face's corners are held to: DESIGN_TURNED_FLOORS (8: the
+        judge's J) times this body's floor, read with its writer as the judge reads it (precision.read_writer)."""
+        if getattr(self, "_turned_lim", None) is None:
+            from . import precision as _prec
+            from .sweep import TURNED_FLOORS
+            p = _prec.of_mesh(self.V, self.F, [], writer=_prec.body_writer(self.V, self.F), name="MMM's shell (turned faces)")
+            self._turned_lim = float(TURNED_FLOORS * p.floor())
+        return self._turned_lim
+
+    def _turned_asked(self, faces, mot):
+        """(turned faces, DESIGN_TURNED_LOOK) everything fit_turned's answer for a candidate hangs on that can differ between two
+        calls on one body, to the last digit: its triangles in their order, its axis and the segmenter's tolerance"""
+        return np.asarray(faces, np.int64).tobytes(), mot.a.tobytes(), mot.d.tobytes(), mot.pitch, mot.twist, float(self.tol)
+
+    def _turned_fit(self, faces, mot, lim, rule, half=None):
+        """sweep.fit_turned for these triangles about this motion: (surface or None, worst corner, why). half: see there."""
+        from .sweep import fit_turned
+        F = self.F
+        vid = np.unique(F[faces])
+        return fit_turned(self.V[F[faces]].mean(1), self.fn[faces], self.fa[faces], self.tol, self.V[vid], lim, motion=mot, half=half,
+                          **({"tris": np.searchsorted(vid, F[faces]), "rule": rule} if _TURNED_PROFILE else {}))
+
+    def _turned_name(self, faces, mot):
+        """(EFF_TURNED_KEPT, EFF_SHARE_TURNED) the question _turned_fit answers, by all it reads: _turned_asked's, the limit and the body itself."""
+        body = self.__dict__.get("_turned_body")
+        if body is None:
+            import hashlib
+            body = self._turned_body = hashlib.blake2b(np.ascontiguousarray(self.V).tobytes() + np.ascontiguousarray(self.F).tobytes(), digest_size=20).digest()
+        return (body, float(self._turned_limit()), mot.kind) + self._turned_asked(faces, mot)
+
+    def _turned_read(self, faces, mot):
+        """_turned_fit's answer, kept from one segmentation of a body to the next (EFF_TURNED_KEPT) or worked out ahead (EFF_SHARE_TURNED). A body with a turned face
+        that came out folded is segmented again from the start, and every body with an unsure area a second time: the same candidates come back, each some
+        hundreds of trial axes (9.6, 4.9 and 2.6 s on one part, asked twice). An answer is kept as bytes, so that every asker gets a surface of its own."""
+        if not (_TURNED_KEPT or piecework.TURNED):
+            return self._turned_fit(faces, mot, self._turned_limit(), self._turned_rule() if _TURNED_PROFILE else None)
+        import pickle
+        from . import turned_profile
+        name = self._turned_name(faces, mot)
+        kept = _turned_kept.get(name)
+        if kept is None:
+            turned_profile.LAST.clear()
+            got = self._turned_fit(faces, mot, self._turned_limit(), self._turned_rule() if _TURNED_PROFILE else None)
+            if _TURNED_KEPT and getattr(got[0], "_geom", None) is None:
+                self._turned_keep(name, pickle.dumps((got, dict(turned_profile.LAST)), protocol=5))
+            return got
+        got, said = pickle.loads(kept)
+        if keptcheck.ON:
+            keptcheck.same("turned faces read", got, self._turned_fit(faces, mot, self._turned_limit(), self._turned_rule() if _TURNED_PROFILE else None), f"{len(faces)} triangles")
+        turned_profile.LAST.clear()
+        turned_profile.LAST.update(said)
+        return got
+
+    def _turned_keep(self, name, answer):
+        for k in [k for k in _turned_kept if k[0] != name[0]]:
+            del _turned_kept[k]         # (another body's)
+        _turned_kept[name] = answer
+
+    def _turned_ahead(self, cands, motion):
+        """(EFF_SHARE_TURNED) The candidates that will be read as turned faces, read ahead side by side (piecework.py): each reading hangs on its own triangles and axis
+        alone."""
+        ask = [(np.asarray(f), m) for f, m in zip(cands, motion) if m is not None and m.kind == "revolution"
+               and not (getattr(self, "no_turn", None) and self._not_turned(f))]
+        ask = [q for q in ask if self._turned_name(*q) not in _turned_kept and not (_TURNED_LOOK and self._turned_asked(*q) in self._turned_answers)]
+        if not ask:
+            return
+        import pickle
+        from .sweep import better_half
+        extra = self._turned_limit(), self._turned_rule() if _TURNED_PROFILE else None
+        # (each is hundreds of trial axes over up to 2,000 corners: worth handing out whatever its size. A reading is two, the second asked for when the first is
+        # declined, as most are: both are asked ahead, or the largest candidate alone would hold the pass up)
+        ahead = piecework.run(self, "turned", [(f, m, h) for h in ("first", "second") for f, m in ask], (), extra, about=lambda q: (),
+                              weight=lambda q: 100 * len(q[0]) + piecework.LEAST)
+        for k, q in enumerate(ask):
+            one, two = ahead.got.get(k), ahead.got.get(len(ask) + k)
+            if one is None:
+                continue
+            (first, said) = pickle.loads(one)
+            if first[2] not in ("taken", "not one curve at the first look", "not a revolution"):
+                if two is None:
+                    continue
+                second, more = pickle.loads(two)
+                one = pickle.dumps((better_half(first, second), {**said, **more}), protocol=5)
+            self._turned_keep(self._turned_name(*q), one)
+
+    def _turned_rule(self):
+        """(turned faces, DESIGN_TURNED_PROFILE) the mesher's rule, read once per body from its even circle arcs (profile.rule): the face chords' allowance comes from it. Verdict "no rule" when none is read or the reading
+        fails; its seconds are kept for the log."""
+        if getattr(self, "_turned_rule_got", None) is None:
+            from . import precision as _prec
+            from .profile.rule import rule_of_mesh
+            _t0 = __import__("time").perf_counter()
+            try:
+                r = rule_of_mesh(self.V, self.F, writer=_prec.body_writer(self.V, self.F))
+            except Exception as fault:
+                faults.caught(fault)
+                r = {"verdict": "no rule", "failed": True}
+            r["secs"] = __import__("time").perf_counter() - _t0
+            self._turned_rule_got = r
+        return self._turned_rule_got
+
+    def _limit_e_or_scatter(self):
+        """(DESIGN_EDGE_CROSS, the ellipse rule) precision.limit_e_or_scatter() on the shared measurement (measured
+        here on the shell's corners if tier 1 didn't): how far a circle standing in for an exact curve may stand off it."""
+        p = getattr(self, "precision", None)
+        if p is None:
+            from . import precision as _prec
+            p = self.precision = _prec.of_mesh(self.V, self.F, [], name="MMM's shell")
+        return float(p.limit_e_or_scatter())
+
+    def _assembly_limit(self):
+        """The assembly limit (asm.edge_limit), and only that: how far a mesh corner may stand from an edge the crossing and
+        held-edge rules lay or hold, from a corner put where surfaces touch, and from a circle taken for a pair nearly on one
+        axis. LIMIT_FLOORS floors of this body's own rounding step (precision.floor). Designer pairs place
+        228,693 of 228,696 corners within 0.69 of their own float32 spacing, so one floor is the honest reach of a corner and
+        two leave room for one rounding each way; four times max(q25, floor), the reading before, let a border stand twice
+        as far. Every other reader keeps _limit_e_or_scatter (4 floors or the flats' scatter), the reading it was measured
+        and adopted with: variant (a)'s redraw reach and the plane cure's snap refusal (regular.py) among them.
+        DESIGN_LIMIT_FLOORS=k sets k floors; "limit" gives the reading before."""
+        p = getattr(self, "precision", None)
+        if p is None:
+            self._limit_e_or_scatter()
+            p = self.precision
+        k = _os.environ.get("DESIGN_LIMIT_FLOORS", "")
+        if k == "limit":
+            return float(p.limit_e_or_scatter())
+        return float((float(k) if k else LIMIT_FLOORS) * p.floor())
+
+    def _redraw_reach(self):
+        """(DESIGN_PCURVE_AFTER, variant (a)) How far an edge's 3D curve may stand off a face for redraw_after to draw the
+        face's curve to it: precision.limit_e_or_scatter() of this body, the reading (a) was measured and adopted with.
+        This is not a limit on corners, and it does not follow the assembly limit (_assembly_limit, two floors since 12-19): it
+        tests whether the 3D curve lies on the surface well enough that a curve drawn on the face can meet it. Fed from the
+        halved limit, (a) redrew fewer curves and test part 2 lost 31 corners (12-20)."""
+        p = getattr(self, "precision", None)
+        if p is None:
+            from . import precision as _prec
+            p = self.precision = _prec.of_mesh(self.V, self.F, [], name="MMM's shell")
+        return float(p.limit_e_or_scatter())
+
+    def _horn_floor(self):
+        """(DESIGN_HORN_TORUS) what the file can state, for fitting.ring_radius: the shared precision's floor (measured with
+        the tier 1 limit, else here on the shell's corners alone); 0 with the switch off."""
+        from . import fitting as _fit
+        if not _fit.HORN_TORUS:
+            return 0.0
+        p = getattr(self, "precision", None)
+        if p is None:
+            from . import precision as _prec
+            p = self.precision = _prec.of_mesh(self.V, self.F, [], name="MMM's shell")
+        return p.floor()
 
     def _claim_locked(self):
         """Tier 1 among the surfaces stl2curves found: one whose corners state it keeps only the triangles on it."""
-        lim = self.exact_lim
+        lim = self._tests()
         n = 0
+        t1_in = self._tier1_interior_setup()
+        t1_refit = self._tier1_interior_setup("seed_interior_refit")
         if _os.environ.get("DESIGN_LOCK_POOL", "1") == "1":
             pooled = self._pool_locked(lim)
             if pooled:
                 self.report.log(f"TIER1 {pooled[0]} of our surfaces, pieces of {pooled[1]} surface(s), solved together on all their corners")
-        for reg in self.regions:
-            prim = reg.prim
-            if not _locked(prim) or hasattr(prim, "geom") or prim.kind not in CHORD_KINDS or len(reg.faces) < 4:
+        asked = lambda reg: _locked(reg.prim) and not hasattr(reg.prim, "geom") and reg.prim.kind in CHORD_KINDS and len(reg.faces) >= 4
+        if piecework.CLAIM:
+            told = self._claims_ahead([ri for ri, reg in enumerate(self.regions) if asked(reg)], lim, t1_in, t1_refit)
+        for ri, reg in enumerate(self.regions):
+            if not asked(reg):
+                continue
+            keep = self._claim_one(ri, reg, lim, t1_in, t1_refit) if not piecework.CLAIM else told(ri)
+            if keep is None:
                 continue
             faces = np.asarray(reg.faces, dtype=np.int64)
-            if not getattr(prim, "loose_x", False):
-                lx_ = self._crossings_loose(prim, faces)
-                if lx_:
-                    prim.loose_x = lx_
-            d = self._stated_d(prim, faces, lim)
-            keep = d <= lim
-            # (asked of the corners as they are: an allowance for loose crossings must not hide the misfit that
-            # calls for the solve)
-            raw_n = int((np.abs(prim.distance(self.V[self.F[faces]].reshape(-1, 3))).reshape(-1, 3).max(1) <= lim).sum())
-            if raw_n < len(faces) and hasattr(type(prim), "fit") and _os.environ.get("DESIGN_LOCK_SOLVE", "1") == "1":
-                P_, N_, ok_, W_ = self.region_points(faces, True)
-                st_ = ok_ & ~self.loose_v[np.unique(self.F[faces])] if getattr(self, "loose_v", None) is not None else ok_
-                if self._reach(P_[st_], P_[ok_]):
-                    ok_ = st_
-                P_, N_, W_ = P_[ok_], N_[ok_], W_[ok_]
-                p2 = prim
-                thr = 2.0 * self.tol
-                while thr > lim:
-                    thr = max(0.25 * thr, lim)
-                    inl = p2.distance(P_) <= thr
-                    if inl.sum() < 8:
-                        break
-                    try:
-                        p3 = type(prim).fit(P_[inl], N_[inl], ext=self.ext, W=W_[inl])
-                    except Exception as fault:
-                        faults.caught(fault)
-                        break
-                    if p3 is None or p3.degenerate(self.ext):
-                        break
-                    p2 = p3
-                if p2 is not prim:
-                    p2.loose_x = self._crossings_loose(p2, faces)
-                d2 = self._stated_d(p2, faces, lim)
-                raw2_n = int((np.abs(p2.distance(self.V[self.F[faces]].reshape(-1, 3))).reshape(-1, 3).max(1) <= lim).sum())
-                if p2 is not prim and (int((d2 <= lim).sum()) > int(keep.sum())
-                                       or (int((d2 <= lim).sum()) == int(keep.sum()) and raw2_n > raw_n)):
-                    for k_, v_ in prim.__dict__.items():
-                        if k_ not in p2.__dict__:
-                            setattr(p2, k_, v_)
-                    p2.locked = True
-                    if self._trace_hit(faces):
-                        print(f"SEEDTRACE locked {prim.kind} solved on its corners: within the limit {int(keep.sum())} -> {int((d2 <= lim).sum())} of {len(faces)}; worst {float(d.max()):.1e} -> {float(d2.max()):.1e}", flush=True)
-                    # (adopted only if the feature is then claimed: a surface moved to where more of its corners agree,
-                    # on a feature that stays ours as it came, changed xlcd-cover's faces for nothing)
-                    if (int((d2 <= lim).sum()) >= max(4, float(_os.environ.get("DESIGN_LOCK_SHARE", "0.9")) * len(faces))
-                            and self._over_determined(p2, faces[d2 <= lim])):
-                        reg.prim = prim = p2
-                        d, keep = d2, d2 <= lim
-            if self._trace_hit(faces) and getattr(self, "loose_v", None) is not None:
-                vid_ = np.unique(self.F[faces])
-                dv_ = np.abs(prim.distance(self.V[vid_]))
-                inreg_ = np.zeros(len(self.F), dtype=bool)
-                inreg_[faces] = True
-                offv = vid_[dv_ > lim]
-                info = {}
-                for v_ in offv[:400].tolist():
-                    ot = np.nonzero((self.F == v_).any(1) & ~inreg_)[0]
-                    key = (bool(self.loose_v[v_]), len(ot), int(self._dbg_flat[ot].sum()), len(np.unique(self._dbg_comp[ot][~self._dbg_flat[ot]])),
-                           len(np.unique(self._dbg_comp[np.nonzero((self.F == v_).any(1) & inreg_)[0]])))
-                    info[key] = info.get(key, 0) + 1
-                print(f"SEEDTRACE    corners {len(vid_)}, loose {int(self.loose_v[vid_].sum())}, off the surface {len(offv)}; of those (loose, outside tris, of them flat, curved surfaces outside, curved surfaces inside): {info}", flush=True)
-            if self._trace_hit(faces):
-                print(f"SEEDTRACE locked {prim.kind} ({type(prim).__name__}, {prim.describe() if hasattr(prim, 'describe') else ''}): {len(faces)} tris, {int(self._trace_on[faces].sum())} traced; "
-                      f"corners off: median {float(np.median(d)):.1e} p90 {float(np.percentile(d, 90)):.1e} max {float(d.max()):.1e}; within the limit {lim:.1e}: {int(keep.sum())}", flush=True)
-            if _os.environ.get("DESIGN_AUDIT_TRACE") and len(faces) >= 30:
-                dr_ = np.abs(prim.distance(self.V[self.F[faces]].reshape(-1, 3))).reshape(-1, 3)
-                lv_ = self.loose_v[self.F[faces]] if getattr(self, "loose_v", None) is not None else np.zeros_like(dr_, dtype=bool)
-                print(f"LOCKTRACE {prim.kind}: {len(faces)} tris, within the limit {int(keep.sum())}; strong corners off: p50 {float(np.median(dr_[~lv_])) if (~lv_).any() else -1:.1e} "
-                      f"p90 {float(np.percentile(dr_[~lv_], 90)) if (~lv_).any() else -1:.1e} max {float(dr_[~lv_].max()) if (~lv_).any() else -1:.1e}; loose corners {int(lv_.sum())} of {lv_.size}, max {float(dr_[lv_].max()) if lv_.any() else -1:.1e}; "
-                      f"limit {lim:.1e}; over-determined {self._over_determined(prim, faces[keep]) if keep.sum() >= 4 else None}, fades {self._fades_out(prim, faces[keep]) if keep.sum() >= 4 and prim.kind != 'plane' else None}", flush=True)
-            if int(keep.sum()) < max(4, float(_os.environ.get("DESIGN_LOCK_SHARE", "0.9")) * len(faces)) or not self._over_determined(prim, faces[keep]):
-                continue
-            prim.exact = lim
             self.label[faces[~keep]] = -1
             reg.faces = faces[keep]
             n += 1
         return n
+
+    def _claims_ahead(self, which, lim, t1_in, t1_refit):
+        """(EFF_SHARE_CLAIM) _claim_one asked of these regions ahead (piecework.py): a function of a region's number that does to the region what _claim_one does and
+        returns what it returns. The regions that hold one surface between them are one question, asked in their order: _claim_one marks the surface it is given
+        (loose_x, exact), and the next region reads the marks. The question works on a copy; the marks are set here, on the very surface the regions hold, since
+        later code asks for that object."""
+        groups = {}
+        for ri in which:
+            groups.setdefault(id(self.regions[ri].prim), []).append(ri)
+        groups = [tuple(g) for g in groups.values()]
+        inside = t1_in is not None or t1_refit is not None
+        ahead = piecework.run(self, "claim", [(g,) for g in groups], self.regions, (lim, t1_in, t1_refit, self.label if inside else None))
+        place = {ri: (k, j) for k, g in enumerate(groups) for j, ri in enumerate(g)}
+        first = [self.regions[g[0]].prim for g in groups]
+
+        def told(ri):
+            k, j = place[ri]
+            each, marks = ahead.take(k)
+            if j == 0:
+                first[k].__dict__.update(marks)
+            prim, keep, lines, held = each[j]
+            if prim is not None:
+                self.regions[ri].prim = prim
+            for name, words in lines:
+                getattr(self.report, name)(*words)
+            if held:
+                self._t1_held += held
+            return keep
+        return told
+
+    def _claim_one(self, ri, reg, lim, t1_in, t1_refit):
+        """_claim_locked's question of one region of ours: which of its triangles its surface keeps, or None where the surface isn't stated. The region gets the surface
+        solved on its corners where that holds more of them; the surface gets its marks (loose_x, exact)."""
+        prim = reg.prim
+        faces = np.asarray(reg.faces, dtype=np.int64)
+        if not getattr(prim, "loose_x", False):
+            lx_ = self._crossings_loose(prim, faces)
+            if lx_:
+                prim.loose_x = lx_
+        d = self._stated_d(prim, faces, lim)
+        keep = d <= lim
+        # (asked of the corners as they are: an allowance for loose crossings must not hide the misfit that
+        # calls for the solve)
+        raw_n = int((np.abs(prim.distance(self.V[self.F[faces]].reshape(-1, 3))).reshape(-1, 3).max(1) <= lim).sum())
+        if raw_n < len(faces) and hasattr(type(prim), "fit") and _os.environ.get("DESIGN_LOCK_SOLVE", "1") == "1":
+            P_, N_, ok_, W_ = self.region_points(faces, True)
+            st_ = ok_ & ~self.loose_v[np.unique(self.F[faces])] if getattr(self, "loose_v", None) is not None else ok_
+            if self._reach(P_[st_], P_[ok_]):
+                ok_ = st_
+            P_, N_, W_ = P_[ok_], N_[ok_], W_[ok_]
+            p2 = prim
+            thr = 2.0 * self.tol
+            while thr > lim:
+                thr = max(0.25 * thr, lim)
+                inl = p2.distance(P_) <= thr
+                if inl.sum() < 8:
+                    break
+                try:
+                    p3 = type(prim).fit(P_[inl], N_[inl], ext=self.ext, W=W_[inl])
+                except Exception as fault:
+                    faults.caught(fault)
+                    break
+                if p3 is None or p3.degenerate(self.ext):
+                    break
+                p2 = p3
+            if p2 is not prim:
+                p2.loose_x = self._crossings_loose(p2, faces)
+            d2 = self._stated_d(p2, faces, lim)
+            raw2_n = int((np.abs(p2.distance(self.V[self.F[faces]].reshape(-1, 3))).reshape(-1, 3).max(1) <= lim).sum())
+            if p2 is not prim and (int((d2 <= lim).sum()) > int(keep.sum())
+                                   or (int((d2 <= lim).sum()) == int(keep.sum()) and raw2_n > raw_n)):
+                for k_, v_ in prim.__dict__.items():
+                    if k_ not in p2.__dict__:
+                        setattr(p2, k_, v_)
+                p2.locked = True
+                if self._trace_hit(faces):
+                    print(f"SEEDTRACE locked {prim.kind} solved on its corners: within the limit {int(keep.sum())} -> {int((d2 <= lim).sum())} of {len(faces)}; worst {float(d.max()):.1e} -> {float(d2.max()):.1e}", flush=True)
+                # (adopted only if the feature is then claimed: a surface moved to where more of its corners agree,
+                # on a feature that stays ours as it came, changed test part 9's faces for nothing)
+                if (int((d2 <= lim).sum()) >= max(4, float(_os.environ.get("DESIGN_LOCK_SHARE", "0.9")) * len(faces))
+                        and self._over_determined(p2, faces[d2 <= lim])
+                        and not (_REFIT_HOLDS and self._holds_fewer(p2, reg, faces, P_[p2.distance(P_) <= lim], lim))):
+                    reg.prim = prim = p2
+                    d, keep = d2, d2 <= lim
+        if self._trace_hit(faces) and getattr(self, "loose_v", None) is not None:
+            vid_ = np.unique(self.F[faces])
+            dv_ = np.abs(prim.distance(self.V[vid_]))
+            inreg_ = np.zeros(len(self.F), dtype=bool)
+            inreg_[faces] = True
+            offv = vid_[dv_ > lim]
+            info = {}
+            for v_ in offv[:400].tolist():
+                ot = np.nonzero((self.F == v_).any(1) & ~inreg_)[0]
+                key = (bool(self.loose_v[v_]), len(ot), int(self._dbg_flat[ot].sum()), len(np.unique(self._dbg_comp[ot][~self._dbg_flat[ot]])),
+                       len(np.unique(self._dbg_comp[np.nonzero((self.F == v_).any(1) & inreg_)[0]])))
+                info[key] = info.get(key, 0) + 1
+            print(f"SEEDTRACE    corners {len(vid_)}, loose {int(self.loose_v[vid_].sum())}, off the surface {len(offv)}; of those (loose, outside tris, of them flat, curved surfaces outside, curved surfaces inside): {info}", flush=True)
+        if self._trace_hit(faces):
+            print(f"SEEDTRACE locked {prim.kind} ({type(prim).__name__}, {prim.describe() if hasattr(prim, 'describe') else ''}): {len(faces)} tris, {int(self._trace_on[faces].sum())} traced; "
+                  f"corners off: median {float(np.median(d)):.1e} p90 {float(np.percentile(d, 90)):.1e} max {float(d.max()):.1e}; within the limit {lim:.1e}: {int(keep.sum())}", flush=True)
+        if _os.environ.get("DESIGN_AUDIT_TRACE") and len(faces) >= 30:
+            dr_ = np.abs(prim.distance(self.V[self.F[faces]].reshape(-1, 3))).reshape(-1, 3)
+            lv_ = self.loose_v[self.F[faces]] if getattr(self, "loose_v", None) is not None else np.zeros_like(dr_, dtype=bool)
+            print(f"LOCKTRACE {prim.kind}: {len(faces)} tris, within the limit {int(keep.sum())}; strong corners off: p50 {float(np.median(dr_[~lv_])) if (~lv_).any() else -1:.1e} "
+                  f"p90 {float(np.percentile(dr_[~lv_], 90)) if (~lv_).any() else -1:.1e} max {float(dr_[~lv_].max()) if (~lv_).any() else -1:.1e}; loose corners {int(lv_.sum())} of {lv_.size}, max {float(dr_[lv_].max()) if lv_.any() else -1:.1e}; "
+                  f"limit {lim:.1e}; over-determined {self._over_determined(prim, faces[keep]) if keep.sum() >= 4 else None}, fades {self._fades_out(prim, faces[keep]) if keep.sum() >= 4 and prim.kind != 'plane' else None}", flush=True)
+        if (t1_refit is not None and (int(keep.sum()) < max(4, float(_os.environ.get("DESIGN_LOCK_SHARE", "0.9")) * len(faces))
+                                      or not self._over_determined(prim, faces[keep]))):
+            p4 = self._refit_inside(prim, faces, ri, t1_refit, reg)
+            if p4 is not None:
+                reg.prim = prim = p4
+                d = self._stated_d(prim, faces, lim)
+                keep = d <= lim
+        if int(keep.sum()) < max(4, float(_os.environ.get("DESIGN_LOCK_SHARE", "0.9")) * len(faces)) or not self._over_determined(prim, faces[keep]):
+            held_ = self._held_inside(prim, faces, ri, keep, t1_in) if t1_in is not None else None
+            if held_ is None:
+                return None
+            keep = held_
+        prim.exact = lim
+        if _CLAIM_STRIP and not keep.all():
+            keep = keep | self._claim_strips(prim, faces, keep)
+        return keep
+
+    def _tier1_interior_setup(self, instrument="tier1_interior"):
+        """(switch "DESIGN_TIER1_INTERIOR", route instrument tier1_interior) The interior-corner test's inputs for tier 1, or None when the instrument
+        isn't laid or the mesh is read as remeshed (a remesh's corners aren't the designer's): the corners' regions under
+        the labelling tier 1 starts from, and J (precision.limit_j, 8 floors)."""
+        from mms2c import carts as _carts, route as _route      # noqa: F401  (carts: registers the instruments)
+        tray_ = _route.current()
+        if not tray_.has(instrument) or tray_.case.get("origin") == "remeshed":
+            return None
+        from . import precision as _prec
+        p_ = getattr(self, "precision", None) or _prec.of_mesh(self.V, self.F, [], name="MMM's shell")
+        self._t1_held = getattr(self, "_t1_held", 0)
+        return _prec.corner_regions(self.F, self.label), p_.limit_j()
+
+    def _holds_fewer(self, new, reg, faces, P, lim):
+        """(DESIGN_REFIT_HOLDS) Whether a surface solved on the corners P, some of a region's, holds fewer of its triangles
+        at the fit tolerance than the surface it would replace, and P doesn't fix it. The corners it was solved on can't say:
+        two rows of corners round an axis lie exactly on a whole family of tori, and a fillet meshed in three bands has two
+        rows inside. Solved on those, r 3 became 3.35, every corner asked was on it, and two bands of the three stood off it.
+        The same two rows do fix a cylinder or a cone, and there the triangles that are lost are those at the bad border
+        corners that the solve leaves out on purpose. So the count is asked only where the surface can still move: by the
+        tolerance at the region's corners (all, root mean square) for no more than lim, what the file states, at P. Read on
+        made shapes: a million times as far for the two rows of a torus, three to five times for three or four, twice for a
+        cylinder's or a cone's two.
+        First, whatever fixes it: a triangle whose three corners the old surface held at the limit the claim asks for (_tests) may not be let go. A
+        cylinder of 5 that had taken in a flat 0.2 wide beside it (00001187) was solved on the corners inside the two together, two rows of the flat's
+        among them, and became one of 5.96: 88 triangles held where 174 had been, and its far row 0.009 off, under the fit tolerance."""
+        held, holds = ((np.abs(q.distance(self.V[self.F[faces]].reshape(-1, 3))).reshape(-1, 3) <= self._tests()).all(1) for q in (reg.prim, new))
+        if (held & ~holds).any():
+            return True
+        if int(self.accept(new, reg.sense, faces).sum()) >= int(self.accept(reg.prim, reg.sense, faces).sum()):
+            return False
+        X = self.V[np.unique(self.F[faces])]
+        mid, size = X.mean(0), max(float(np.ptp(X, axis=0).max()), 1e-30)
+
+        def moves(P):
+            # how far each corner sees the surface go, for a small shift, turn and growth of it, and the kind's own number
+            n, q = np.asarray(new.normal(P), float), (P - mid) / size
+            G = [n, np.cross(q, n), np.ones((len(P), 1))]
+            if new.kind == "cone":              # (its angle)
+                G.append(np.linalg.norm(P - new.apex, axis=1)[:, None] / size)
+            elif new.kind == "torus":           # (its larger radius)
+                out = P - new.c
+                out = out - (out @ new.d)[:, None] * new.d
+                G.append((out * n).sum(1)[:, None] / np.maximum(np.linalg.norm(out, axis=1), 1e-30)[:, None])
+            return np.hstack(G)
+        A, B = moves(np.asarray(P, float)), moves(X)
+        w, U = np.linalg.eigh(B.T @ B / len(X))
+        k = w > 1e-12 * w.max()                 # (moves the whole region can't see, a turn about its own axis, don't count)
+        Q = U[:, k] / np.sqrt(w[k])
+        seen = float(np.linalg.eigvalsh(Q.T @ (A.T @ A / max(len(A), 1)) @ Q)[0])
+        return float(np.sqrt(max(seen, 0.0))) * self.tol <= lim
+
+    def _refit_inside(self, prim, faces, ri, t1_in, reg):
+        """(switch "DESIGN_SEED_INTERIOR_REFIT", route instrument seed_interior_refit) A locked seed that
+        failed tier 1, refitted on its interior corners alone. Its border corners are shared with its neighbours; across an
+        inexact join they stand off, and a fit on every corner leans toward them: test part 3's r 20 seed (face 44) stood
+        5.9x the file's limit off its own surface on its 29 interior corners, and 0.04x off a refit on them. The refit, of
+        the same kind, replaces the surface only if the interior corners hold it by the shared test (at least 2k of them,
+        the worst within the file's limit); a seed that already holds on them is left as it is. Returns the new surface or
+        None."""
+        from . import precision as _prec
+        around, lim_hold = t1_in
+        if not (self.label[faces] == ri).all() or not hasattr(type(prim), "fit"):
+            return None
+        m_ = getattr(prim, "model", prim)
+        ok, n_in, worst = _prec.holds_on_interior(m_.distance, prim.kind, self.V, self.F, faces, ri, around, lim_hold)
+        if ok or n_in < 2 * _prec.PARAMS.get(prim.kind, n_in + 1):
+            return None
+        P_, N_, okn, W_ = self.region_points(faces, True)
+        vid = np.unique(self.F[faces].reshape(-1))
+        inner = (around[0][vid] == ri) & (around[1][vid] == ri) & okn
+        try:
+            p4 = type(prim).fit(P_[inner], N_[inner], ext=self.ext, W=W_[inner])
+        except Exception as fault:
+            faults.caught(fault)
+            return None
+        if p4 is None or p4.degenerate(self.ext):
+            return None
+        ok4, n4, w4 = _prec.holds_on_interior(p4.distance, prim.kind, self.V, self.F, faces, ri, around, lim_hold)
+        if not ok4 or (_REFIT_HOLDS and self._holds_fewer(p4, reg, faces, P_[inner], lim_hold)):
+            return None
+        for k_, v_ in prim.__dict__.items():
+            if k_ not in p4.__dict__ and k_ != "model":
+                setattr(p4, k_, v_)
+        p4.locked = True
+        p4.loose_x = self._crossings_loose(p4, faces)
+        self.report.log(f"TIER1 a {prim.kind} refitted on its {n4} interior corners: worst {worst:.2e} -> {w4:.2e} (the file's "
+                        f"limit {lim_hold:.2e})")
+        return p4
+
+    def _held_inside(self, prim, faces, ri, keep, t1_in):
+        """(DESIGN_TIER1_INTERIOR) A locked seed that failed tier 1: does it hold on its interior corners?
+        Its border corners are shared with its neighbours, and where the join is inexact (a B-spline beside it, a mesher's
+        row placed loosely) they stand off a surface the designer drew exactly; test part 31: a cylinder
+        held at 0.17x on its 170 interior corners failed on border corners 28x off, and the r 0.3 fillet beside it was
+        then made freeform, its corners 0.01x to 20.5x. Judged by the shared test (precision.holds_on_interior: the worst
+        interior corner within the file's limit, at least 2k of them), on the seed's own surface. Held: the triangles
+        within the exact limit and those with every corner interior, or None (it stays claimable, as before)."""
+        from . import precision as _prec
+        around, lim_hold = t1_in
+        if not (self.label[faces] == ri).all():
+            return None
+        m_ = getattr(prim, "model", prim)
+        ok, n_in, worst = _prec.holds_on_interior(m_.distance, prim.kind, self.V, self.F, faces, ri, around, lim_hold)
+        if not ok:
+            return None
+        lo, hi = around
+        Fc = self.F[faces]
+        keep2 = keep | ((lo[Fc] == ri) & (hi[Fc] == ri)).all(1)
+        if int(keep2.sum()) < 4 or not self._over_determined(prim, faces[keep2]):
+            return None
+        self._t1_held += 1
+        self.report.log(f"TIER1 a {prim.kind} that failed on its border corners holds on its {n_in} interior corners (worst "
+                        f"{worst:.2e}, the file's limit {lim_hold:.2e}): {int(keep2.sum())} of {len(faces)} triangles claimed")
+        return keep2
+
+    def _claim_strips(self, prim, faces, keep):
+        """(DESIGN_CLAIM_STRIP) Which of a claimed surface's triangles outside the exact limit stay with it anyway: those
+        whose corners all lie within the mesh's tolerance of the surface, in edge-connected pieces whose outer edges border
+        the surface's kept triangles for at least CLAIM_STRIP_ENCLOSED of their length (counted in edges). A mesher can place
+        one row of corners less precisely than the rest: on ABC 1913 the torus face's seam row stands 1.2e-4 to 6.8e-4 mm off
+        its surface (the designer's seam curve lies on it to 4e-15, the rest of the face's corners to 2e-7), so the claim,
+        at its exact limit of 2e-5, released a strip of 54 triangles across the tube, which a tier-1 surface can never take
+        back, and the Segmenter fitted its crumbs as cylinders of the tube's radius (3.103, which the motif step rounded to
+        3.1 where the designer has 3.0). Released to their neighbours on the strip's own merit, a strip the surface encloses
+        has no better owner; a strip along a border, half enclosed, still goes."""
+        out = np.zeros(len(faces), dtype=bool)
+        rel = np.nonzero(~keep)[0]
+        d = np.abs(prim.distance(self.V[self.F[faces[rel]]].reshape(-1, 3))).reshape(-1, 3).max(1)
+        cand = rel[d <= self.tol]
+        if not len(cand):
+            return out
+        pos = -np.ones(len(self.F), dtype=np.int64)
+        pos[faces[cand]] = cand
+        kept_t = np.zeros(len(self.F), dtype=bool)
+        kept_t[faces[keep]] = True
+        seen = np.zeros(len(self.F), dtype=bool)
+        for start in faces[cand].tolist():
+            if seen[start]:
+                continue
+            piece, stack = [], [start]
+            seen[start] = True
+            while stack:
+                t = stack.pop()
+                piece.append(t)
+                for u in self.nb[t].tolist():
+                    if u >= 0 and pos[u] >= 0 and not seen[u]:
+                        seen[u] = True
+                        stack.append(u)
+            outer = self.nb[np.asarray(piece, dtype=np.int64)].reshape(-1)
+            outer = outer[(outer < 0) | (pos[np.maximum(outer, 0)] < 0)]
+            if len(outer) and float(np.mean((outer >= 0) & kept_t[np.maximum(outer, 0)])) >= CLAIM_STRIP_ENCLOSED:
+                out[pos[np.asarray(piece, dtype=np.int64)]] = True
+        return out
 
     def _reach(self, S, A):
         """Whether the points S reach far enough over the extent of all the points A to fix a surface through them.
@@ -966,8 +1937,9 @@ class Segmenter:
 
     def _solve_tight(self, prim, P, N, W):
         """The surface fitted again to the points that agree with it, at a limit tightened by four each round from
-        twice the tolerance down to the exact limit. With fewer than eight left the last good fit stands."""
-        lim = self.exact_lim
+        twice the tolerance down to the exact limit (on a rounded file to the limit its corners are asked at, _tests: under it the solve
+        would pick its corners by chance). With fewer than eight left the last good fit stands."""
+        lim = self._tests()
         thr = 2.0 * self.tol
         while thr > lim:
             thr = max(0.25 * thr, lim)
@@ -999,12 +1971,14 @@ class Segmenter:
         for kind, regs in groups.items():
             regs = sorted(regs, key=lambda r: -len(r.faces))
             pts = {id(r): self._strong_points(np.asarray(r.faces, dtype=np.int64)) for r in regs}
+            near = _maybe_near([r.prim for r in regs], [pts[id(r)][0] for r in regs], self.tol_mid) if CLAIM_NEAR else None
             used = set()
             for i, ri in enumerate(regs):
                 if id(ri) in used:
                     continue
                 members = [ri]
-                for rj in regs[i + 1:]:
+                # (the prims are the ones `near` was asked of: a piece that has been given another is in `used`)
+                for rj in regs[i + 1:] if near is None else [regs[j] for j in np.nonzero(near[i, i + 1:] & near[i + 1:, i])[0] + i + 1]:
                     if id(rj) in used or rj.prim is ri.prim:
                         continue
                     if (float(np.median(ri.prim.distance(pts[id(rj)][0]))) <= self.tol_mid
@@ -1022,7 +1996,8 @@ class Segmenter:
                 p2.loose_x = self._crossings_loose(p2, np.concatenate(fm))
                 new = [int((self._stated_d(p2, f, lim) <= lim).sum()) for f in fm]
                 old = [int((self._stated_d(m.prim, f, lim) <= lim).sum()) for m, f in zip(members, fm)]
-                take = [k for k in range(len(members)) if new[k] >= old[k] and new[k] >= 0.5 * len(fm[k])]
+                take = [k for k in range(len(members)) if new[k] >= old[k] and new[k] >= 0.5 * len(fm[k])
+                        and not (_REFIT_HOLDS and self._holds_fewer(p2, members[k], fm[k], P[p2.distance(P) <= lim], lim))]
                 if trace:
                     print(f"POOLTRACE {kind}: {len(members)} pieces, {sum(len(f) for f in fm)} tris; exact triangles separately {sum(old)}, together {sum(new)}; "
                           f"{len(take)} pieces take the joint surface ({p2.describe()})", flush=True)
@@ -1046,7 +2021,13 @@ class Segmenter:
         if prim.kind == "plane":
             if getattr(prim, "on_design", None) is not None:
                 return True
-            return len(faces) >= 2 and not self._strip_like(faces)
+            if len(faces) < 2 or self._strip_like(faces):
+                return False
+            if FEW_FLAT and getattr(self, "rounded", False) and self._tests() > self.exact_lim and len(np.unique(self.F[faces])) < 3 + TIER_SPARE:
+                # (at two floors four corners on a plane are no evidence: any pair of triangles on a gentle bump has them. A flat with fewer than four corners to
+                # spare counts as stated only where its neighbours stand clearly off it, as is asked of a curved surface: _fades_out)
+                return self._near_beyond(prim, faces) <= TIER_FADE
+            return True
         corners = len(np.unique(self.F[faces]))
         if _SPAN_SINGLE and corners < _FREEDOMS.get(prim.kind, 7) + TIER_SPARE:
             # (patch 118: a surface is stated only when corners it didn't need also lie on it. The strips test above
@@ -1061,6 +2042,23 @@ class Segmenter:
             return False
         return (len(np.unique(self.sf_lab[faces])) >= TIER_STRIPS
                 and corners >= TIER_CORNERS and self._fades_out(prim, faces) <= TIER_FADE)
+
+    def _no_ball_of(self, prim, faces):
+        """(DESIGN_STRIP_CLAIM) A ball or torus claimed from a strip one triangle wide: no corner lies inside it, so all stand on its two edges, and two rows of corners say
+        nothing of how a surface bends between them, parallel or not. A torus passes through the ring of four chamfers and four corner facets round one side of a box, 0.4 of the file's steps
+        off its corners with 3 decimals and 2 mm off the flats in between; a ball through any two circles next to each other round a tube. On 101 known shapes in five written forms no
+        true ball or torus was ever such a strip. Refused here, the triangles are sorted anew with the rest; refused at the end, the flats went to freeform.
+        Asked only on a body shown to be rounded (self.rounded), whose corners may stand floors off a surface and so leave room for a false one. In 32 bits the box kept
+        all its flats without it, and there it costs as much as it gains: test part 5 meshed by FreeCAD lost 15 false balls, 4 flats and 3 right cones, and had 21 freeform
+        faces more (12-28)."""
+        if prim.kind not in ("sphere", "torus") or not getattr(self, "rounded", False):
+            return False
+        n = len(self.V)
+        whole = self.__dict__.get("_corner_uses")
+        if whole is None or len(whole) != n:
+            whole = self._corner_uses = np.bincount(self.F.reshape(-1), minlength=n)
+        v, here = np.unique(self.F[np.asarray(faces, dtype=np.int64)], return_counts=True)
+        return not (here == whole[v]).any()
 
     def _profile_stated(self, prim, faces):
         """Whether a turned surface's corners state its profile, or else the middles of the edges joining one ring of
@@ -1086,12 +2084,7 @@ class Segmenter:
         # (the grid is a share of the profile's own extent, not of the surface's: a fillet torus round a big ring,
         # 1.1 x 2 mm of profile on a 118 mm surface, fell inside one step of a grid taken from the surface, 00001765)
         g = stated.PROFILE_GRID * float(np.linalg.norm(Q.max(0) - Q.min(0)))
-        from scipy.sparse import coo_matrix
-        from scipy.sparse.csgraph import connected_components
-        from scipy.spatial import cKDTree
-        pairs = cKDTree(Q).query_pairs(g, output_type="ndarray")
-        n, ring = connected_components(coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(len(Q),) * 2),
-                                       directed=False)
+        n, ring = stated._profile_points(Q, g)
         # A profile sampled densely (corners all along it, not on a few rings) chains into one cluster, which counted
         # as one ring: on 00001765 all ten designer cones and tori, 856 to 11,013 corners, were refused (bundle5 gate,
         # 17 > 313 faces). A cluster spanning k grid steps of the profile states k + 1 points of it.
@@ -1118,11 +2111,11 @@ class Segmenter:
             ok = (rho > 0).all(1)
             E, R, rho = E[ok], R[ok], rho[ok]
             cos = np.clip((R[:, 0] * R[:, 1]).sum(1) / (rho[:, 0] * rho[:, 1]), -1.0, 1.0)
-            E = E[rho.max(1) * np.arccos(cos) ** 2 / 8.0 <= 0.5 * self.exact_lim]
+            E = E[rho.max(1) * np.arccos(cos) ** 2 / 8.0 <= 0.5 * self._tests()]
         if len(E):
             M = self.V[E].mean(1)
             off = float(np.abs(prim.distance(M)).max())
-            if off <= self.exact_lim:
+            if off <= self._tests():
                 return True
             why = f"rulings off {off:.2e}"
         elif prim.kind in ("cylinder", "cone"):
@@ -1172,6 +2165,16 @@ class Segmenter:
         step = float(np.degrees(np.sort(gaps)[-2]))   # (the largest gap is the arc the region doesn't cover)
         return border <= step
 
+    def _near_beyond(self, prim, faces):
+        """The share of a region's outside neighbours that still lie within TIER_ZONE limits of its surface (_tests): there the surface has no edge."""
+        inside = np.zeros(len(self.F), dtype=bool)
+        inside[faces] = True
+        nb = self.nb[faces].reshape(-1)
+        out = np.unique(nb[(nb >= 0) & ~inside[np.maximum(nb, 0)]])
+        if not out.size:
+            return 0.0
+        return float((np.abs(prim.distance(self.V[self.F[out]].reshape(-1, 3))).reshape(-1, 3).max(1) <= TIER_ZONE * self._tests()).mean())
+
     def _fades_out(self, prim, faces):
         """The share of a curved region's outside neighbours that leave its surface only gradually: corners off it
         by more than the limit but no more than TIER_ZONE times it (or a quarter of the mesh's chord sag). A surface a
@@ -1191,7 +2194,7 @@ class Segmenter:
         """After the claim pass: surfaces the mesh states and over-determines stay, exact from here on (they take only
         triangles whose corners lie on them, and are never fitted again); every other region is let go, to be
         segmented as before. Returns (surfaces kept, triangles kept)."""
-        lim = self.exact_lim
+        lim = self._tests()
         kept = tris = 0
         for reg in self.regions:
             prim = reg.prim
@@ -1199,7 +2202,7 @@ class Segmenter:
                 continue
             faces = np.asarray(reg.faces, dtype=np.int64)
             ok = ((prim.kind == "plane" or not reg.weak) and not reg.facet and not hasattr(prim, "geom") and prim.kind in CHORD_KINDS
-                  and len(faces) and self._over_determined(prim, faces)
+                  and len(faces) and self._over_determined(prim, faces) and not (_STRIP_CLAIM and self._no_ball_of(prim, faces))
                   and float(self._stated_d(prim, faces, lim).max()) <= lim)
             if not ok and _os.environ.get("DESIGN_TRACE_PTS") and len(faces) >= 20:
                 print(f"SEEDTRACE let go at the end of the claim: {prim.kind} of {len(faces)} tris ({prim.describe() if hasattr(prim, 'describe') else ''}); weak {reg.weak}, facet {reg.facet}; "
@@ -1258,7 +2261,7 @@ class Segmenter:
 
         V, F, fn, fa, nb = self.V, self.F, self.fn, self.fa, self.nb
         nf = len(F)
-        lim = self.exact_lim
+        lim = self._tests() if _DRAW_HALF and getattr(self, "rounded", False) else self.exact_lim      # (a curve drawn at half a floor needs tests that let it stand off so far)
         t_sketch = _time.perf_counter()
         n_patches = n_kept = n_ahead = 0
         ahead_ = []
@@ -1279,7 +2282,8 @@ class Segmenter:
                     _SKETCH_KEEP.pop(next(iter(_SKETCH_KEEP)))
                 kept = _SKETCH_KEEP[mk_] = {}
         rec = {"key": None}
-        curve_tol = 4.0 * lim       # the curve is fitted this tightly
+        # the curve is fitted this tightly: ProfileCurve smooths until its rms miss is a quarter of it (draw_lim: exact_lim, or with DESIGN_DRAW_HALF half a floor)
+        curve_tol = 4.0 * (getattr(self, "draw_lim", None) or lim)
         fit_tol = float(_os.environ.get("DESIGN_SKETCH_FIT", "12")) * lim      # (the curve is a smoothing spline: its own error, beside the corners')
         trace = _os.environ.get("DESIGN_AUDIT_TRACE")
         counts = np.bincount(sf_lab)
@@ -1289,11 +2293,17 @@ class Segmenter:
         total = float(fa.sum())
         bigflat = np.zeros(nf, dtype=bool)
         dirs = [np.eye(3)[k] for k in range(3)]
+        n_held = t_held = 0     # (DESIGN_SKETCH_FLAT_HELD)
         for g in np.argsort(-garea, kind="stable"):
             if counts[g] < 2:
                 continue
             gf = order_sf[starts[g]:starts[g + 1]]
             if self._strip_like(gf):
+                if _SKETCH_FLAT_HELD and garea[g] > 0.002 * total:
+                    own_ = self._stated_flat(gf)
+                    bigflat[own_] = True
+                    n_held += len(own_) > 0
+                    t_held += len(own_)
                 continue
             if garea[g] > 0.002 * total:
                 bigflat[gf] = True
@@ -1301,6 +2311,9 @@ class Segmenter:
                 d = fn[gf[int(np.argmax(fa[gf]))]]
                 if all(abs(float(d @ e)) < 1.0 - 1e-9 for e in dirs):
                     dirs.append(d)
+        if n_held:
+            self.report.log(f"The sketch step left {n_held} long flat face(s) alone, {t_held} triangles: the file states them "
+                            f"exactly flat, and they are too wide to be a piece of a curve")
         if release:
             # (exact cylinders along a sketch direction go back into the pool: an arc of the outline is judged there)
             let_go = 0
@@ -1319,6 +2332,31 @@ class Segmenter:
             if let_go:
                 self._drop_empty()
         takeable = np.array([bool(_locked(r.prim)) and r.prim.kind in ("cylinder", "freeform") for r in self.regions] + [True])
+        if threadkept.KEPT:
+            takeable &= ~threadkept.own_regions(self.regions)     # (a short arc on a thread's crest is no outline of its own)
+        # (switch "DESIGN_CLAIM_INTERIOR", off by default: route instrument claim_interior) A locked cylinder that holds on its
+        # interior corners to the file's limit is the designer's surface, so the look may not take its triangles: an
+        # outline that ran through it was the look's own overreach (test part 31: 1,141 such triangles made into
+        # extrusions whose profile curves stood 60 to 465 limits off the circle the corners held to 2e-6). Not on a mesh
+        # read as remeshed, whose corners aren't the designer's. Interior corners and the worst of them, at least 2k of
+        # them: precision.holds_on_interior.
+        from mms2c import carts as _carts, route as _route      # noqa: F401  (carts: registers the instruments)
+        tray_ = _route.current()
+        if tray_.has("claim_interior") and tray_.case.get("origin") != "remeshed":
+            from . import precision as _prec
+            p_ = getattr(self, "precision", None) or _prec.of_mesh(V, F, [], name="MMM's shell")
+            lim_hold = p_.limit_j()
+            around = _prec.corner_regions(F, self.label)
+            held = 0
+            for ri, r in enumerate(self.regions):
+                m_ = getattr(r.prim, "model", r.prim)
+                if takeable[ri] and r.prim.kind == "cylinder" and hasattr(m_, "distance") and \
+                        _prec.holds_on_interior(m_.distance, "cylinder", V, F, r.faces, ri, around, lim_hold)[0]:
+                    takeable[ri] = False
+                    held += 1
+            if held:
+                self.report.log(f"The sketch look left {held} cylinder(s) alone: their own corners hold them to the file's "
+                                f"limit ({lim_hold:.3g})")
         cen = V[F].mean(1)
         rows = np.repeat(np.arange(nf), 3)
         cols = nb.reshape(-1)
@@ -1526,30 +2564,29 @@ class Segmenter:
 
         def keep_last():
             """(EFF_SKETCH_KEPT) The patch just looked at is kept if it came to nothing and read nothing that changes."""
-            if rec["key"] is not None and not rec["read"] and made == rec["made"] and len(pending) == rec["pend"]:
-                kept[rec["key"]] = (tuple(rec["notes"]), left - rec["left"], rec["front"], rec["back"])
+            nothing_ = rec["key"] is not None and made == rec["made"] and len(pending) == rec["pend"]
+            came_ = (tuple(rec["notes"]), left - rec["left"], rec["front"], rec["back"]) if nothing_ else None
+            if rec["key"] is not None and rec.get("was") is not None:
+                # (MM_S2C_KEPT_CHECK: the patch had an answer kept and was looked at all the same)
+                keptcheck.same("sketch patches", rec["was"], came_ if nothing_ else "a surface made or a run set aside",
+                               f"a patch of {len(rec['key'][1]) // 8} triangles")
+            if nothing_ and not rec["read"]:
+                kept[rec["key"]] = came_
             rec["key"] = None
 
-        gate_log = _os.environ.get("DESIGN_SKETCH_GATE_LOG") == "1"
-
-        def gate_comp(fs):
-            """(measurement, DESIGN_SKETCH_GATE_LOG) a patch's makeup: triangles free, on locked cylinders (and the
-            largest share one locked exact cylinder holds), on locked freeform patches"""
-            ls = self.label[fs]
-            free_ = int((ls < 0).sum())
-            cyl, ff, one = 0, 0, 0
-            for l_, c_ in zip(*np.unique(ls[ls >= 0], return_counts=True)):
-                p_ = self.regions[int(l_)].prim
-                if p_.kind == "cylinder":
-                    cyl += int(c_)
-                    if getattr(p_, "exact", None) is not None:
-                        one = max(one, int(c_))
-                else:
-                    ff += int(c_)
-            return f"{len(fs)} tris: free {free_}, cylinder {cyl} (one exact cylinder {one}), freeform {ff}"
+        def on_exact(faces):
+            """(DESIGN_SKETCH_EXACT_SKIP) Whether these triangles all stand on locked exact cylinders as things are now."""
+            ls_ = np.unique(self.label[faces])
+            return ls_.min() >= 0 and all(self.regions[l_].prim.kind == "cylinder" and _locked(self.regions[l_].prim)
+                                          and getattr(self.regions[l_].prim, "exact", None) is not None for l_ in ls_)
 
         if gate_log:
             print(f"SKETCHGATE start {_time.perf_counter():.4f}", flush=True)
+        if _DRAWN_OUTLINE:
+            from . import drawnoutline as _drawn_mod
+            n_drawn = _drawn_mod.lay(self, dirs, bigflat, along, fit_tol, curve_tol, taken, kept)
+            takeable = np.r_[takeable[:-1], np.zeros(len(self.regions) + 1 - len(takeable), bool), True]
+            made, tris = made + n_drawn, int(taken.sum())
         for d in dirs:
             if gate_log:
                 print(f"SKETCHGATE dir {_time.perf_counter():.4f}", flush=True)
@@ -1595,8 +2632,18 @@ class Segmenter:
                 n_patches += 1
                 if kept is not None:
                     keep_last()
+                    if _SKETCH_KEPT_OWN and _SKETCH_EXACT_SKIP and len(faces) >= min_tris and on_exact(faces):
+                        # (DESIGN_SKETCH_KEPT_OWN, this answer hangs on the surfaces found so far, which the
+                        # key doesn't hold. Kept like the others, it was said again to a segmentation of the same mesh in
+                        # which no such cylinder stood yet, and two patches that make one cylinder were never looked at:
+                        # a split project's part, converted twice in one process. So it is asked before the memory is, and
+                        # not kept: what comes out, notes and counts included, is what comes out with nothing kept)
+                        note("on exact cylinders")
+                        continue
                     key_ = (d.tobytes(), faces.tobytes())
-                    hit_ = kept.get(key_)
+                    hit_ = was_ = kept.get(key_)
+                    if keptcheck.ON:
+                        hit_ = None
                     if hit_ is not None:
                         n_kept += 1
                         for k_ in hit_[0]:
@@ -1606,7 +2653,7 @@ class Segmenter:
                             todo.insert(0, hit_[2])
                             todo.append(hit_[3])
                         continue
-                    rec.update(key=key_, notes=[], left=left, made=made, pend=len(pending), read=False, front=None, back=None)
+                    rec.update(key=key_, notes=[], left=left, made=made, pend=len(pending), read=False, front=None, back=None, was=was_)
                 if len(faces) < min_tris:
                     note("small")
                     continue
@@ -1619,9 +2666,7 @@ class Segmenter:
                     # ones (sg1) such patches took 17% of the step's time and gave 1 surface of 90 (00007572, in one of
                     # its three segmentations; freeform/profile/REVIEW3_ITEMS.md). Locked cylinders that are not exact
                     # stay: 00005532's two surfaces come from one.
-                    ls_ = np.unique(self.label[faces])
-                    if ls_.min() >= 0 and all(self.regions[l_].prim.kind == "cylinder" and _locked(self.regions[l_].prim)
-                                              and getattr(self.regions[l_].prim, "exact", None) is not None for l_ in ls_):
+                    if on_exact(faces):
                         note("on exact cylinders")
                         continue
                 vid = np.unique(F[faces])
@@ -1633,8 +2678,7 @@ class Segmenter:
                 mot = Motion("extrusion", cen[faces].mean(0), d)
                 # How each corner is stated. Inside a face, and on an edge that has a formula (a line, a circle), a
                 # mesh's corners are exact to the file's rounding. Along a cut curve with no formula, where two
-                # curved faces cross, a CAD program places them only to its own curve tolerance (measured: Fusion
-                # export, 5e-6 mm inside faces, up to 9e-3 on cut curves; OpenCascade meshes exact everywhere). So a
+                # curved faces cross, a CAD program may place them only to its own curve tolerance. So a
                 # corner on a border with another curved surface is loosely stated, unless the same outline point
                 # is seen at another height (a straight edge along the direction). Loose corners don't draw the
                 # curve: they only have to be near it.
@@ -2163,6 +3207,10 @@ class Segmenter:
                             faults.caught(fault)
                             got_ = None
                         ahead_ = []
+                    if got_ is not None and keptcheck.ON:
+                        Pc_ = np.array(P, dtype=float)
+                        keptcheck.same("sketch pieces ahead", got_, [_outline.stated_pieces(Pc_, _outline.arc_fit, 5, lim),
+                                                                     _outline.stated_pieces(Pc_, _outline.line_fit, 3, lim)])
                     if got_ is not None:
                         kind, n_arc_, n_line_ = _outline.lay(kind, got_[0], got_[1])
                     else:
@@ -2605,7 +3653,7 @@ class Segmenter:
                    getattr(self, "loose_cand", None)):
             h.update(b"-" if a_ is None else np.ascontiguousarray(a_).tobytes())
             h.update(b"|")
-        h.update(repr((float(self.tol), float(self.exact_lim), float(self.tol_mid), float(self.tol_sag),
+        h.update(repr((float(self.tol), float(self.exact_lim), float(getattr(self, "draw_lim", None) or 0.0), float(self._tests()), float(self.tol_mid), float(self.tol_sag),
                        float(self.cos_chord), float(self.cos_extent), bool(self.scan), bool(getattr(self, "_strict", False)),
                        bool(getattr(self, "tiers", False)), settings,
                        sorted((k_, v_) for k_, v_ in _os.environ.items() if k_.startswith(("DESIGN_", "EFF_"))))).encode())
@@ -2911,6 +3959,10 @@ class Segmenter:
                 rep.log(f"SKETCH first: {n_sk} extruded curve(s) hold {t_sk} triangles; {n_arc} arc(s) and line(s) in "
                         f"their outlines left to be cylinders and planes")
             n_locked = self._claim_locked()
+            if self.__dict__.get("ask_first") is not None and self.ask_first(self):
+                # (merged._seeded_segmenter, DESIGN_LOOSE_FIRST: the surfaces this pass was given are about to change, so
+                # the rest of it would be thrown away)
+                return
             # Patch 119 (DESIGN_CLAIM_OPEN=1). A freeform patch is stl2curves' guess where it found no simple surface;
             # a surface the corners state outranks it. Held as they came, the patches stood in the claim's way: on ABC
             # 00008354 dozens of them (6 to 60 triangles each) covered a 1 mm rounded rim, the torus could gather
@@ -2930,6 +3982,7 @@ class Segmenter:
                             self._open_too = np.zeros(len(F), dtype=bool)
                         self._open_too[rf_] = True
             self._strict = True
+            self._seeds_begin()
             t_loop = _time.perf_counter()
             how = "ahead"
             if not (_SEEDS_AHEAD and self._seeds_ahead(seeds, order_sf, starts, False, True, name="claim") is not None):
@@ -2943,7 +3996,7 @@ class Segmenter:
                         faces = order_sf[starts[s]:starts[s + 1]]
                         faces = faces[self.label[faces] < 0]
                         if faces.size and not self._claim_dry(faces):
-                            got = self._decide_seed(faces, False)
+                            got = self._decide_kept(order_sf[starts[s]:starts[s + 1]], faces, False)
                             self._apply_seed(*got)
                             self._claim_dry(faces, got)
             if held and _PATCH_SEEDS:
@@ -3045,7 +4098,7 @@ class Segmenter:
                         self._process_seed(faces, allow_defer=False)
                 self._strict = False
                 kept, tris = self._keep_tier_one()
-            rep.log(f"TIER1 limit {self.exact_lim:.2e} mm (seen {getattr(self, 'accuracy_seen', None)}); {kept} surface(s) stated and "
+            rep.log(f"TIER1 limit {self._tests():.2e} mm = {self._tests() / max(self.precision.floor(), 1e-300):.3g} floors (seen {getattr(self, 'accuracy_seen', None)}); {kept} surface(s) stated and "
                     f"over-determined hold {tris} of {len(F)} triangles; {n_locked} of ours exact")
         if _STATED_ONLY and self.tiers:
             from . import stated
@@ -3053,6 +4106,7 @@ class Segmenter:
             if n_o or n_c:
                 rep.log(f"STATED {n_o} feature(s) of ours hold their corners only to the ordinary tolerance on a mesh "
                         f"that states its surfaces exactly, so they are segmented again; {n_c} corrected on their corners")
+        self._seeds_begin()
         t_loop = _time.perf_counter()
         deferred = (self._seeds_ahead(seeds, order_sf, starts, True, False, name="main",
                                       progress=lambda k: rep.progress(0.5 * k / max(1, n_sf))) if _SEEDS_AHEAD else None)
@@ -3067,7 +4121,7 @@ class Segmenter:
                 faces = faces[self.label[faces] < 0]
                 if not faces.size:
                     continue
-                if not self._process_seed(faces, allow_defer=True):
+                if not self._process_seed(faces, allow_defer=True, tris=order_sf[starts[s]:starts[s + 1]]):
                     deferred.append(s)
         self._seeds_note("main", how, t_loop)
         # Seeds whose neighbourhood was ambiguous get a second chance once the
@@ -3084,9 +4138,10 @@ class Segmenter:
                 faces = order_sf[starts[s]:starts[s + 1]]
                 faces = faces[self.label[faces] < 0]
                 if faces.size:
-                    self._process_seed(faces, allow_defer=False)
+                    self._process_seed(faces, allow_defer=False, tris=order_sf[starts[s]:starts[s + 1]])
         self._seeds_note("put off", how, t_loop)
         self._seeds_forget()
+        self._seeds_begin()
         self._refine()
         self._absorb_slivers()
         self._straight_pieces()
@@ -3138,19 +4193,413 @@ class Segmenter:
                         f"covered them (each passed the mesh-only check)")
         self._fix_apex_cones()
         if getattr(self, "pooled", 0):
-            rep.log(f"{self.pooled} neighbouring piece(s) were found to lie on one surface and joined to it")
+            rep.log(f"{self.pooled} neighboring piece(s) were found to lie on one surface and joined to it")
         if self.scan:
             # on a scan the later steps leave pieces that fit a neighbour
             # (a piece next to another piece had no big neighbour yet)
             for _ in range(3):
                 if not self._absorb_slivers():
                     break
+        if _TURNED_NOFALL and getattr(self, "_turned_declined", None):
+            rep.log(f"TURNED declined: {len(self._turned_declined)} revolution candidate(s) past the limit kept off fit_swept; "
+                    f"their triangles ended (triangles, kinds): {self._turned_declined_end()}")
+        if _TURNED_JOIN:
+            n_j = self._join_same_turned()
+            if n_j:
+                rep.log(f"TURNED {n_j} region(s) joined the neighbour that holds the same turned surface")
+        threadkept.tidy_tips(self)
+        piecework.forget(self)
         _sweep_trace(self, "final")
         if _SEEDS_LOG:
             print(f"EFF seeds, the whole run: {len(F)} triangles, {_time.perf_counter() - t_run:.1f} s", flush=True)
         if _SEG_HASH:
             print(f"EFF seg hash, the end: {self._seg_hash()}", flush=True)
         return self.regions
+
+    def _turned_takes_pieces(self, faces, surf):
+        """(turned faces, step 4; DESIGN_TURNED_PIECES) A turned profile just taken (the reading held every corner within
+        the limit) takes the locked simple pieces beside it (cones, cylinders, spheres, tori of the front end) whose own
+        corners stand past the limit on their own surface: a real torus or cone that holds its corners stays. Such a piece
+        joins when its corners lie within the limit on the turned surface as it is (within the profile's span); otherwise
+        the profile is fitted again over its corners and the piece's together, one piece at a time outward from the
+        profile's ends, nearest an end first, and the piece joins only while every corner, old and new, stays within the
+        limit and the profile stays determined by its rows (with DESIGN_TURNED_SPANS, every knot span holds a row). The
+        first piece refused at an end closes that end. With DESIGN_TURNED_PROFILE a piece that holds its corners is offered too where
+        it misses the face's other rows at its heights (_misses_rows). 12-20, the known-answer ring (5.14): the front end
+        locked 13 cones and 7 spheres cut from the designer's one profile, standing 240 to 750 limits off it between their
+        corners; read offline, cone 19 at the rim and the inner-rim bands joined two turned regions' profiles, every corner
+        within 0.80 limits. Returns (faces, surface, what was taken or None)."""
+        lim = self._turned_limit()
+        lab, F, V = self.label, self.F, self.V
+        from .sweep import _fit_turned_about
+
+        took = {"inside": [], "beyond": [], "refused": []}
+        closed_ends = set()
+        tried = set()
+        free = set()        # (DESIGN_TURNED_FREEFORM) the freeform and held turned regions offered
+        while True:
+            inside = np.zeros(len(F), dtype=bool)
+            inside[faces] = True
+            near = self.nb[faces].reshape(-1)
+            near = near[near >= 0]
+            near = near[~inside[near]]
+            cands = []
+            for r in np.unique(lab[near]):
+                if r < 0 or r in tried:
+                    continue
+                reg = self.regions[r]
+                if _TURNED_FREEFORM and _TURNED_PROFILE and _offered_whole(reg):
+                    g = np.nonzero(lab == r)[0]
+                    if len(g):
+                        free.add(int(r))
+                        cands.append((int(r), g, V[np.unique(F[g])]))
+                    continue
+                if ((not _locked(reg.prim) and not _TURNED_PIECES_FREE) or reg.kind not in ("cone", "cylinder", "sphere", "torus")
+                        or hasattr(reg.prim, "motion") or (_TURNED_PIECES_FREE and getattr(reg.prim, "lim", None))):
+                    continue
+                # (DESIGN_TURNED_PIECES_FREE, 12-20: an unlocked one too. The known-answer ring as pan: step 4 took the front
+                # end's locked rim torus into a profile and left the 134-triangle torus the segmenter had found beside it,
+                # which stated.final_pass then sent to freeform, 18 corners held at 0.47 J by onr's merged torus standing
+                # 112-236 J off)
+                g = np.nonzero(lab == r)[0]
+                if not len(g):
+                    continue
+                C = V[np.unique(F[g])]
+                if float(np.abs(np.asarray(reg.prim.distance(C), float)).max()) <= lim:
+                    # (DESIGN_TURNED_ROWS: holding its corners proves nothing when it stands on no more rows than it has
+                    # freedoms about the axis: any two rows fit a cone or a sphere centred on it exactly. ring_cut as pc: five
+                    # spheres on 2-3 rows held their corners at 0.00-0.05 J and stood 340-713 J off the design between them.
+                    # Such a piece is only offered: a real chamfer or step is a cone or cylinder on two rows too, and it stays
+                    # where the rows break at either end of it)
+                    if not ((_TURNED_ROWS and _turned_rows(surf.motion.to_profile(C)[0], lim) <= ROW_FREEDOMS.get(reg.kind, 99)
+                             and not self._tangent_break(surf, g, C, lim))
+                            or (_TURNED_PROFILE and self._misses_rows(surf, faces, reg.prim, C, lim))):
+                        tried.add(r)
+                        continue        # it holds its corners: a real piece of its own
+                cands.append((int(r), g, C))
+            if not cands:
+                break
+            moved = False
+            # within the span first: its corners on the surface as it is
+            for r, g, C in cands:
+                if _TURNED_ASK and _some_far(surf, C, lim):
+                    continue
+                if float(np.asarray(surf.distance(C), float).max()) <= lim:
+                    faces = np.union1d(faces, g)
+                    took["inside"].append(r)
+                    tried.add(r)
+                    moved = True
+            if moved:
+                continue
+            if surf.curve.closed:
+                break
+            E = surf.curve.at(np.array([0.0, 1.0]))
+            order = []
+            for r, g, C in cands:
+                Q = surf.motion.to_profile(C)[0]
+                de = [float(np.linalg.norm(Q - E[e], axis=1).min()) for e in (0, 1)]
+                e = int(de[1] < de[0])
+                if e not in closed_ends or r in free:
+                    # (the freeform ones after the simple ones, the largest first: it states the most of the profile)
+                    order.append(((1, -len(g)) if r in free else (0, de[e]), e, r, g, C))
+            if not order:
+                break
+            _, e, r, g, C = min(order, key=lambda x: x[0])
+            tried.add(r)
+            if _TURNED_PROFILE:
+                s2, w2, why2 = self._turned_refit(surf.motion, np.union1d(faces, g))
+                if s2 is not None and r in free:
+                    # (a profile runs through any few points past its end. The piece must state what it adds as every
+                    # surface here must: with twice as many corners of its own as freedoms, and a point of a profile has two.
+                    # Its corners on the profile as it was count too: the ring's patch of 1,854 corners had 3 past the end)
+                    points = s2.curve.profile_info["points"]
+                    more = 2 * int((surf.curve.nearest(points)[0] > lim).sum())
+                    if len(np.setdiff1d(np.unique(F[g]), np.unique(F[faces]))) < 2 * more:
+                        s2, why2 = None, "its rows prove nothing"
+            else:
+                X = np.unique(np.vstack([V[np.unique(F[faces])], C]), axis=0)
+                s2, w2, why2 = _fit_turned_about(surf.motion, X, self.tol, lim, 0.05)
+            if s2 is None:
+                if r in free:
+                    took["freeform refused"] = took.get("freeform refused", 0) + 1
+                    continue        # (it is no simple piece at the end: what lies beside it may still join)
+                took["refused"].append((r, why2))
+                closed_ends.add(e)
+                continue
+            faces = np.union1d(faces, g)
+            surf = s2
+            took["beyond"].append(r)
+        took["freeform"] = sorted(free & set(took["inside"] + took["beyond"]))
+        if not (took["inside"] or took["beyond"]):
+            if _TURNED_PROFILE and took["refused"]:
+                self._turned_refused = getattr(self, "_turned_refused", []) + took["refused"]     # (for the log: nothing joined this profile)
+            return faces, surf, None
+        return faces, surf, took
+
+    def _turned_refit(self, mot, faces):
+        """(turned faces, DESIGN_TURNED_PROFILE) sweep._fit_turned_about over these triangles about a known axis. The profile is read along
+        the mesh's own section, so it needs the triangles and the mesher's rule, not the corners alone."""
+        from . import turned_profile as _tp
+        from .sweep import _fit_turned_about
+
+        vid = np.unique(self.F[faces])
+        got = _fit_turned_about(mot, self.V[vid], self.tol, self._turned_limit(), 0.05, tris=np.searchsorted(vid, self.F[faces]), rule=self._turned_rule())
+        _tp.LAST.clear()        # (the log's "TURNED profile" line of the next candidate must not read this fit's pieces)
+        return got
+
+    def _misses_rows(self, surf, faces, prim, C, lim):
+        """(turned faces, DESIGN_TURNED_PROFILE) Whether the mesh itself contradicts a piece (its surface prim, its corners C, which
+        that surface holds) beside a turned profile: the face's own corners elsewhere round the axis, at places on the profile
+        strictly between the piece's end rows, stand further than the limit from the piece's surface when turned to the piece's
+        side of the axis. A cone or a sphere stands exactly on any two rows, so holding its own corners says nothing; the rows its
+        neighbours show at the same heights do. A piece that goes all the way round has none beside it, and a designer's own cone or
+        torus holds them: both stay. 12-24, ring_cut: 40-triangle spheres and cones on 2 rows, each across a third of the turn,
+        held their corners exactly and stood 340 to 710 limits off the design, with 3 to 13 rows of the ring between their two."""
+        m = surf.motion
+        Q, t = m.to_profile(C)
+        d, s = surf.curve.nearest(Q)
+        if surf.curve.closed or float(d.max()) > lim:
+            return False
+        X = np.unique(m.to_profile(self.V[np.unique(self.F[faces])])[0], axis=0)
+        ends = Q[[int(np.argmin(s)), int(np.argmax(s))]]
+        sX = surf.curve.nearest(X)[1]
+        k = (sX > s.min()) & (sX < s.max()) & (np.linalg.norm(X[:, None] - ends[None], axis=2) > lim).all(axis=1)
+        if not k.any():
+            return False
+        mid = float(np.arctan2(np.sin(t).mean(), np.cos(t).mean()))
+        return float(np.abs(np.asarray(prim.distance(m.from_profile(X[k], mid)), float)).max()) > lim
+
+    def _stands_alone(self, surf, faces, lim):
+        """(turned faces, DESIGN_TURNED_PROFILE) The regions among a taken turned face's triangles that are a designer's simple surface about
+        the same axis, with (region, kind, its triangles on the surface, rows). Those are the triangles whose corners all lie on it
+        within the limit, also turned a quarter and a half of the way round (so it is centred on the axis): most of the region by area.
+        The few a region holds across its own border go with the rest (test part 5' top: 469 triangles exactly flat and one that rises 3.5
+        limits past its edge). Their corners stand on more rows than a surface of the kind has
+        freedoms about a known axis (a plane one: its height), so the rows determine it and one at least confirms it; and no other row of the face
+        contradicts it (_misses_rows). The rebuilt profile holds every corner by construction, so DESIGN_SWEEP_KEEP_EXACT, which
+        asks for a corner the sweep misses, never spares such a piece. 12-24, test part 5: the flat top (a ring of
+        1,402 square units at z 3) went into spline faces, although the surface found before the turned reading was the drawn one."""
+        lab, m, out = self.label, surf.motion, []
+        for r in np.unique(lab[faces]):
+            if r < 0:
+                continue
+            reg = self.regions[r]
+            free = 1 if reg.kind == "plane" else ROW_FREEDOMS.get(reg.kind)
+            if free is None or hasattr(reg.prim, "motion"):
+                continue
+            g = faces[lab[faces] == r]
+            vid = np.unique(self.F[g])
+            C = self.V[vid]
+            Q, t = m.to_profile(C)
+            on = np.max([np.abs(np.asarray(reg.prim.distance(X), float))
+                         for X in (C, m.from_profile(Q, t + np.pi / 2), m.from_profile(Q, t + np.pi))], axis=0) <= lim
+            core = g[on[np.searchsorted(vid, self.F[g])].all(axis=1)]
+            if not len(core) or self.fa[core].sum() <= self.fa[g].sum() / 2:
+                continue
+            C = self.V[np.unique(self.F[core])]
+            rows = _turned_rows(m.to_profile(C)[0], lim)
+            if rows > free and not self._misses_rows(surf, faces, reg.prim, C, lim):
+                out.append((int(r), reg.kind, core, rows))
+        return out
+
+    def _tangent_break(self, surf, g, C, lim):
+        """(DESIGN_TURNED_ROWS) Whether the mesh's rows break tangent at either end of a piece (triangles g, corners C) in the
+        profile plane of surf's motion. The piece's rows are its corners grouped within the limit; at each of its two end
+        rows, the nearest row of the corners round it (two rings of triangles, outside the piece) beyond that end gives the
+        outside chord. A break is a turn between the piece's end chord and that outside chord larger than the piece's own
+        turn per length predicts over the two chords, plus what the limit lets each row move (atan(2 lim / chord) on each
+        side): nothing chosen, all from the limit and the rows. No row beyond an end counts as a break: nothing shows it
+        smooth there, and the piece stays as it is."""
+        lab = self.label
+        m = surf.motion
+        R = _turned_rows(m.to_profile(C)[0], lim, means=True)
+        if len(R) < 2:
+            return True
+        ring = np.unique(self.nb[g].reshape(-1)); ring = ring[ring >= 0]
+        ring = np.unique(np.r_[ring, self.nb[ring].reshape(-1)]); ring = ring[ring >= 0]
+        ring = ring[~np.isin(ring, g)]
+        vin = set(np.unique(self.F[g]).tolist())
+        vo = np.array([v for v in np.unique(self.F[ring]) if v not in vin], dtype=np.int64)
+        if not len(vo):
+            return True
+        O = _turned_rows(m.to_profile(self.V[vo])[0], lim, means=True)
+        # order the piece's rows along its own chord
+        u = R[-1] - R[0] if len(R) == 2 else np.linalg.svd(R - R.mean(0))[2][0]
+        R = R[np.argsort(R @ u)]
+        seg = np.diff(R, axis=0)
+        L = np.linalg.norm(seg, axis=1)
+        if not (L > 0).all():
+            return True
+        turn = 0.0
+        if len(R) >= 3:
+            ang = np.arctan2(seg[:, 1], seg[:, 0])
+            turn = float(np.abs(np.angle(np.exp(1j * np.diff(ang)))).max() / max(L.min(), 1e-12))     # per length
+        for end, inward, l_in in ((R[0], seg[0] / L[0], float(L[0])), (R[-1], -seg[-1] / L[-1], float(L[-1]))):
+            out = -inward
+            dO = O - end
+            ahead = dO @ out
+            k = np.nonzero(ahead > lim)[0]
+            if not len(k):
+                return True
+            j = k[int(np.argmin(np.linalg.norm(dO[k], axis=1)))]
+            lo = float(np.linalg.norm(dO[j]))
+            c = float(np.clip((dO[j] / lo) @ out, -1.0, 1.0))
+            a = float(np.arccos(c))
+            allow = turn * 0.5 * (lo + l_in) + np.arctan(2 * lim / lo) + np.arctan(2 * lim / l_in)
+            if a > allow:
+                return True
+        return False
+
+    def _turned_on_held_axis(self, X, faces=None):
+        """(turned faces; DESIGN_TURNED_AXES) A revolution candidate the reading declined, read again about each axis a turned
+        profile of this body already holds (one line once: two axes are one where the candidate's corners stand within the
+        limit of the same radius and height about both). The first that holds every corner within the limit is taken:
+        (surface, worst corner) or (None, inf). 12-20, the known-answer ring: sweep2's 877-triangle candidate, read on its own
+        refined axis (tilted 2e-4 rad), was declined (empty knot spans at every smoothing); about the ring's axis it holds
+        every corner within 0.105 limits, re-knotted."""
+        from .sweep import _fit_turned_about
+        lim = self._turned_limit()
+        seen = []
+        for m in getattr(self, "_turned_axes", []):
+            if m.kind != "revolution":
+                continue
+            Q = m.to_profile(X)[0]
+            if any(float(np.abs(Q - q).max()) <= lim for q in seen):
+                continue
+            seen.append(Q)
+            s2, d2, _ = self._turned_refit(m, faces) if _TURNED_PROFILE and faces is not None else _fit_turned_about(m, X, self.tol, lim, 0.05)
+            if s2 is not None:
+                return s2, d2
+        return None, np.inf
+
+    def _turned_declined_end(self):
+        """(DESIGN_TURNED_NOFALL) where the triangles of the declined revolution candidates ended: kinds and counts."""
+        out = []
+        for g in getattr(self, "_turned_declined", []):
+            kinds = {}
+            for r in self.label[g]:
+                k = self.regions[r].kind if r >= 0 else "none"
+                kinds[k] = kinds.get(k, 0) + 1
+            out.append((len(g), kinds))
+        return out
+
+    def folded_turned(self):
+        """(DESIGN_TURNED_NO_FOLD, 347 and 356) The triangles of each turned face whose profile goes back on
+        itself. A turned face held to the file's limit (its surface's lim) is drawn through every corner of the mesh, so the corners can't tell that
+        its profile folds between them or zigzags through them; the triangles can (turned_profile.turns_more): it folds where it turns half a turn
+        beyond what they bend. Asked of the faces a finished segmentation leaves (merged._seeded_stage): readings on the way that others replace are
+        nobody's harm."""
+        from . import turned_profile as TP
+        out = []
+        for reg in self.regions:
+            prim, faces = reg.prim, np.asarray(reg.faces, dtype=np.int64)
+            if (not len(faces) or not _is_swept(prim) or getattr(prim.motion, "kind", None) != "revolution" or getattr(prim, "lim", None) is None
+                    or getattr(prim.curve, "spl", None) is None):
+                continue
+            vid, t = np.unique(self.F[faces], return_inverse=True)
+            Q, _ = prim.motion.to_profile(self.V[vid])
+            _, s = prim.curve.nearest(Q)
+            if TP.turns_more(prim.curve.spl, s, Q, self.fa[faces], t.reshape(-1, 3), prim.lim) > np.pi:
+                out.append(faces)
+        return out
+
+    def _not_turned(self, faces):
+        """(DESIGN_TURNED_NO_FOLD) Whether half or more of these triangles, by area, are of one face that came out folded when this shell was
+        segmented before (no_turn): it is not read as turned again, and goes on as it would without the reading."""
+        area = float(self.fa[faces].sum())
+        return any(float(self.fa[np.intersect1d(faces, f)].sum()) >= 0.5 * area for f in getattr(self, "no_turn", ()))
+
+    def _join_same_turned(self):
+        """(turned faces, face 32; DESIGN_TURNED_JOIN) A region that holds the same turned surface as a neighbour (the same
+        piece: the same profile, the same axis and the same angle range) joins that neighbour where the two share a mesh
+        edge, so no other face lies between them. SweptSurface.same_as answers no to everything, so _merge_equal never joins
+        two of them: on the known-answer ring a later step split 2 triangles off piece 0 of a sweep (19,710 triangles) and
+        they stayed a face of their own, face 32, holding the piece's 70-pole surface on 3 rows. The two halves of a full
+        turn (turn_halves: twins, each with its own angle origin) are not the same surface and stay apart: a face can't run
+        all the way round. A region holding one half's surface that borders only the other half goes to it when its corners
+        lie on that half within the limit (12-20). Returns how many regions joined another."""
+        regs, lab = self.regions, self.label
+
+        def same(a, b):
+            if a is b:
+                return True
+            if not (_is_swept(a) and _is_swept(b)) or a.curve is not b.curve:
+                return False
+            if getattr(a, "twin", None) is b or getattr(b, "twin", None) is a:
+                return False
+            ma, mb = a.motion, b.motion
+            if ma.kind != "revolution" or mb.kind != "revolution":
+                return False
+            return (np.array_equal(ma.a, mb.a) and np.array_equal(ma.d, mb.d) and ma.phi0 == mb.phi0
+                    and tuple(a.t_range) == tuple(b.t_range) and tuple(a.s_range) == tuple(b.s_range))
+
+        nb = self.nb
+        nbl = np.where(nb >= 0, lab[np.maximum(nb, 0)], -1)
+        pairs = {}
+        for j in range(3):
+            m = (nbl[:, j] >= 0) & (nbl[:, j] != lab)
+            for x, y in zip(lab[m], nbl[m, j]):
+                key = (int(min(x, y)), int(max(x, y)))
+                pairs[key] = pairs.get(key, 0) + 1
+        parent = list(range(len(regs)))
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        joined = 0
+        for (x, y), _edges in sorted(pairs.items()):
+            px, py = regs[x].prim, regs[y].prim
+            if not (_is_swept(px) and _is_swept(py)):
+                continue
+            ok = same(px, py) and regs[x].sense == regs[y].sense
+            if _TURNED_JOIN_LOG:
+                print(f"TURNED join? regions {x} ({len(regs[x].faces)} triangles) and {y} ({len(regs[y].faces)}): "
+                      f"same object {px is py}, same curve {getattr(px, 'curve', None) is getattr(py, 'curve', None)}, "
+                      f"twins {getattr(px, 'twin', None) is py}, sense {regs[x].sense == regs[y].sense}, "
+                      f"shared edges {_edges}: {'join' if ok else 'apart'}", flush=True)
+            if ok:
+                fx, fy = find(x), find(y)
+                if fx != fy:
+                    # the smaller joins the larger
+                    a, b = (fx, fy) if len(regs[fx].faces) >= len(regs[fy].faces) else (fy, fx)
+                    parent[b] = a
+                    joined += 1
+        # a region holding one half turn's surface that borders the other half and nothing holding its own goes to the
+        # other half, when every corner of it lies on that half within the limit and inside that half's angles (the half's
+        # distance answers none outside them). Both halves carry one profile, and neither then runs all the way round.
+        # 12-20, the known-answer ring: face 32, 2 triangles of half 0's surface, bordered half 16 and another profile only.
+        lim = self._turned_limit()
+        moved = 0
+        for x in range(len(regs)):
+            px = regs[x].prim
+            tw = getattr(px, "twin", None)
+            if not (_is_swept(px) and getattr(px, "turn_limited", False) and tw is not None) or find(x) != x:
+                continue
+            nbrs = [y for (a, b) in pairs for y in ((b,) if a == x else (a,) if b == x else ())]
+            if any(same(regs[y].prim, px) for y in nbrs):
+                continue
+            to = [y for y in nbrs if regs[y].prim is tw and find(y) == y and regs[y].sense == regs[x].sense]
+            if not to:
+                continue
+            C = self.V[np.unique(self.F[regs[x].faces])]
+            d = np.asarray(tw.distance(C), float)
+            ok = bool(np.isfinite(d).all() and d.max() <= lim)
+            if _TURNED_JOIN_LOG:
+                print(f"TURNED half? region {x} ({len(regs[x].faces)} triangles) holds the twin of region {to[0]}'s half: corners on "
+                      f"it {d.max() / lim if np.isfinite(d).all() else float('inf'):.3f} limits: {'moves' if ok else 'stays'}", flush=True)
+            if ok:
+                parent[x] = to[0]
+                moved += 1
+        if joined or moved:
+            for i in range(len(regs)):
+                f = find(i)
+                if f != i:
+                    lab[regs[i].faces] = f
+            self._rebuild_regions(refit=False, merge=False)
+        return joined + moved
 
     def _fix_apex_cones(self):
         """A cone whose region runs up to its apex without surrounding it
@@ -3199,7 +4648,7 @@ class Segmenter:
         the seed taking only triangles whose corners lie on it. A few triangles can't fix a cone or a torus: solved
         from a seed's own surroundings it passes through them exactly and is wrong."""
         fa = self.fa
-        lim = self.exact_lim
+        lim = self._tests()
         self._strict = False
         self._gathering = True      # (patch 118: lone triangles are gathered whatever they span, see face_error)
         try:
@@ -3313,7 +4762,7 @@ class Segmenter:
         # running for the next claim; merged.convert_file stops it when the conversion ends)
         workers.start(len(self.F))
         pool = workers.get()
-        if pool is None:
+        if pool is None or not workers.same_numbers(pool):        # (2026-12-30: reached with refused workers, since _seeds_ahead turns to this loop then)
             return False
         ctx = copy.copy(self)
         ctx.__dict__ = {k: v for k, v in self.__dict__.items() if k not in _CLAIM_NOT_SHARED}
@@ -3414,7 +4863,8 @@ class Segmenter:
             return False
         prim, _sense, reg, weak = found
         found = bool((prim.kind == "plane" or not weak) and not hasattr(prim, "geom") and prim.kind in CHORD_KINDS and len(reg)
-                     and self._over_determined(prim, reg) and float(self._stated_d(prim, reg, self.exact_lim).max()) <= self.exact_lim)
+                     and self._over_determined(prim, reg) and not (_STRIP_CLAIM and self._no_ball_of(prim, reg))
+                     and float(self._stated_d(prim, reg, self._tests()).max()) <= self._tests())
         n, last, gap, finds = st["seen"].get(a, (0, 0, 0, 0))
         dry = 0 if found else st["dry"].get(a, 0) + 1
         if found:
@@ -3505,6 +4955,10 @@ class Segmenter:
         workers.start(n)
         pool = workers.get()
         if pool is None or not workers.same_numbers(pool):
+            if pool is not None and not self.__dict__.get("_told_alone"):
+                # (it went by without a word, and took 396 s for 195 on a large part)
+                self._told_alone = True
+                self.report.log("The surfaces are looked for on one processor, which takes longer: the other processes on this computer don't compute the same last digits")
             if _SEEDS_LOG:
                 print(f"EFF seeds ahead, {name}: not used with {len(open_)} open seeds, "
                       + ("there are no worker processes (too little free memory for two, or they couldn't be started)"
@@ -3513,13 +4967,15 @@ class Segmenter:
         key = self.__dict__.get("_seeds_key") if same_key else None
         if key is None:
             ctx = copy.copy(self)
-            ctx.__dict__ = {k: v for k, v in self.__dict__.items() if k not in _SEEDS_NOT_SHARED}
+            ctx.__dict__ = {k: v for k, v in self.__dict__.items() if k not in _SEEDS_NOT_SHARED and not (_SEEDS_ASKED and k == "ask_first")}
             ctx.regions = []
             ctx.label = None
             try:
                 key = workers.share(ctx)
             except Exception as fault:
                 faults.caught(fault)
+                if _SEEDS_LOG:
+                    print(f"EFF seeds ahead, {name}: not used with {len(open_)} open seeds, the segmenter can't be handed over ({fault})", flush=True)
                 return None
             if not strict:
                 self._seeds_key = key       # (nothing the solves read changes between the main loop and the seeds put off)
@@ -3540,6 +4996,14 @@ class Segmenter:
         reach = max(2, nw)
         nxt = 1
         here = [0]      # the place being worked
+        keep = self._seed_keep() if seedkeep.ON else None       # (EFF_SEEDS_KEPT)
+
+        def kept(j, a, o):
+            """(EFF_SEEDS_KEPT) The answer kept for place j's seed with the triangles as (a, o) say, in the form a worker gives it, or None."""
+            t = seed_tris(open_[j])
+            f = t[~a[t]]
+            got = keep.find((int(t[0]), bool(allow_defer), bool(strict)), a, o, lambda: self._axes_near(f) if with_axes else None)
+            return None if got is None else (f, got[0], got[1], got[2], 0.0)
 
         def guess(j):
             """How the triangles are expected to stand at place j's turn: (taken, open or None)."""
@@ -3553,22 +5017,36 @@ class Segmenter:
                         o[r] = False
             return a, o
 
-        def send(j, times):
-            """Place j's seed to a worker, on the guess for its turn; with no answer in, it is expected to take its
+        def send(j, times, here_=False):
+            """Place j's seed to a worker (here_: worked out by this process, now), on the guess for its turn; with no answer in, it is expected to take its
             own triangles (or, where seeds may be put off and most lately were, nothing)."""
             nonlocal pool
             a, o = guess(j)
             tris = seed_tris(open_[j])
             f = tris[~a[tris]]
             pend.pop(j, None)
+            if keep is not None and f.size and j > here[0]:
+                out = kept(j, a, o)
+                if out is not None:
+                    pend[j] = [_AT_HAND, np.packbits(a), None if o is None else np.packbits(o), times, out]
+                    takes, was = (empty if out[1] is None else out[1][2]), pred.get(j, empty)
+                    pred[j] = takes
+                    count["kept"] += 1
+                    recheck(j, np.setxor1d(takes, was))
+                    return
             pred[j] = empty if (not f.size or (allow_defer and 2 * sum(put_off) > len(put_off))) else f
             if not f.size or pool is None or times > SEEDS_AHEAD_TRIES or j <= here[0]:
                 count["dropped"] += times > 0
                 return          # (nothing of it expected to be left by its turn)
             pa, po = np.packbits(a), None if o is None else np.packbits(o)
             try:
-                job = pool.submit(_seed_job, key, n, pa, po, self._known_axes() if with_axes else None, tris,
-                                  allow_defer, strict)
+                if here_:
+                    job = _futures.Future()
+                    job.set_result(_seed_job(key, n, pa, po, self._known_axes() if with_axes else None, tris, allow_defer, strict))
+                    count["by this process"] += 1
+                else:
+                    job = pool.submit(_seed_job, key, n, pa, po, self._known_axes() if with_axes else None, tris,
+                                      allow_defer, strict)
             except Exception as fault:
                 faults.caught(fault)
                 workers.broken()
@@ -3596,6 +5074,9 @@ class Segmenter:
             ent[4] = out
             secs["jobs"] += out[4]
             count["answers"] += 1
+            if keep is not None and out[0].size:
+                fp = out[2]
+                keep.put((int(seed_tris(open_[j])[0]), bool(allow_defer), bool(strict)), _bits(ent[1], fp), None if ent[2] is None else _bits(ent[2], fp), out[3], fp, out[1])
             return out
 
         def off_guess(ent, a, o):
@@ -3618,6 +5099,9 @@ class Segmenter:
             hit = sorted(q for q, ent in pend.items() if q > after and ent[4] is not None and mark[ent[4][2]].any())
             mark[tris] = False
             for q in hit:
+                # (with answers kept, one sent out again can be answered at once and change those after it in turn)
+                if keep is not None and (q not in pend or pend[q][4] is None):
+                    continue
                 if off_guess(pend[q], *guess(q)):
                     again(q)
 
@@ -3650,10 +5134,24 @@ class Segmenter:
                 nxt = max(nxt, i + 1)
                 while (pool is not None and nxt < len(open_) and flying < nw + max(2, nw // 4)
                        and ((nxt - i <= reach) if not _REACH_JOBS else
-                            (sum(1 for q in pend if q > i) < reach and nxt - i <= REACH_POSITIONS * reach))):
+                            (sum(1 for q, ent in pend.items() if q > i and ent[0] is not _AT_HAND) < reach and nxt - i <= REACH_POSITIONS * reach))):
                     send(nxt, 0)
-                    flying += nxt in pend
+                    flying += nxt in pend and pend[nxt][0] is not _AT_HAND
                     nxt += 1
+
+        def lend_a_hand(i):
+            """(EFF_SEEDS_HELP) While place i's answer is waited for: the next seed no worker has been given, worked out here as a worker would, on a copy of the
+            segmenter of its own. Whether one was."""
+            nonlocal nxt
+            nxt = max(nxt, i + 1)
+            while pool is not None and nxt < len(open_) and nw <= SEEDS_HELP_TO and ((nxt - i <= reach) if not _REACH_JOBS else
+                                                                                    (sum(1 for q, ent in pend.items() if q > i and ent[0] is not _AT_HAND) < reach and nxt - i <= REACH_POSITIONS * reach)):
+                j = nxt
+                nxt += 1
+                send(j, 0, here_=True)
+                if j in pend and pend[j][0] is not _AT_HAND:      # (EFF_SEEDS_KEPT: one kept from before took no time, so the next one is looked at)
+                    return True
+            return False
 
         last_k = -1
         for i, k in enumerate(open_):
@@ -3680,9 +5178,17 @@ class Segmenter:
                     ent[0].cancel()     # (EFF_B_WHEN 2: its area's claim has stopped; it stays open for the main loop)
             else:
                 good = False
+                if keep is not None and (ent is None or ent[4] is None or off_guess(ent, done, opn)):
+                    # (no answer for this turn yet: one kept from another time may be)
+                    out = kept(i, done, opn)
+                    if out is not None:
+                        if ent is not None:
+                            ent[0].cancel()
+                        ent = [_AT_HAND, np.packbits(done), None if opn is None else np.packbits(opn), 0, out]
+                        count["kept"] += 1
                 if ent is not None:
                     out = ent[4]
-                    if out is None and not count["answers"] and not ent[0].done():
+                    if out is None and not count["answers"] and not ent[0].done():      # (an answer kept is no answer come back)
                         # (no answer has come back yet: the workers may still be loading the engine and this
                         # segmenter, seconds each, so nothing is waited for; the seed is solved here)
                         count["not waited for"] += 1
@@ -3690,7 +5196,8 @@ class Segmenter:
                         # (running or ended: waited for; if not started, it is solved here instead)
                         t0 = _time.perf_counter()
                         while not ent[0].done():
-                            _futures.wait([ent[0]], timeout=SEEDS_AHEAD_SERVE)
+                            if not (_SEEDS_HELP and lend_a_hand(i)):
+                                _futures.wait([ent[0]], timeout=SEEDS_AHEAD_SERVE)
                             serve(i)
                         pend[i] = ent
                         out = collect(i)
@@ -3701,9 +5208,10 @@ class Segmenter:
                         good = bool(np.array_equal(f_, faces) and np.array_equal(_bits(ent[1], fp), done[fp])
                                     and (opn is None or np.array_equal(_bits(ent[2], fp), opn[fp]))
                                     and _same_axes(near, self._axes_near(faces) if with_axes else None))
-                        recent.append(good)
+                        if ent[0] is not _AT_HAND:
+                            recent.append(good)
                         count["good" if good else "stale"] += 1
-                        if len(recent) == CLAIM_WINDOW:
+                        if len(recent) == CLAIM_WINDOW and ent[0] is not _AT_HAND:
                             share = sum(recent) / CLAIM_WINDOW
                             if share >= CLAIM_GOOD and reach < CLAIM_REACH_MAX * nw:
                                 reach += max(1, nw // 4)
@@ -3711,9 +5219,15 @@ class Segmenter:
                                 reach -= max(1, nw // 4)
                 if good:
                     got = res
+                    if keptcheck.ON:
+                        fresh, at = self._decide_seed(faces, allow_defer), f"{name} loop, a seed of {len(faces)} triangles"
+                        if ent[0] is _AT_HAND:
+                            keptcheck.same("seeds kept", res, fresh, at)
+                        else:
+                            keptcheck.same("seeds ahead", res, fresh, at)
                 else:
                     t0 = _time.perf_counter()
-                    got = self._decide_seed(faces, allow_defer)
+                    got = self._decide_seed(faces, allow_defer) if keep is None else self._decide_kept(tris, faces, allow_defer)
                     secs["here"] += _time.perf_counter() - t0
                     count["here"] += 1
                 put_off.append(got is None)
@@ -3744,7 +5258,8 @@ class Segmenter:
                 f"not waited for {count['not waited for']}); jobs {count['sent']} ({count['sent again']} sent again, "
                 f"{count['dropped']} dropped), {count['answers']} answered; {wall:.1f} s, of them solving here "
                 f"{secs['here']:.1f} and waiting {secs['waited']:.1f}; {nw} workers worked {secs['jobs']:.1f} s, "
-                f"busy {secs['jobs'] / max(wall * nw, 1e-9):.0%}; reach at the end {reach}", flush=True)
+                f"busy {secs['jobs'] / max(wall * nw, 1e-9):.0%}; reach at the end {reach}"
+                + (f"; {count['kept']} answers kept from before, {seedkeep.size() / 2**20:.1f} MB kept" if keep is not None else ""), flush=True)
         return deferred
 
     def _trace_hit(self, faces):
@@ -3757,8 +5272,45 @@ class Segmenter:
             self._trace_on = self._trace_tree.query(self.V[self.F].mean(1))[0] < 1e-6
         return bool(self._trace_on[faces].any())
 
-    def _process_seed(self, faces, allow_defer=False):
-        got = self._decide_seed(faces, allow_defer)
+    def _decide_kept(self, tris, faces, allow_defer):
+        """(EFF_SEEDS_KEPT) _decide_seed for the seed of these triangles, `faces` of them open: the answer kept from another segmentation of this mesh where the seed
+        met the same surroundings, else worked out and kept. Off: _decide_seed."""
+        if not seedkeep.ON:
+            return self._decide_seed(faces, allow_defer)
+        keep = self._seed_keep()
+        taken, opn = self.label >= 0, self.__dict__.get("_open_too")
+        with_axes = getattr(self, "known_axes", True)
+        seed = int(tris[0]), bool(allow_defer), bool(getattr(self, "_strict", False))
+        got = keep.find(seed, taken, opn, lambda: self._axes_near(faces) if with_axes else None)
+        if got is not None:
+            if keptcheck.ON:
+                keptcheck.same("seeds kept", got[0], self._decide_seed(faces, allow_defer), f"a seed of {len(faces)} triangles")
+            return got[0]
+        self._reads, self._near_read = [np.asarray(tris)], None
+        try:
+            res = self._decide_seed(faces, allow_defer)
+            fp = np.unique(np.concatenate(self._reads))
+        finally:
+            self._reads = None
+        keep.put(seed, taken[fp], None if opn is None else opn[fp], self._near_read, fp, res)
+        return res
+
+    def _seeds_begin(self):
+        """A seed loop of run begins, or its last one has ended: what was remembered of the loop before is dropped."""
+        self.__dict__.pop("_keep", None)
+        self.__dict__.pop("_axes_whole", None)
+
+    def _seed_keep(self):
+        """(EFF_SEEDS_KEPT) The answers kept for a segmenter with these numbers, looked up once a loop."""
+        keep = self.__dict__.get("_keep")
+        if keep is None:
+            keep = self._keep = seedkeep.Keep(self, _SEEDS_NOT_SHARED)
+        return keep
+
+    def _process_seed(self, faces, allow_defer=False, tris=None):
+        if tris is None:
+            self.__dict__.pop("_axes_whole", None)      # (EFF_AXES_GROW: not one of run's own loops, so the regions may have changed since)
+        got = self._decide_seed(faces, allow_defer) if tris is None else self._decide_kept(tris, faces, allow_defer)
         if got is None:
             return False
         self._apply_seed(*got)
@@ -3768,11 +5320,21 @@ class Segmenter:
         """A seed's surface and triangles written down: all that a seed changes."""
         rid = len(self.regions)
         self.regions.append(Region(prim, reg, sense, weak))
+        whole = self.__dict__.get("_axes_whole")
+        if whole is not None:
+            self._axes_whole = (rid + 1, whole[1]) if whole[0] == rid else None      # (EFF_AXES_GROW, see _known_axes)
         self.label[reg] = rid
         if self.__dict__.get("_open_too") is not None:
             self._open_too[reg] = False
 
     def _decide_seed(self, faces, allow_defer=False):
+        """_decide_seed_now, with no fit made twice for the one seed (EFF_FIT_ONCE)."""
+        if not fitting.FIT_ONCE:
+            return self._decide_seed_now(faces, allow_defer)
+        with fitting.once():
+            return self._decide_seed_now(faces, allow_defer)
+
+    def _decide_seed_now(self, faces, allow_defer=False):
         """What a seed's open triangles become: (surface, sense, triangles, weak), or None when it is put off
         (allow_defer). Changes nothing: of what the earlier seeds left it reads only which triangles are taken
         (label < 0, _open_too) and the known axes near the seed (_axes_near), so the worker processes can work it out
@@ -3814,6 +5376,8 @@ class Segmenter:
             # (the strict claim's solves for this seed, worked out in a worker on labels that are still the same
             # wherever they were read: the answer solving here gives, see _claim_pass)
             nbh, hyps = spec[1], list(spec[2])
+            if keptcheck.ON:
+                keptcheck.same("claims ahead", (nbh, hyps), self._claim_solves(faces), f"a seed of {len(faces)} triangles")
         else:
             nbh = self.neighbourhood(faces)
             hyps = []
@@ -3946,10 +5510,32 @@ class Segmenter:
         segmenter's own once they reach AXIS_AROUND_DEG round (over a narrow
         arc a fitted axis can be far off). Gathered again only when the
         regions change."""
-        if self._axes_n == len(self.regions):
-            return self._axes
-        out = []
-        for r in self.regions:
+        was = self._axes if self._axes_n == len(self.regions) else None
+        # (a worker's copy is told the axes and has no regions to read them from)
+        if was is not None and (not keptcheck.ON or not self.regions):
+            return was
+        out = None
+        if _AXES_GROW:
+            # (a seed adds one region and changes none, and the axes are gathered in the regions' order: so while only seeds were added since the last gathering, going on
+            # from there gives the list that starting again gives. _apply_seed says so; run's loops forget it as they begin, and so does anything else that adds a region)
+            whole = self.__dict__.get("_axes_whole")
+            if whole is not None and whole[0] == len(self.regions) and whole[1] == self._axes_n < whole[0]:
+                out = self._axes_from(list(self._axes), self.regions[whole[1]:])
+                if keptcheck.ON:
+                    keptcheck.same("known axes", out, self._axes_from([], self.regions), f"{len(self.regions)} regions, gathered on")
+        if out is None:
+            out = self._axes_from([], self.regions)
+        if was is not None:
+            keptcheck.same("known axes", was, out, f"{len(self.regions)} regions")
+            return was
+        self._axes, self._axes_n = out, len(self.regions)
+        if _AXES_GROW:
+            self._axes_whole = len(self.regions), len(self.regions)     # (regions there should be now, and how many of them the list has read)
+        return out
+
+    def _axes_from(self, out, regions):
+        """_known_axes' list `out`, with what these regions show added."""
+        for r in regions:
             p = r.prim
             if p.kind == "cylinder":
                 a, d, size = p.a, p.d, p.r
@@ -3979,7 +5565,6 @@ class Segmenter:
                     break
             else:
                 out.append((a, d, size))
-        self._axes, self._axes_n = out, len(self.regions)
         return out
 
     def _axes_near(self, faces):
@@ -4117,13 +5702,83 @@ class Segmenter:
         V, F, fa, topo = self.V, self.F, self.fa, self.topo
         he = (3 * faces[:, None] + np.arange(3)[None]).reshape(-1)
         tw = topo.twin[he]
-        inside = np.zeros(len(F), dtype=bool)
-        inside[faces] = True
-        outline = he[(tw < 0) | ~inside[np.maximum(tw, 0) // 3]]
+        if _STRIP_SCRATCH:
+            # (one flag a triangle, kept and wiped after each question: a new array of the whole mesh for each of its flat groups grows by the square, 8.5 s on a made
+            # housing of 244,569 triangles)
+            inside = self.__dict__.get("_strip_scratch")
+            if inside is None or len(inside) != len(F):
+                inside = self._strip_scratch = np.zeros(len(F), dtype=bool)
+            inside[faces] = True
+            outline = he[(tw < 0) | ~inside[np.maximum(tw, 0) // 3]]
+            inside[faces] = False
+        else:
+            inside = np.zeros(len(F), dtype=bool)
+            inside[faces] = True
+            outline = he[(tw < 0) | ~inside[np.maximum(tw, 0) // 3]]
         if not outline.size:
             return False
         lmax = float(np.linalg.norm(V[topo.he_to[outline]] - V[topo.he_from[outline]], axis=1).max())
         return lmax > 0 and lmax >= min_aspect * float(fa[faces].sum()) / lmax
+
+    def _stated_flat(self, faces):
+        """(DESIGN_SKETCH_FLAT_HELD) The triangles of a flat group that the file states exactly flat, if the
+        group can't be a chord of a curve; none otherwise. A long thin flat is left open to the sketch step because a mesher
+        draws a curved wall as such strips. Three measurements tell a designer's flat from one:
+        - exactly flat: its triangles whose corners all lie within FLAT_STEPS of the file's own steps of the plane its
+          largest triangle states (a mended mesh can have others in the group, which stay as they were);
+        - more than a chord: those corners stand at FLAT_PLACES places or more both along its longest edge and across it. A
+          mesher puts a chord's corners on the curve, at the chord's two ends (a strip cut off at a slant has a third or a
+          fourth place, so this alone is not enough);
+        - big: were it a chord turning at the smoother of its long edges as the mesh does there, it would stand off its curve by more than
+          FLAT_SAG_K times the highest chord sag measured on this mesh. Read on the 210 known shapes and 45 files
+          (2026-12-27): the pieces of curves stay under it, test part 2's flat bottom reaches 143 times the sag.
+        A mesh with no chord sag to measure answers none."""
+        none = np.zeros(0, dtype=np.int64)
+        faces = np.asarray(faces, dtype=np.int64)
+        V, F, fa, fn, topo = self.V, self.F, self.fa, self.fn, self.topo
+        if not self.deflection_hi > 0.0 or len(faces) < 2:
+            return none
+        p = getattr(self, "precision", None)
+        if p is None:
+            from . import precision as _prec
+            p = _prec.of_mesh(V, F, [], name="MMM's shell")
+        step = FLAT_STEPS * max(float(p.floor()), float(np.spacing(np.float32(np.abs(V).max()))))
+        big = faces[int(np.argmax(fa[faces]))]
+        n = fn[big]
+        own = faces[(np.abs((V[F[faces]] - V[F[big, 0]]) @ n) <= step).all(1)]
+        he = (3 * faces[:, None] + np.arange(3)[None]).reshape(-1)
+        tw = topo.twin[he]
+        inside = np.zeros(len(F), dtype=bool)
+        inside[faces] = True
+        out = he[(tw < 0) | ~inside[np.maximum(tw, 0) // 3]]
+        if not out.size:
+            return none
+        E = V[topo.he_to[out]] - V[topo.he_from[out]]
+        L = np.linalg.norm(E, axis=1)
+        e = E[int(L.argmax())] / L.max()
+        P = V[np.unique(F[own])]
+        across, along = P @ np.cross(n, e), P @ e
+        for x in (across, along):
+            if int((np.diff(np.sort(x)) > step).sum()) + 1 < FLAT_PLACES:
+                return none
+        # the turn to what lies beyond its long edges, an open edge counted as a sharp one: on each side what half the edges'
+        # length has or less (a pocket's sharp edges in a chord don't hide its smooth ones), and of the two sides the
+        # smoother (a curve's last chord has the curve on one side and may have a corner on the other)
+        long_ = np.abs(E @ e) > 0.9 * L
+        t = topo.twin[out[long_]]
+        turns = np.where(t >= 0, np.arccos(np.clip(fn[np.maximum(t, 0) // 3] @ n, -1.0, 1.0)), np.pi)
+        w = L[long_]
+        q = np.cross(n, e)
+        right = (V[topo.he_from[out[long_]]] + 0.5 * E[long_]) @ q >= 0.5 * float(across.min() + across.max())
+        turn = 0.5 * np.pi
+        for k in (right, ~right):
+            if k.any():
+                o = np.argsort(turns[k], kind="stable")
+                c = np.cumsum(w[k][o])
+                turn = min(turn, float(turns[k][o][np.searchsorted(c, 0.5 * c[-1])]))
+        width = min(float(np.ptp(across)), float(np.ptp(along)))
+        # (the sag of an arc's chord: half its width times the tangent of a quarter of the angle it spans)
+        return own if 0.5 * width * np.tan(0.25 * turn) > FLAT_SAG_K * self.deflection_hi else none
 
     def _designed_run_hypothesis(self, faces, max_turn=30.0, max_groups=64):
         """The cylinder or cone a designer drew where a coarse export cut it into flat
@@ -4213,6 +5868,8 @@ class Segmenter:
                 P, N, okn, W = self.region_points(fs, True)
             best = None
             for cls in (Cylinder, Cone):
+                if fitting.FIT_ONCE and best is not None and cls.rank >= best[0].rank:
+                    continue        # (a cone never takes the place of a cylinder that holds, so none is fitted: a third to a half of this step)
                 try:
                     prim = cls.fit(P[okn], N[okn], ext=self.ext, W=W[okn])
                 except Exception as fault:
@@ -4442,7 +6099,7 @@ class Segmenter:
             # (design-intent prototype: the surface is solved from the corners that state it. The points that agree
             # with the fit at a limit, tightened by four each round down to the exact one, are fitted again; with too
             # few left the last good fit stands, and the exact test that follows decides)
-            lim = self.exact_lim
+            lim = self._tests()
             thr = 2.0 * self.tol
             while thr > lim:
                 thr = max(0.25 * thr, lim)
@@ -4475,8 +6132,7 @@ class Segmenter:
             # error to own primitive
             own = np.full(len(bfaces), np.inf)
             best_lab = lab[bfaces].copy()
-            for r in np.unique(lab[bfaces]):
-                m = lab[bfaces] == r
+            for r, m in _each(lab[bfaces]):
                 if regs[r].weak:
                     continue  # weak (single facet) regions dissolve readily
                 d, cs = self.face_error(regs[r].prim, regs[r].sense, bfaces[m])
@@ -4484,21 +6140,21 @@ class Segmenter:
             best_err = own.copy()
             for j in range(3):
                 cl = nbl[bfaces, j]
-                for r in np.unique(cl[cl >= 0]):
-                    m = (cl == r) & (cl != lab[bfaces])
-                    if not m.any():
-                        continue
+                for r, idx in _each(np.where(cl != lab[bfaces], cl, -1)):
                     reg = regs[r]
-                    if reg.weak:
+                    if r < 0 or reg.weak:
                         continue
-                    d, cs = self.face_error(reg.prim, reg.sense, bfaces[m])
-                    e = np.where(cs >= self.cos_ok[bfaces[m]], d, np.inf)
+                    d, cs = self.face_error(reg.prim, reg.sense, bfaces[idx])
+                    e = np.where(cs >= self.cos_ok[bfaces[idx]], d, np.inf)
                     e = np.where(e <= self.tol, e, np.inf)
-                    idx = np.nonzero(m)[0]
                     better = e < best_err[idx] - 0.05 * self.tol
                     best_err[idx[better]] = e[better]
                     best_lab[idx[better]] = r
             ch = best_lab != lab[bfaces]
+            if threadkept.KEPT:
+                # (the border between a crest and its flank is a helix of the thread's own: the nearest surface, triangle by
+                # triangle, only frays it)
+                ch &= ~threadkept.own_regions(regs)[lab[bfaces]]
             # weak regions dissolve readily into neighbours that accept them
             if ch.any():
                 self.label[bfaces[ch]] = best_lab[ch]
@@ -4581,6 +6237,7 @@ class Segmenter:
         # sit a few tolerances off their neighbours, and taking them in cost
         # it accuracy)
         reach = np.where(few, tol_factor, 1.0) * self.tol
+        held = [_held_limit(r.prim) for r in regs]
         # (a few passes: a triangle inside a strip joins once its neighbour has)
         for _ in range(4):
             moved = False
@@ -4601,6 +6258,8 @@ class Segmenter:
                         if cs[0] < cos_relaxed and not (self.unsure[f] or self.needle[f] or self.scan or (few[ri] and (self._chord_cap(f, regs[rj].prim) or self._apex_cap(f, regs[rj].prim)))):
                             continue
                         if d[0] <= reach[ri] and d[0] < best_e:
+                            if held[ri] and float(np.abs(np.asarray(regs[rj].prim.distance(self.V[self.F[f]]), float)).max()) > held[ri]:
+                                continue    # (DESIGN_TURNED_GUARD: a held profile's triangle goes only where its corners stay within the limit)
                             best, best_e = rj, d[0]
                     if best is not None:
                         lab[f] = best
@@ -5168,6 +6827,19 @@ class Segmenter:
             near = np.nonzero(seen)[0]
             free = near[self.accept(regs[a].prim, regs[a].sense, near)
                         & self.accept(regs[b].prim, regs[b].sense, near)]
+            # (DESIGN_TURNED_GUARD: a triangle of a profile held to the limit is free to change sides only where the
+            # other surface holds its corners within that limit too. 12-20, the known-answer ring as pan: this step, not
+            # _absorb_slivers, moved the 63-triangle strip held at 0.70 J onto the torus beside it at the ordinary
+            # tolerance, and 13 corners held at 0.00 J stood 74-129 J off)
+            for own_, other_ in ((a, b), (b, a)):
+                h_ = _held_limit(regs[own_].prim)
+                if h_ and len(free):
+                    mine_ = lab[free] == own_
+                    if mine_.any():
+                        off_ = np.abs(np.asarray(regs[other_].prim.distance(self.V[self.F[free[mine_]]].reshape(-1, 3)), float)).reshape(-1, 3).max(1)
+                        drop_ = np.zeros(len(free), dtype=bool)
+                        drop_[np.nonzero(mine_)[0][off_ > h_]] = True
+                        free = free[~drop_]
             if len(free) < 2:
                 continue
             # graph: the free triangles, plus a source (side a) and a sink
@@ -5679,7 +7351,14 @@ class Segmenter:
         t_mot = np.zeros(nf, np.int8)
         t_dev = np.full(nf, np.nan, np.float32)
         t_piece = np.full(nf, -1, np.int32)
-        MK = {"extrusion": 1, "revolution": 2, "helix": 3, "taper": 4}
+        t_turned = np.zeros(nf, np.int8)   # (turned faces) 30: the turned reading declined past the file's limit
+        turned_tally = []                   # (turned faces) (why, triangles, worst corner in limits) per revolution candidate
+        turned_pieces = []
+        turned_secs = []                    # (turned faces) seconds each reading took
+        turned_profile = []                 # (DESIGN_TURNED_PROFILE) (triangles, why, seconds, worst corner in limits, pieces) per candidate
+        turned_alone = []                   # (DESIGN_TURNED_PROFILE) (region, kind, triangles, rows) of the simple surfaces kept out of a taken profile
+        turned_piece_secs = []              # (turned faces, 12-23) seconds each taken profile spent being offered the pieces beside it
+        MK ={"extrusion": 1, "revolution": 2, "helix": 3, "taper": 4}
         kink_depth = {}     # (C2: how often a candidate's piece was cut at a profile corner)
         if _SWEEP_CLAMP:
             from . import sweep as _sw
@@ -5753,7 +7432,7 @@ class Segmenter:
                 own_ = float(reg.prim.distance(C_).max())
                 if own_ > KEEP_CORNER * self.tol:
                     continue
-                if stated_only and float(np.median(reg.prim.distance(C_))) > KEEP_STATED * self.exact_lim:
+                if stated_only and float(np.median(reg.prim.distance(C_))) > KEEP_STATED * self._tests():
                     continue
                 sw_ = float(surf.distance(C_).max())
                 if sw_ > max(KEEP_SWEEP_CORNER * self.tol, 2 * own_):
@@ -5835,7 +7514,11 @@ class Segmenter:
                 cands.append(q)
                 motion.append(motion[i])
             return True
+        asked = 0       # (EFF_SHARE_TURNED: the candidates read ahead; pieces cut off them on the way join the list, and are asked for together too)
         for i, faces in enumerate(cands):
+            if piecework.TURNED and _TURNED_LIMIT and i >= asked:
+                asked = len(cands)
+                self._turned_ahead(cands[i:], motion[i:])
             vid = np.unique(F[faces])
             mot = motion[i]
             t_piece[faces] = i
@@ -5875,7 +7558,70 @@ class Segmenter:
                     self.regions.append(Region(prim, faces, self.sense_of(prim, faces)))
                     found += 1
                     continue
-            surf, dev = fit_swept(cen[faces], fn[faces], fa[faces], self.tol, X=self.V[vid], motion=mot)
+            surf = None
+            if _TURNED_LIMIT and mot.kind == "revolution":
+                # (turned faces, step 1) the profile held to the file's limit about the axis refined on the corners;
+                # declined, the candidate goes on as before (fit_swept below)
+                from .sweep import turned_closed_round
+                _t0 = __import__("time").perf_counter()
+                if turned_closed_round(cen[faces], self.V[vid], self.tol, mot):
+                    # (a closed profile all the way round is refused below whatever the reading finds: not read)
+                    surf, dev, why = None, np.inf, "closed all the way round"
+                elif getattr(self, "no_turn", None) and self._not_turned(faces):
+                    surf, dev, why = None, np.inf, "came out folded before"
+                elif _TURNED_LOOK and not _TURNED_AXES and self._turned_asked(faces, mot) in self._turned_answers:
+                    # (the later sweep pass offers a refused face again, the same triangles about the same axis: 5.7 of one part's 11.1 s
+                    #  of refusals were a question already answered, 12-24. With DESIGN_TURNED_AXES a later pass may know more axes)
+                    surf, (dev, why) = None, self._turned_answers[self._turned_asked(faces, mot)]
+                else:
+                    surf, dev, why = self._turned_read(faces, mot)
+                    if _TURNED_LOOK and surf is None:
+                        self._turned_answers[self._turned_asked(faces, mot)] = dev, why
+                    if surf is None and _TURNED_AXES and why == "past the limit":
+                        s2, d2 = self._turned_on_held_axis(self.V[vid], faces)
+                        if s2 is not None:
+                            surf, dev, why = s2, d2, "taken on a held axis"
+                if surf is not None and _TURNED_AXES:
+                    self._turned_axes = getattr(self, "_turned_axes", []) + [surf.motion]
+                turned_tally.append((("taken, re-knotted" if surf is not None and getattr(surf.curve, "reknotted", False) else why),
+                                     len(faces), dev / self._turned_limit() if np.isfinite(dev) else None))
+                turned_secs.append(__import__("time").perf_counter() - _t0)
+                if _TURNED_PROFILE:
+                    from . import turned_profile as _tp
+                    _pi = getattr(getattr(surf, "curve", None), "profile_info", None) if surf is not None else _tp.LAST.get("info")
+                    _tp.LAST.clear()
+                    turned_profile.append((len(faces), why, round(turned_secs[-1], 2), dev / self._turned_limit() if np.isfinite(dev) else None, _pi))
+                if surf is None and why == "past the limit":
+                    t_turned[faces] = 30
+                    if _TURNED_NOFALL:
+                        # (no back door: fit_swept would hold it only to the ordinary tolerance; the ring's sweep2 candidate
+                        # stood 255-280 limits off its own corners that way)
+                        self._turned_declined = getattr(self, "_turned_declined", []) + [np.array(faces)]
+                        t_cand[faces] = 12
+                        continue
+                alone = self._stands_alone(surf, faces, self._turned_limit()) if surf is not None and _TURNED_PROFILE else []
+                if alone:
+                    # (the designer's own simple faces stay, and each connected piece of the rest is read again on its own. Every
+                    # cut takes at least one region out, so this ends)
+                    turned_alone += alone
+                    self._sweep_keep.update(r for r, *_ in alone)
+                    rest = np.setdiff1d(faces, np.concatenate([g for _, _, g, _ in alone]))
+                    for piece in _cluster_components(rest, self.nb) if len(rest) else []:
+                        if len(piece) >= KINK_MIN_TRIS:
+                            kink_depth[len(cands)] = kink_depth.get(i, 0)
+                            cands.append(np.asarray(piece))
+                            motion.append(motion[i])
+                    t_cand[faces] = 21
+                    continue
+                if surf is not None and _TURNED_PIECES:
+                    _t1 = __import__("time").perf_counter()
+                    faces, surf, took = self._turned_takes_pieces(faces, surf)
+                    turned_piece_secs.append(__import__("time").perf_counter() - _t1)
+                    if took:
+                        vid = np.unique(F[faces])
+                        turned_pieces.append(took)
+            if surf is None:
+                surf, dev = fit_swept(cen[faces], fn[faces], fa[faces], self.tol, X=self.V[vid], motion=mot)
             if _SWEEP_AXIS and mot.kind == "revolution" and (surf is None or dev > self.tol):
                 # (profile surfaces, C2) the axis read from normals is too rough for a gently curved or partial turn:
                 # 00001910, 00005019 and 00002959's designer revolutions were fitted 5 to 8 tolerances off
@@ -6107,7 +7853,41 @@ class Segmenter:
             prof = dict(t_prof_meta=np.array([(a, b, c, d, len(q)) for a, b, c, d, q in t_prof], int).reshape(-1, 5),
                         t_prof_q=np.concatenate([q for *_, q in t_prof]) if t_prof else np.zeros((0, 2)))
             _sweep_trace(self, "sweep2" if ff_pass else "sweep", lab0=t_lab0, **t_ls, comp=comp, t_comp=t_comp, t_cand=t_cand, t_mot=t_mot, t_dev=t_dev,
-                         t_piece=t_piece, t_gaps=np.array(t_gaps, float).reshape(-1, 10), **prof)
+                         t_piece=t_piece, t_turned=t_turned, t_gaps=np.array(t_gaps, float).reshape(-1, 10), **prof)
+        if _TURNED_PIECES and turned_pieces:
+            self.report.log(f"TURNED pieces: {sum(len(t['inside']) + len(t['beyond']) for t in turned_pieces)} locked piece(s) joined "
+                            f"{len(turned_pieces)} turned profile(s) ({sum(len(t['inside']) for t in turned_pieces)} within the span, "
+                            f"{sum(len(t['beyond']) for t in turned_pieces)} beyond its ends); refused beyond: "
+                            f"{[x for t in turned_pieces for x in t['refused']][:12]}")
+            if _TURNED_FREEFORM:
+                self.report.log(f"TURNED freeform: {sum(len(t['freeform']) for t in turned_pieces)} freeform or held turned face(s) joined "
+                                f"a turned profile that holds all their corners; {sum(t.get('freeform refused', 0) for t in turned_pieces)} did not fit it")
+        if _TURNED_PIECES and getattr(self, "_turned_refused", None):
+            self.report.log(f"TURNED pieces refused beyond a profile's ends, none joined there: {self._turned_refused[:12]}")
+            self._turned_refused = []
+        if _TURNED_LIMIT and turned_tally:
+            from collections import Counter as _C
+            from .sweep import TURNED_FLOORS as _tf
+            _worst = sorted(((n, w, None if x is None else round(x, 2)) for w, n, x in turned_tally), reverse=True)[:12]
+            self.report.log(f"TURNED {'sweep2' if ff_pass else 'sweep'}: limit {self._turned_limit():.3g} mm ({_tf:g} floors); "
+                            f"{len(turned_tally)} revolution candidate(s): {dict(_C(w for w, _, _ in turned_tally))}; "
+                            f"largest (triangles, reading, worst corner in limits) {_worst}; {sum(turned_secs):.1f} s reading, the longest {max(turned_secs):.1f} s"
+                            + (f"; {sum(turned_piece_secs):.1f} s offering pieces to {len(turned_piece_secs)} taken profile(s), the longest {max(turned_piece_secs):.1f} s"
+                               if turned_piece_secs else ""))
+        if turned_alone:
+            self.report.log(f"TURNED kept out of {'sweep2' if ff_pass else 'sweep'}: {len(turned_alone)} simple surface(s) about the axis that their own rows "
+                            f"determine; largest (kind, triangles, rows) {sorted(((k, len(g), w) for _, k, g, w in turned_alone), key=lambda x: -x[1])[:12]}")
+        if _TURNED_PROFILE and turned_profile:
+            _r = self._turned_rule()
+            from .turned_profile import JOIN_SHARE as _tp_share
+            self.report.log(f"TURNED profile rule: {_r.get('verdict')}, deflection_hi {_r.get('deflection_hi')}, angle_hi {_r.get('angle_hi')}, "
+                            f"arcs {_r.get('arcs')}, even {_r.get('even')}, explained {_r.get('explained')}, {_r.get('secs', 0.0):.1f} s")
+            for _n, _w, _sec, _x, _pi in sorted(turned_profile, key=lambda r: -r[0])[:40]:
+                self.report.log(f"TURNED profile: {_n} triangles, {_w}, {_sec} s, worst corner {None if _x is None else round(_x, 3)} J"
+                                + ("" if _pi is None else f"; {_pi.get('feet')} feet, {_pi.get('segments')} segments joined within {_tp_share} of J ({8 * _tp_share:g} floors of the file; "
+                                   f"largest stray {_pi.get('join_stray')} J), order {_pi.get('order')}, pieces {_pi.get('pieces')}, "
+                                   f"creases {_pi.get('creases')}, fit {_pi.get('fit')}, edges {_pi.get('edges')}, worst gap {_pi.get('worst_gap')}, "
+                                   f"judged {_pi.get('judged')}, worst gap over allowance {_pi.get('worst_ratio')}, over {_pi.get('over')}"))
         if _SWEEP_CLAMP:
             from . import sweep as _sw
             print(f"SWEEPCLAMP {'sweep2' if ff_pass else 'sweep'}: second fits with held ends {_sw.CLAMP_COUNT[0] - clamp0[0]}, "
@@ -6462,11 +8242,12 @@ class Segmenter:
         try:
             if m.circle:
                 rc, zc, r = m.circle
-                if rc <= r:
+                ring = ring_radius(rc, r, self._horn_floor())
+                if ring is None:
                     if dbg:
                         print(f"SIMPLEDBG {len(faces)} tris: a spindle torus (R {rc:.4f}, r {r:.4f}): left to the sweep", flush=True)
                     return None     # (a spindle torus or a sphere: left to the sweep; a spindle torus is never saved)
-                prim = Torus(m.a + zc * m.d, m.d, rc, r)
+                prim = Torus(m.a + zc * m.d, m.d, ring, r)
             else:
                 c0, k = m.line
                 if abs(k) < 1e-9:
@@ -6498,7 +8279,23 @@ class Segmenter:
                 return prim
         return None
 
-    def _make_freeform(self, smooth_deg=35.0):
+    def _apart_by_creases(self, faces, piece):
+        """Whether flat pieces (their triangles; each triangle's piece, one number a flat) are parted from each
+        other and from what lies round them by creases that no curve of this mesh makes: each of their edges that turns less
+        than FACET_SMOOTH_DEG, so that it could be a curve's, must turn more than an ordinary chord does here (chord_turn, the
+        95th percentile of the mesh's own bends: 2.9 degrees on one mesh, 15 on another). Strips of a curve meet at
+        a chord's turn or less, and so does a flat the designer ran tangent into one: those stay with the steps as they were.
+        A mesh with no ordinary chord has no curve that a crease could belong to. The turn is asked only to leave things as
+        they are, never to make a flat: a mesh cut to a sag turns further on its small rounds than on its large ones."""
+        f = np.repeat(np.asarray(faces, dtype=np.int64), 3)
+        g = self.nb[np.asarray(faces, dtype=np.int64)].reshape(-1)
+        m = g >= 0
+        f, g = f[m], g[m]
+        m = piece[f] != piece[g]
+        turn = min(CHORD_ROOM * self.chord_turn, np.radians(FACET_SMOOTH_DEG))
+        return not bool(((self.fn[f[m]] * self.fn[g[m]]).sum(1) >= np.cos(turn)).any())
+
+    def _make_freeform(self, smooth_deg=FACET_SMOOTH_DEG):
         """Clusters of facet-like leftovers become freeform B-spline cells.
 
         A weak region (one flat facet that no surface claimed) is facet-like
@@ -6549,15 +8346,28 @@ class Segmenter:
                 if not drawn:
                     break
                 ff[drawn] = False
-        for c in np.unique(comp[ff]):
-            members = np.nonzero(ff & (comp == c))[0]
+        def directions(members):
             dirs = []
             for i in members:
                 nrm = np.asarray(regs[i].prim.n, dtype=float)
                 if not any(abs(float(nrm @ d)) >= np.cos(np.radians(FACET_SAME_DEG)) for d in dirs):
                     dirs.append(nrm)
-            if len(dirs) < FACET_TURNS:
+            return len(dirs)
+
+        for c in np.unique(comp[ff]):
+            members = np.nonzero(ff & (comp == c))[0]
+            if directions(members) < FACET_TURNS:
                 ff[members] = False
+        if _FLATS_AGAIN and ff.any():
+            # (a flat taken out above can be all that joined the rest: small flats at the two ends of a chamfer, or round the
+            # rim of a hole, turned through three directions together and through two at either end, and the crease at each
+            # end went under a freeform patch, 36 of them on one part. So what is left is cut again, and asked again)
+            k = m & ff[lr] & ff[lc]
+            again = connected_components(sparse.coo_matrix((np.ones(int(k.sum()), dtype=np.int8), (lr[k], lc[k])), shape=(nr, nr)), directed=False)[1]
+            for c in np.unique(again[ff]):
+                members = np.nonzero(ff & (again == c))[0]
+                if directions(members) < FACET_TURNS and self._apart_by_creases(np.concatenate([np.asarray(regs[i].faces, dtype=np.int64) for i in members]), lab):
+                    ff[members] = False
         if not ff.any():
             return
         ffaces = np.nonzero(ff[lab])[0]
@@ -6567,8 +8377,10 @@ class Segmenter:
         for k, i in enumerate(keep):
             new_lab[regs[i].faces] = k
         cells = []
-        for cfaces in _cluster_components(ffaces, self.nb):
-            cells.extend(fit_freeform_cells(self, cfaces))
+        sets = _cluster_components(ffaces, self.nb)
+        cells_of = cells_ahead(self, sets) if piecework.CELLS else lambda k: fit_freeform_cells(self, sets[k])
+        for k in range(len(sets)):
+            cells.extend(cells_of(k))
         # A cell that can't follow its own triangles (fit_freeform_cells keeps
         # its best try once a cell is too small to split) gives them back to the
         # flat faces it was made from, which follow them exactly: a crease
@@ -6623,6 +8435,9 @@ class Segmenter:
         order = np.argsort(comp, kind="stable")
         sc = comp[order]
         starts = np.r_[0, np.nonzero(np.diff(sc))[0] + 1, nf]
+        once = _Once.of(self) if _ASK_ONCE and refit else None
+        points = self.region_points if once is None else once.points
+        simpler = self.simplify if once is None else once.simpler
         for k in range(len(starts) - 1):
             faces = order[starts[k]:starts[k + 1]]
             r = old[lab[faces[0]]]
@@ -6630,13 +8445,13 @@ class Segmenter:
             if not refit or _locked(prim) or getattr(prim, "exact", None) is not None:
                 pass
             elif prim.kind not in ("plane", "freeform") and faces.size >= 3:
-                P, N, ok, W = self.region_points(faces, True)
+                P, N, ok, W = points(faces, True)
                 p2 = prim.refit(P[ok], N[ok], W[ok])
                 if p2 is not None and not p2.degenerate(self.ext) and self.accept(p2, sense, faces, 1.5 * self.tol).all():
                     prim = p2
-                prim, sense = self.simplify(prim, sense, faces)
+                prim, sense = simpler(prim, sense, faces)
             elif prim.kind == "plane":
-                P, N, ok, W = self.region_points(faces, True)
+                P, N, ok, W = points(faces, True)
                 p2 = prim.refit(P, None, W)
                 if p2.distance(P).max() <= self.tol:
                     if getattr(prim, "on_design", None) is not None:
@@ -6660,7 +8475,11 @@ class Segmenter:
         nb = self.nb
         nbl = np.where(nb >= 0, lab[np.maximum(nb, 0)], -1)
         pairs = set()
-        for j in range(3):
+        if _ASK_ONCE:
+            m = (nbl >= 0) & (nbl != lab[:, None])
+            a, b = np.broadcast_to(lab[:, None], nbl.shape)[m], nbl[m]
+            pairs = [divmod(k, len(regs)) for k in np.unique(np.minimum(a, b) * len(regs) + np.maximum(a, b)).tolist()]
+        for j in range(0 if _ASK_ONCE else 3):
             a = lab
             b = nbl[:, j]
             m = (b >= 0) & (a != b)
@@ -6719,11 +8538,31 @@ class Segmenter:
                 r.pooled = True
                 r.parts = [p for m in members[k] for p in (m.parts if m.pooled and m.parts else [m])]
         for r in out:
+            pieces = len(r.faces)
             r.faces = np.concatenate(r.faces)
+            if pieces > 1 and r.kind == "plane" and getattr(self, "planes_solved", False) and not _locked(r.prim):
+                # (DESIGN_PLANES_SOLVED: the merged plane was one piece's, which the others lie on only within the tolerance)
+                p2 = self._plane_on_its_corners(r.prim, r.faces)
+                r.prim = r.prim if p2 is None else p2
         for i, r in enumerate(out):
             newlab[r.faces] = i
         self.regions = out
         self.label = newlab
+
+    def _plane_on_its_corners(self, prim, faces):
+        """(DESIGN_PLANES_SOLVED) The plane `prim` solved on every corner of these faces, with what the claim wrote on it, or `prim` itself where that holds them as close: within the tests' limit
+        or two of the file's floors, else None. (What the claim wrote stays: without its mark "stated" a ring of 48 triangles, 0.2 floors off its plane, was judged again and went to freeform)"""
+        P = self.V[np.unique(self.F[faces])]
+        p2 = prim.refit(P)
+        was, off = float(prim.distance(P).max()), float(p2.distance(P).max())
+        if min(was, off) > max(self._tests(), 2.0 * self.rounding_floor):
+            return None
+        if off >= was:
+            return prim
+        for k_, v_ in prim.__dict__.items():
+            if k_ not in p2.__dict__:
+                setattr(p2, k_, v_)
+        return p2
 
     def _pool_pieces(self):
         """Neighbouring pieces that are one surface join it (loose edges and tiny faces, 2026-11-05).
@@ -6846,7 +8685,7 @@ class Segmenter:
                 if worst > POOL_DEG or freeform and worst > POOL_CREASE[0] * max(inner[x], inner[y]) + POOL_CREASE[1]:
                     stats["facets bend more"] += 1
                     continue
-                if freeform and contact(rx.prim, ry.prim) is not None:
+                if freeform and contact(rx.prim, ry.prim, getattr(self, "touch", None)) is not None:
                     stats["in contact"] += 1
                     continue
                 if cen is None:
@@ -6859,68 +8698,6 @@ class Segmenter:
                     continue
                 pairs.append((x, y))
             return (pairs, names, fixed, own, held, exact_at) if pairs else None
-
-        def fit_union(regs, members, fixed, own, held, exact_at, try_kinds):
-            """The lowest-rank surface of try_kinds that holds every member within tolerance and
-            little worse than its own surface did (POOL_WORSE), and an exact member's held
-            vertices within exact_at, with its sense, or None. A locked member's own surface is
-            the only candidate; an exact member's is tried first."""
-            faces = np.concatenate([np.asarray(regs[i].faces, dtype=np.int64) for i in members])
-            locked = [i for i in members if fixed[i] == 2]
-            if len(locked) > 1:
-                return None
-            exact = [(i, held[i]) for i in members if fixed[i] == 1]
-
-            def holds(p2, s2):
-                if not self.accept(p2, s2, faces).all() or not all(_lies_on(p2, V[vid], exact_at) for _, vid in exact):
-                    return False
-                return all(float(self.face_error(p2, s2, np.asarray(regs[i].faces, dtype=np.int64))[0].max()) <= POOL_WORSE * own[i]
-                           for i in members)
-
-            for i in locked + [i for i, _ in exact]:
-                r = regs[i]
-                if holds(r.prim, r.sense):
-                    return r.prim, r.sense
-            if locked:
-                return None
-            P, N, ok, W = self.region_points(faces, True)
-            axes = [regs[i].prim for i in members if isinstance(regs[i].prim, _OnAxis)]
-            # (cylinders whose axes lie within POOL_BEND degrees of each other don't bend round a centre: no torus of
-            # them. A cone of them stays possible whatever their radii: a draft's tiles side by side round it are
-            # parallel cylinders of one radius, and the cone is what the designer drew)
-            cyl = [regs[i].prim for i in members if regs[i].kind == "cylinder"]
-            straight = len(cyl) == len(members) and len(cyl) > 1 and all(
-                abs(float(np.dot(a.d, b.d))) >= np.cos(np.radians(POOL_BEND)) for k, a in enumerate(cyl) for b in cyl[k + 1:])
-            for cls in sorted(try_kinds, key=lambda c: c.rank):
-                if straight and cls is Torus:
-                    stats["kind held back"] += 1
-                    continue
-                if cls is Plane:
-                    p2 = Plane.fit(P, (self.fn[faces] * self.fa[faces, None]), W=W)
-                    s2 = 1.0
-                elif axes:
-                    p2 = on_axis(cls.kind, axes[0].ka, axes[0].kd, P, W)
-                    if p2 is None or p2.degenerate(self.ext):
-                        continue
-                    s2 = self.sense_of(p2, faces)
-                else:
-                    p2 = self._robust_fit(cls, P[ok], N[ok], W[ok])
-                    if p2 is None:
-                        continue
-                    s2 = self.sense_of(p2, faces)
-                if p2.kind == "torus" and p2.r >= POOL_SPINDLE * p2.R:
-                    stats["spindle refused"] += 1
-                    continue
-                # (a generalisation holds its members' own surfaces as its limit: a torus of cylinder tiles has their
-                # radius as its tube, a cone of them their radius where they are; a fit that lands elsewhere found
-                # another surface through the cloud. Counted only, until measured (POOL_LIMIT_HOLDS))
-                if cyl and p2.kind in ("torus", "cone") and _off_its_limit(p2, cyl, [regs[i] for i in members if regs[i].kind == "cylinder"], V, F, tol):
-                    stats["generalisation off its limit"] += 1
-                    if POOL_LIMIT_HOLDS:
-                        continue
-                if holds(p2, s2):
-                    return p2, s2
-            return None
 
         def try_for(members):
             """The kinds a union of these pieces is tried as: their own, and what every member's kind generalises
@@ -6968,6 +8745,38 @@ class Segmenter:
             self.pooled += len(regs) - len(out)
             self.regions, self.label = out, newlab
 
+        def joins_ahead(asked, fixed, own, held, exact_at):
+            """(EFF_SHARE_JOINS) These clusters or pairs asked ahead (piecework.py): a function that gives the answer to one, counting only then what it refused. The
+            pass asks in its own order and skips a pair whose member has just joined: 6 of 669 pairs in one pass of the largest part, so little is asked for nothing."""
+            place = {q: k for k, q in enumerate(asked)}
+            about = {i for q in asked for i in q}
+            extra = ({i: fixed[i] for i in about}, {i: own[i] for i in about}, {i: held[i] for i in about}, exact_at)
+            ahead = piecework.run(self, "union", [(q, sorted(try_for(q), key=lambda c: c.rank)) for q in asked], self.regions, extra)
+
+            def answer(q):
+                fit, tally = ahead.take(place[q])
+                stats.update(tally)
+                return fit
+            return answer
+
+        def clusters_ahead(asked, own, held, exact_at):
+            """(EFF_SHARE_CELLS) These clusters' freeform cells asked ahead (piecework.py): a function that gives the answer to one. A cluster that is a good part of
+            the whole by itself is worked in its turn, and shared out cell by cell (fit_freeform_cells)."""
+            regs = self.regions
+            size = {q: sum(len(regs[i].faces) for i in q) for q in asked}
+            small = [q for q in asked if CELL_SETS * size[q] <= sum(size.values())]
+            about = {i for q in small for i in q}
+            place = {q: k for k, q in enumerate(small)}
+            ahead = piecework.run(self, "cluster", [(q,) for q in small], regs, ({i: own[i] for i in about}, {i: held[i] for i in about}, exact_at))
+
+            def answer(q):
+                if q not in place:
+                    return cells_instead(self, regs, q, own, held, exact_at, stats)
+                got, tally = ahead.take(place[q])
+                stats.update(tally)
+                return got
+            return answer
+
         # --- one simple surface, to a fixpoint ---
         for _ in range(POOL_PASSES):
             got = borders(freeform=False)
@@ -6977,6 +8786,10 @@ class Segmenter:
             regs = self.regions
             taken = set()
             groups = []
+            fit_of = lambda q: fit_union(self, regs, list(q), fixed, own, held, exact_at, try_for(q), stats)
+            if piecework.JOINS:
+                fit_of = joins_ahead([tuple(c) for c in clusters_of(pairs, len(regs)) if len(c) >= 3 and tuple(names[i] for i in c) not in failed],
+                                     fixed, own, held, exact_at)
             # (whole clusters first: tiles of one bend are a torus only together)
             for members in clusters_of(pairs, len(regs)):
                 if len(members) < 3:
@@ -6986,7 +8799,7 @@ class Segmenter:
                     stats["clusters remembered"] += 1
                     continue
                 stats["clusters tried"] += 1
-                fit = fit_union(regs, members, fixed, own, held, exact_at, try_for(members))
+                fit = fit_of(tuple(members))
                 if fit is None:
                     failed.add(name)
                     continue
@@ -6998,6 +8811,9 @@ class Segmenter:
                 taken.update(members)
             # (then pairs, the smallest first: a small piece is likeliest a tile)
             size = [len(r.faces) for r in regs]
+            if piecework.JOINS:
+                fit_of = joins_ahead([(x, y) for x, y in pairs if x not in taken and y not in taken
+                                      and (min(names[x], names[y]), max(names[x], names[y])) not in failed], fixed, own, held, exact_at)
             for x, y in sorted(pairs, key=lambda q: size[q[0]] + size[q[1]]):
                 if x in taken or y in taken:
                     continue
@@ -7006,7 +8822,7 @@ class Segmenter:
                     stats["pairs remembered"] += 1
                     continue
                 stats["pairs tried"] += 1
-                fit = fit_union(regs, [x, y], fixed, own, held, exact_at, try_for((x, y)))
+                fit = fit_of((x, y))
                 if fit is None:
                     failed.add(name)
                     continue
@@ -7025,29 +8841,6 @@ class Segmenter:
             if got is not None:
                 pairs, names, fixed, own, held, exact_at = got
                 regs = self.regions
-                miss = max(tol, self.deflection)
-
-                def held_by(cells, i):
-                    """Whether the cells hold member i at its held vertices (its drawn flat's, its interior ones) within
-                    POOL_WORSE times what its own surface held them to, or exact_at: a corner of each of its triangles
-                    against the cell that triangle went to."""
-                    fc = np.asarray(regs[i].faces, dtype=np.int64)
-                    hv = held[i]
-                    bound = max(POOL_WORSE * float(np.percentile(regs[i].prim.distance(V[hv]), POOL_EXACT_SHARE)), exact_at)
-                    corners = F[fc]
-                    sel = np.isin(corners, hv)
-                    if not sel.any():
-                        return True
-                    cell_of = np.full(len(F), -1, dtype=np.int64)
-                    for k, c in enumerate(cells):
-                        cell_of[np.asarray(c.faces, dtype=np.int64)] = k
-                    k_tri = np.repeat(cell_of[fc], 3).reshape(-1, 3)[sel]
-                    P = V[corners[sel]]
-                    d = np.empty(len(P))
-                    for k in np.unique(k_tri):
-                        at = k_tri == k
-                        d[at] = cells[k].prim.distance(P[at]) if k >= 0 else np.inf
-                    return float(np.percentile(d, POOL_EXACT_SHARE)) <= bound
                 area = np.array([float(self.fa[np.asarray(r.faces, dtype=np.int64)].sum()) for r in regs])
                 # (a piece that dwarfs the tiles beside it is a drawn face they run into, not one of them: it stays out,
                 # and the tiles cluster without it)
@@ -7059,43 +8852,174 @@ class Segmenter:
                 stats["dwarfs"] += len(drawn)
                 pairs = [(x, y) for x, y in pairs if x not in drawn and y not in drawn]
                 groups = []
+                tried = lambda q: cells_instead(self, regs, q, own, held, exact_at, stats)
+                if piecework.CELLS:
+                    tried = clusters_ahead([tuple(q) for q in clusters_of(pairs, len(regs)) if ("freeform",) + tuple(names[i] for i in q) not in failed], own, held, exact_at)
                 for members in clusters_of(pairs, len(regs)):
                     name = ("freeform",) + tuple(names[i] for i in members)
                     if name in failed:
                         stats["cells remembered"] += 1
                         continue
                     stats["cells tried"] += 1
-                    members = list(members)
-                    cells = None
-                    for _ in range(POOL_LEAVE):
-                        faces = np.concatenate([np.asarray(regs[i].faces, dtype=np.int64) for i in members])
-                        cells = fit_freeform_cells(self, faces)
-                        # (the cells follow the mesh at least as well as the tiles did, give or take)
-                        close = min(miss, POOL_WORSE * max(own[i] for i in members))
-                        if not cells or len(cells) > len(members) // POOL_FEWER or any(c.prim.dev > close for c in cells) \
-                                or sum(len(c.faces) for c in cells) != len(faces):
-                            cells = None
-                            break
-                        # (and every member as closely as its own surface held it, give or take, at the vertices its
-                        # exactness is judged on: a cell that follows a cluster on the whole can still stand 1.5 mm off
-                        # one tile (test13, tc_greaser: 17 of 66 tiles measured), and a drawn face among the tiles is
-                        # held exactly or stays out; the members a cell doesn't hold leave, and the rest are tried again)
-                        loose = {i for i in members if not held_by(cells, i)}
-                        if not loose:
-                            break
-                        stats["members left out"] += len(loose)
-                        members = [i for i in members if i not in loose]
-                        cells = None
-                        if len(members) < POOL_FEWER:
-                            break
-                    if cells is None:
+                    got = tried(tuple(members))
+                    if got is None:
                         failed.add(name)
                         continue
                     stats["cells joined"] += 1
-                    groups.append((members, cells))
+                    groups.append(got)
                 if groups:
                     apply(groups)
         return self.pooled - before
+
+
+def _maybe_near(prims, points, reach):
+    """(EFF_CLAIM_NEAR) near[i, j]: whether the median of points[j]'s distances from prims[i] may be within reach. It is not where fewer than half of them are; the
+    question itself is then asked only of the pairs left (Segmenter._pool_locked asked it of every pair, one call each: 4.5 of the 10 s of a claim on the largest
+    part). All points at once give the last digits otherwise than a piece's alone, hence the margin: a pair in doubt is left in."""
+    n = np.array([len(p) for p in points])
+    full = np.nonzero(n)[0]
+    near = np.zeros((len(prims), len(prims)), dtype=bool)
+    if not len(full):
+        return near
+    X = np.concatenate([points[j] for j in full])
+    starts = np.r_[0, np.cumsum(n[full])[:-1]]
+    for i, p in enumerate(prims):
+        near[i, full] = 2 * np.add.reduceat((p.distance(X) <= reach * (1.0 + 1e-6)).astype(np.int64), starts) >= n[full]
+    return near
+
+
+def fit_union(seg, regs, members, fixed, own, held, exact_at, try_kinds, stats):
+    """The lowest-rank surface of try_kinds that holds every member within tolerance and
+    little worse than its own surface did (POOL_WORSE), and an exact member's held
+    vertices within exact_at, with its sense, or None. A locked member's own surface is
+    the only candidate; an exact member's is tried first. stats: a tally of what was held back or refused.
+    (Segmenter._pool_pieces' question of one cluster or pair; a function of its own since 2026-12-30, so that piecework.py can ask it in a worker.)"""
+    V, F, tol = seg.V, seg.F, seg.tol
+    faces = np.concatenate([np.asarray(regs[i].faces, dtype=np.int64) for i in members])
+    locked = [i for i in members if fixed[i] == 2]
+    if len(locked) > 1:
+        return None
+    exact = [(i, held[i]) for i in members if fixed[i] == 1]
+
+    def holds(p2, s2):
+        if not seg.accept(p2, s2, faces).all() or not all(_lies_on(p2, V[vid], exact_at) for _, vid in exact):
+            return False
+        return all(float(seg.face_error(p2, s2, np.asarray(regs[i].faces, dtype=np.int64))[0].max()) <= POOL_WORSE * own[i]
+                   for i in members)
+
+    for i in locked + [i for i, _ in exact]:
+        r = regs[i]
+        if holds(r.prim, r.sense):
+            return r.prim, r.sense
+    if locked:
+        return None
+    if _POOL_STATED and getattr(seg, "planes_solved", False) and all(regs[i].kind == "plane" and getattr(regs[i].prim, "exact", None) is not None for i in members):
+        # (pieces that each state their plane are the plane through all their corners, and it is as much stated: DESIGN_POOL_STATED. The mark says how close it holds them, at most two of
+        # the file's floors: a marked plane is held to its mark, and the pieces' own can be a quarter of a floor on a file with five digits)
+        big = regs[max(members, key=lambda i: len(regs[i].faces))]
+        p2 = seg._plane_on_its_corners(big.prim, faces)
+        if p2 is not None:
+            p2 = copy.copy(p2)
+            p2.exact = max(float(p2.exact), float(p2.distance(V[np.unique(F[faces])]).max()) * (1.0 + 1e-9))
+            if holds(p2, big.sense):
+                return p2, big.sense
+    P, N, ok, W = seg.region_points(faces, True)
+    axes = [regs[i].prim for i in members if isinstance(regs[i].prim, _OnAxis)]
+    # (cylinders whose axes lie within POOL_BEND degrees of each other don't bend round a centre: no torus of
+    # them. A cone of them stays possible whatever their radii: a draft's tiles side by side round it are
+    # parallel cylinders of one radius, and the cone is what the designer drew)
+    cyl = [regs[i].prim for i in members if regs[i].kind == "cylinder"]
+    straight = len(cyl) == len(members) and len(cyl) > 1 and all(
+        abs(float(np.dot(a.d, b.d))) >= np.cos(np.radians(POOL_BEND)) for k, a in enumerate(cyl) for b in cyl[k + 1:])
+    for cls in sorted(try_kinds, key=lambda c: c.rank):
+        if straight and cls is Torus:
+            stats["kind held back"] += 1
+            continue
+        if cls is Plane:
+            p2 = Plane.fit(P, (seg.fn[faces] * seg.fa[faces, None]), W=W)
+            s2 = 1.0
+        elif axes:
+            p2 = on_axis(cls.kind, axes[0].ka, axes[0].kd, P, W)
+            if p2 is None or p2.degenerate(seg.ext):
+                continue
+            s2 = seg.sense_of(p2, faces)
+        else:
+            p2 = seg._robust_fit(cls, P[ok], N[ok], W[ok])
+            if p2 is None:
+                continue
+            s2 = seg.sense_of(p2, faces)
+        if p2.kind == "torus":
+            ring = ring_radius(p2.R, p2.r, seg._horn_floor())
+            if ring is None:
+                stats["spindle refused"] += 1
+                continue
+            if ring != p2.R:
+                p2 = copy.copy(p2)        # (a horn torus: R = r, the on-axis kind kept)
+                p2.R = ring
+        # (a generalisation holds its members' own surfaces as its limit: a torus of cylinder tiles has their
+        # radius as its tube, a cone of them their radius where they are; a fit that lands elsewhere found
+        # another surface through the cloud. Counted only, until measured (POOL_LIMIT_HOLDS))
+        if cyl and p2.kind in ("torus", "cone") and _off_its_limit(p2, cyl, [regs[i] for i in members if regs[i].kind == "cylinder"], V, F, tol):
+            stats["generalisation off its limit"] += 1
+            if POOL_LIMIT_HOLDS:
+                continue
+        if holds(p2, s2):
+            return p2, s2
+    return None
+
+
+def cells_instead(seg, regs, members, own, held, exact_at, stats):
+    """Freeform cells for a cluster of pieces no simple surface holds: (the members they take the place of, the cells), or None. stats: a tally of the members left out.
+    (Segmenter._pool_pieces' question of one cluster; a function of its own since 2026-12-30, so that piecework.py can ask it in a worker.)"""
+    V, F = seg.V, seg.F
+    miss = max(seg.tol, seg.deflection)
+
+    def held_by(cells, i):
+        """Whether the cells hold member i at its held vertices (its drawn flat's, its interior ones) within
+        POOL_WORSE times what its own surface held them to, or exact_at: a corner of each of its triangles
+        against the cell that triangle went to."""
+        fc = np.asarray(regs[i].faces, dtype=np.int64)
+        hv = held[i]
+        bound = max(POOL_WORSE * float(np.percentile(regs[i].prim.distance(V[hv]), POOL_EXACT_SHARE)), exact_at)
+        corners = F[fc]
+        sel = np.isin(corners, hv)
+        if not sel.any():
+            return True
+        cell_of = np.full(len(F), -1, dtype=np.int64)
+        for k, c in enumerate(cells):
+            cell_of[np.asarray(c.faces, dtype=np.int64)] = k
+        k_tri = np.repeat(cell_of[fc], 3).reshape(-1, 3)[sel]
+        P = V[corners[sel]]
+        d = np.empty(len(P))
+        for k in np.unique(k_tri):
+            at = k_tri == k
+            d[at] = cells[k].prim.distance(P[at]) if k >= 0 else np.inf
+        return float(np.percentile(d, POOL_EXACT_SHARE)) <= bound
+
+    members = list(members)
+    cells = None
+    for _ in range(POOL_LEAVE):
+        faces = np.concatenate([np.asarray(regs[i].faces, dtype=np.int64) for i in members])
+        cells = fit_freeform_cells(seg, faces)
+        # (the cells follow the mesh at least as well as the tiles did, give or take)
+        close = min(miss, POOL_WORSE * max(own[i] for i in members))
+        if not cells or len(cells) > len(members) // POOL_FEWER or any(c.prim.dev > close for c in cells) \
+                or sum(len(c.faces) for c in cells) != len(faces):
+            cells = None
+            break
+        # (and every member as closely as its own surface held it, give or take, at the vertices its
+        # exactness is judged on: a cell that follows a cluster on the whole can still stand 1.5 mm off
+        # one tile (test part 25, test part 41: 17 of 66 tiles measured), and a drawn face among the tiles is
+        # held exactly or stays out; the members a cell doesn't hold leave, and the rest are tried again)
+        loose = {i for i in members if not held_by(cells, i)}
+        if not loose:
+            break
+        stats["members left out"] += len(loose)
+        members = [i for i in members if i not in loose]
+        cells = None
+        if len(members) < POOL_FEWER:
+            break
+    return None if cells is None else (members, cells)
 
 
 def _radius_sigma(cyl, P):
@@ -7132,7 +9056,7 @@ def _radius_sigma(cyl, P):
     dof = max(len(P) - 5, 1)
     sigma2 = float(r0 @ r0) / dof
     try:
-        cov = np.linalg.inv(J.T @ J)
+        cov = np.linalg.inv(product(J.T, J))
     except np.linalg.LinAlgError:
         return np.inf
     var = sigma2 * cov[4, 4]
@@ -7167,6 +9091,10 @@ def _drawn_flats_in(faces, drawn_flat):
         return np.zeros(0, dtype=np.int64)
     sf, flat = drawn_flat[0], drawn_flat[1]
     total = drawn_flat[2] if len(drawn_flat) > 2 else np.bincount(sf, minlength=len(flat))
+    if _ASK_ONCE:
+        # (EFF_ASK_ONCE: only the groups the piece touches, not all of the part's for each piece)
+        g, here = np.unique(sf[faces], return_counts=True)
+        return g[flat[g] & (2 * here >= total[g])].astype(np.int64)
     here = np.bincount(sf[faces], minlength=len(flat))
     return np.nonzero(flat & (here > 0) & (2 * here >= total))[0]
 
@@ -7202,23 +9130,39 @@ def _cluster_components(faces, nb):
     return _components(faces, nb)
 
 
-def fit_freeform_cells(seg, faces, max_rounds=6):
+def fit_freeform_cells(seg, faces, max_rounds=6, bow=None, most=None):
     """Split a face set into height-field disk cells and fit each with a
-    B-spline; cells whose fit misses the tolerance are split again."""
+    B-spline; cells whose fit misses the tolerance are split again. (bow: see freeform.fit_cell; most: None is returned as soon as more
+    cells than this are sure, as splitting never makes them fewer)"""
+    from .freeform import split_cells
+
+    todo = split_cells(seg.V, seg.F, faces, seg.fn, seg.fa, seg.nb)
+    if piecework.CELLS and most is None and bow is None:
+        return _cells_side_by_side(seg, todo)
+    return _cells_from(seg, todo, CELL_SPLITS, bow, most)[0]
+
+
+CELL_SPLITS = 400       # times a cell that misses the tolerance is split, at most, in one call of fit_freeform_cells
+
+
+def _cells_from(seg, todo, splits, bow=None, most=None):
+    """fit_freeform_cells' work on the cells of `todo` (a list of (triangles, direction), taken from its end), with this many splits allowed:
+    (the regions, how many splits it took). (None, splits) with `most`, see there."""
     from .freeform import fit_cell, split_cells, _geodesic_split
 
     V, F = seg.V, seg.F
     out = []
-    todo = split_cells(V, F, faces, seg.fn, seg.fa, seg.nb)
     rounds = 0
     cen = None
     while todo:
+        if most is not None and len(out) + len(todo) > most:
+            return None, rounds
         cfaces, n = todo.pop()
         q = float(getattr(seg, "detail", 0.7))
-        surf = fit_cell(V, F, cfaces, n, seg.tol, detail=q, max_ctrl=int(16 + 30 * q))
+        surf = fit_cell(V, F, cfaces, n, seg.tol, detail=q, max_ctrl=int(16 + 30 * q), bow=bow)
         if surf is None:
             continue
-        if surf.dev > seg.tol and len(cfaces) > 8 and rounds < 400:
+        if surf.dev > seg.tol and len(cfaces) > 8 and rounds < splits:
             rounds += 1
             if cen is None:
                 cen = V[F].mean(1)
@@ -7229,7 +9173,34 @@ def fit_freeform_cells(seg, faces, max_rounds=6):
                 continue
         reg = Region(surf, cfaces, 1.0, False)
         out.append(reg)
+    return out, rounds
+
+
+def _cells_side_by_side(seg, todo):
+    """(EFF_SHARE_CELLS) _cells_from with each of the first cells a question of its own (piecework.py): what becomes of one, its splits included, doesn't hang on
+    the others but for the number of splits left. That is counted in the old order, and the one cell the count runs out in is worked again with what is left."""
+    ahead = piecework.run(seg, "cell", [(f, n, CELL_SPLITS) for f, n in todo], (), about=lambda q: (), weight=lambda q: len(q[0]))
+    out, left = [], CELL_SPLITS
+    for k in range(len(todo) - 1, -1, -1):
+        got, used = ahead.take(k)
+        if used > left:
+            got, used = _cells_from(seg, [todo[k]], left)
+        out.extend(got)
+        left -= used
     return out
+
+
+def cells_ahead(seg, sets):
+    """(EFF_SHARE_CELLS) fit_freeform_cells asked of all these sets of triangles ahead (piecework.py): a function of a set's place that gives its cells, or raises
+    what the fit of that set raises. A set that is a good part of the whole by itself is kept back, and shared out cell by cell in its turn."""
+    whole = sum(len(f) for f in sets)
+    small = [k for k, f in enumerate(sets) if CELL_SETS * len(f) <= whole]
+    ahead = piecework.run(seg, "cells", [(sets[k],) for k in small], (), about=lambda q: (), weight=lambda q: len(q[0]))
+    place = {k: j for j, k in enumerate(small)}
+    return lambda k: ahead.take(place[k]) if k in place else fit_freeform_cells(seg, sets[k])
+
+
+CELL_SETS = 4       # (EFF_SHARE_CELLS) a set holding more than one part in this many of all the sets' triangles is shared out by its cells, not whole
 
 
 # ----------------------------------------------------------------------------
@@ -7242,10 +9213,16 @@ def _dir(v):
 
 
 class CADAssembler(BRepAssembler):
+    touch = None    # (DESIGN_TOUCH_FILE) its shell's touching distance (Segmenter.touch), given by build_cad_shell and
+                    # build_freeform_shell: contact() and the corner solves read it
+
     def __init__(self, V, rg, regions, tol, report=NULL):
         surfaces = [_SurfAdapter(r) for r in regions]
         super().__init__(np.array(V, dtype=np.float64, copy=True), rg, surfaces, tol, report)
         self.regions = regions
+        # (DESIGN_HORN_TORUS) the shared precision's floor, for fitting.ring_radius in _make_surface; build_cad_shell
+        # hands over its segmenter's; 0 leaves every torus as fitted unless R == r already
+        self.horn_floor = 0.0
         self.sfe = ShapeFix_Edge()
         self.frames = {}
         self.seams = {}
@@ -7260,9 +9237,140 @@ class CADAssembler(BRepAssembler):
         self.worked_out = {}
         self.fit_instead = set()
         self.curve_instead = set()      # borders drawn through their own points: fitted circles still crossed at a cusp
+        self.lay_refused = set()        #  borders not to be laid where their surfaces meet (see build)
+        self.laid_keys = set()          #  the borders laid so in this build
+        self.V_mesh = np.array(V, dtype=np.float64, copy=True)   # (CROSS_HELD) the mesh's own corners: solve_corners moves self.V's
+        self.held_decided = {}          # (CROSS_HELD) each border's verdict, "new" or "today", for the later rounds (build shares it)
+        self.held_tally = {"kept": 0, "refused": 0}     # (CROSS_HELD) borders the crossing rules changed, kept and refused
+        self.held_refused = []          # (CROSS_HELD) the refused: (pair, farthest corner, from today's, from the new, limit, lost)
 
     # --- edges ----------------------------------------------------------
+    def makes(self, chain):
+        """Whether this assembler makes the border's edges (build_chain_edges), or they are laid already with one of its faces (smoothborder.NetAssembler)."""
+        return True
+
     def build_chain_edges(self, chain):
+        if screwlook.ON and chain.left >= 0 and chain.right >= 0 and _cuts_thread(self._chain_prims(chain), CORNER_REACH * self.tol):
+            # (the crossing rules laid 48 such borders of one thread, refused them all for the mesh's corners on them, and built them
+            # again this way, 53 s of 54: so this way at once. The exact helix for the crest's borders too would be the truer edge, but it
+            # stands off the mesh's chords there by their sag, and the face rule then calls the part poor)
+            with _cross_off():
+                return self._build_chain_edges(chain)
+        if _DRAWN_OUTLINE and self._drawn_rim(chain):
+            return
+        if (_EDGE_CROSS and CROSS_HELD and len(chain.verts) >= 2 and chain.right >= 0
+                and not getattr(self, "_held_busy", False) and getattr(self, "edge_limit", None) is not None):
+            return self._held_by_corners(chain)
+        return self._build_chain_edges(chain)
+
+    def _drawn_rim(self, chain):
+        """(DESIGN_DRAWN_OUTLINE) The border between a drawn wall and a plane, cylinder, cone or sphere is laid where the two meet (drawnoutline.rim).
+        The mesh's corners on it are no reason against it, unlike _held_by_corners': the wall's own corners state it to the file's rounding, but where it
+        is cut by a slanting surface a drawing program puts the corners only to its own tolerance (the bolt's socket on its floor's cone: 0.0011 off, with
+        the wall's 0.000003). They must still lie within the build's tolerance of it. False where the border isn't such: it is built as before."""
+        prims = self._chain_prims(chain)
+        if len(prims) != 2 or len(chain.verts) < 2 or chain.closed:
+            return False
+        wall = next((q for q in prims if getattr(getattr(q, "curve", None), "drawn", False)), None)
+        other = prims[0] if wall is prims[1] else prims[1]
+        if wall is None or hasattr(other, "geom"):
+            return False
+        from . import drawnoutline
+        P = self.V[chain.verts]
+        got = drawnoutline.rim(wall, other, P, min(EDGE_FIT, 0.5 * (getattr(self, "edge_limit", None) or EDGE_FIT)))
+        if got is None or got[2] > self.tol or not _keeps_corners(got[0], P[1:-1], self.tol):
+            return False
+        v0, v1 = self.vertex(chain.verts[0]), self.vertex(chain.verts[-1])
+        curve, off, ends = got
+        for vi in (chain.verts[0], chain.verts[-1]):       # (an end stands where the build put its corner: the corner's ball has to hold the curve's end)
+            self.vtol[vi] = max(self.vtol[vi], ends)
+            self.B.UpdateVertex(self.vertex(vi), max(MIN_TOL, 1.5 * self.vtol[vi] + 1e-9))
+        mk = BRepBuilderAPI_MakeEdge(curve, v0, v1, curve.FirstParameter(), curve.LastParameter())
+        if not mk.IsDone():
+            return False
+        e = mk.Edge()
+        self._set_edge_tol(e, chain, off)
+        chain.edges = [e]
+        return True
+
+    def _held_by_corners(self, chain):
+        """(DESIGN_EDGE_CROSS, 12-17) The corners on a border are the file's own
+        evidence of where it runs: an edge the crossing rules lay is kept only if every mesh corner on the border stands
+        within the file's limit of it, or, for a corner that wasn't within the limit of today's edge (the one built with
+        the crossing rules off), no farther from the new edge than from today's. Else today's edge is built, and a refused
+        crossing between two freeform faces is recorded with its farthest corner. Today's edge is built only where the new
+        one leaves a corner past the limit, and each border's verdict is kept for the later rounds (held_decided). On test part 1
+         the borders that passed this cured 14 gaps and lost no corner; those that failed lost 35 corners
+        held exactly before and cured 1."""
+        from OCP.ShapeFix import ShapeFix_ShapeTolerance
+        from OCP.TopAbs import TopAbs_VERTEX
+
+        L, R = self.regions[chain.left], self.regions[chain.right]
+        if L.kind == "plane" and R.kind == "plane":
+            return self._build_chain_edges(chain)
+        ends = (chain.verts[0], chain.verts[-1])
+        # (only the mesh's own corners are evidence: the build adds points of its own past the mesh's, as a corner where a
+        # closed border is cut, and those say nothing of where the border runs; with none at all, nothing can be checked
+        # and today's edge is built, the safe default. test part 3 stopped on such a point, 12-17)
+        own = [v for v in chain.verts if v < len(self.V_mesh)]
+        if not own:
+            self._held_busy = True
+            try:
+                with _cross_off():
+                    self._build_chain_edges(chain)
+            finally:
+                self._held_busy = False
+            return
+        P = self.V_mesh[own]
+        secs = self.__dict__.setdefault("held_seconds", {"measure": 0.0, "today": 0.0, "measured": 0, "built": 0,
+                                                         "key": 0.0, "all": 0.0})
+        _t_all = _time.perf_counter()
+        # (a verdict stands only while the border's corners and both surfaces are what they were: a round that refits or
+        # splits a face moves the crossing, and its verdict is taken again; 12-17)
+        key = (P.tobytes(), self.V[chain.verts[0]].tobytes(), self.V[chain.verts[-1]].tobytes(),
+               _surface_content(L.prim, P), _surface_content(R.prim, P))
+        if roundcores.on("borders"):
+            key = roundcores.digest(key)        # (the verdicts known go to the workers with each build: in full they are megabytes)
+        secs["key"] += _time.perf_counter() - _t_all
+        decided = self.held_decided.get(key)
+        was = tally = None
+        if keptcheck.ON and decided is not None:
+            # (the verdict can only be asked again by building the border both ways, so the fresh one is used)
+            was, decided = self.held_decided.pop(key), None
+            tally, refused = dict(self.held_tally), len(self.held_refused)
+        setter = ShapeFix_ShapeTolerance()
+
+        def snap():
+            return [(vi, float(self.vtol[vi]), BRep_Tool.Tolerance_s(self.vertex(vi))) for vi in ends]
+
+        def put(state):
+            for vi, vt, t in state:
+                self.vtol[vi] = vt
+                setter.SetTolerance(self.vertex(vi), t, TopAbs_VERTEX)
+
+        self._held_busy = True
+        try:
+            return _held_decide(self, chain, P, key, decided, ends, snap, put, secs)
+        finally:
+            self._held_busy = False
+            secs["all"] += _time.perf_counter() - _t_all
+            if was is not None:
+                # (no edge at all leaves no verdict: "new" builds that same nothing, "today" doesn't ask)
+                keptcheck.same("a border's verdict", was, self.held_decided.setdefault(key, "new"), f"{L.kind}-{R.kind}, {len(P)} corners")
+                self.held_tally.update(tally)
+                del self.held_refused[refused:]
+
+    def _build_chain_edges(self, chain):
+        if not _ETRACE:
+            return self._build_chain_edges_body(chain)
+        was, self._etr_route = getattr(self, "_etr_route", None), None
+        try:
+            return self._build_chain_edges_body(chain)
+        finally:
+            _etrace_tag(self, chain, self._etr_route)
+            self._etr_route = was
+
+    def _build_chain_edges_body(self, chain):
         if len(chain.verts) < 2:
             chain.edges = []        # (a border joined away: patch 111)
             return
@@ -7270,8 +9378,20 @@ class CADAssembler(BRepAssembler):
         R = self.regions[chain.right] if chain.right >= 0 else None
         both_planar = L.kind == "plane" and (R is None or R.kind == "plane")
         if EXACT_EDGES and not both_planar and self._exact_chain_edge(chain):
+            _route(self, "exact_chain_edge")
             return
+        if R is not None and not both_planar and not getattr(self, "_on_both_busy", False) and _os.environ.get("DESIGN_EDGE_ON_BOTH") == "1":
+            if self._edge_on_both(chain):
+                _route(self, "edge_on_both")
+                return
+        if _EDGE_CROSS and R is not None and not both_planar and not getattr(self, "_lay_busy", False):
+            # (a border with a freeform side, short ones too, whose usual edge stands over the
+            # build tolerance off its surfaces, is laid where they meet)
+            if self._laid_instead(chain):
+                _route(self, "laid_instead")
+                return
         if len(chain.verts) == 2:
+            _route(self, "two_corners")
             return super().build_chain_edges(chain)
         if R is not None and (L.prim is R.prim or getattr(L.prim, "twin", None) is R.prim) and not chain.closed:
             # one surface cut in two (see split_pinched_regions, and the
@@ -7282,10 +9402,12 @@ class CADAssembler(BRepAssembler):
             # zigzag edge folds over itself and makes both faces invalid)
             if L.kind == "plane":
                 if self._plane_cut_edges(chain, L.prim):
+                    _route(self, "plane_cut")
                     return
             e = self._on_surface_edge(chain, L.prim)
             if e is not None:
                 chain.edges = [e]
+                _route(self, "on_surface_cut")
                 return
         if both_planar:
             if not chain.closed:
@@ -7303,9 +9425,12 @@ class CADAssembler(BRepAssembler):
                         e = self._line_edge(chain.verts[0], chain.verts[-1])
                         self._set_edge_tol(e, chain, off)
                         chain.edges = [e]
+                        _route(self, "planes_line")
                         return
+            _route(self, "planes_base")
             return super().build_chain_edges(chain)
         if self.chain_is_straight(chain):
+            _route(self, "straight_base")
             return super().build_chain_edges(chain)
         P = self.V[chain.verts]
         # circle?
@@ -7318,12 +9443,88 @@ class CADAssembler(BRepAssembler):
             e = self._circle_edge(chain, c, n, r)
             if e is not None:
                 chain.edges = [e]
+                _route(self, "circle_fit")
                 return
         e = self._bspline_edge(chain, P)
         if e is not None:
             chain.edges = [e]
+            _route(self, "bspline_fit")
             return
         chain.edges = self._polyline_edges(chain.verts)
+        _route(self, "polyline")
+
+    def _edge_on_both(self, chain):
+        """(DESIGN_EDGE_ON_BOTH) The border between two simple surfaces that the exact route gave up
+        (they touch somewhere along it, so no sharp meeting line was worked out). The usual fallbacks
+        (a line, a circle or a B-spline fitted to the border's points within the body's tolerance) are
+        made first; where what they made stands further off the two surfaces than the border's own
+        points do, a curve is laid through those points with more found on both surfaces between them,
+        and taken if it stands nearer the surfaces. Two equal pipes mitred meet in an ellipse and a
+        small round dying into a larger one in no circle at all: the fitted circle passed 0.003 to
+        0.009 from corners both surfaces hold to 0.00002 on test part 2, and its tolerance was raised
+        to cover it. False where this isn't the case: the caller goes on as before."""
+        from OCP.BRepAdaptor import BRepAdaptor_Curve
+        from OCP.ShapeFix import ShapeFix_ShapeTolerance
+        from OCP.TopAbs import TopAbs_VERTEX
+
+        prims = self._chain_prims(chain)
+        if chain.left < 0 or len(prims) != 2 or any(hasattr(q, "geom") for q in prims):
+            return False
+
+        def off(S):
+            return float(max(np.abs(np.asarray(q.distance(S))).max() for q in prims))
+
+        ends = (chain.verts[0], chain.verts[-1])
+        was = [(vi, self.vtol[vi], BRep_Tool.Tolerance_s(self.vertex(vi))) for vi in ends]
+        self._on_both_busy = True
+        try:
+            self.build_chain_edges(chain)
+        finally:
+            self._on_both_busy = False
+        if not chain.edges:
+            return True
+        P = self.V[chain.verts]
+        own = off(P)
+        S = []
+        for e in chain.edges:
+            c = BRepAdaptor_Curve(e)
+            S.append(_sample_curve(c, max(24, 3 * len(P))))
+        off_made = off(np.vstack(S))
+        if off_made <= own:
+            return True
+        Q = P[np.r_[True, np.linalg.norm(np.diff(P, axis=0), axis=1) > MIN_TOL]]
+        if len(Q) < (4 if chain.closed else 2):
+            return True
+        curve = self._meeting_curve(chain, Q, prims, CORNER_REACH * self.tol)
+        if curve is None:
+            return True
+        off_curve = off(_sample_curve(curve, max(24, 4 * len(P))))
+        if off_curve >= off_made:
+            return True
+        v0, v1 = self.vertex(ends[0]), self.vertex(ends[1])
+        mk = BRepBuilderAPI_MakeEdge(curve, v0, v1, curve.FirstParameter(), curve.LastParameter())
+        if not mk.IsDone():
+            return True
+        # (the fallback's edge raised its corners' tolerances to cover itself: put back, BRep_Builder can only raise)
+        setter = ShapeFix_ShapeTolerance()
+        for vi, vt, t in was:
+            self.vtol[vi] = vt
+            setter.SetTolerance(self.vertex(vi), t, TopAbs_VERTEX)
+        e = mk.Edge()
+        self._set_edge_tol(e, chain, max(off_curve, own))
+        chain.edges = [e]
+        self.edges_on_both = getattr(self, "edges_on_both", 0) + 1
+        return True
+
+    def _pair_corners(self, chain, prims):
+        """(the ellipse rule) The mesh corners of the regions either side of a border, in prims' order; None where the two
+        sides aren't two distinct surfaces. Read lazily (_LazyCorners): only a circle past the file's limit asks."""
+        if chain.left < 0 or chain.right < 0 or len(prims) != 2:
+            return None
+        rl, rr = self.regions[chain.left], self.regions[chain.right]
+        if rl.prim is not prims[0] or rr.prim is not prims[1]:
+            return None
+        return _LazyCorners(self, (rl, rr))
 
     def _chain_prims(self, chain):
         """The distinct surfaces either side of a border (one, when one surface was cut in two)."""
@@ -7339,8 +9540,8 @@ class CADAssembler(BRepAssembler):
         """Puts each corner where its surfaces meet, before any edge is made from it (the points
         between corners are looked for only when an edge is laid: _exact_chain_edge). The mesh's
         points only come near the surfaces, and a file whose corners stand off their faces by hundredths of a millimetre
-        reads as valid but can't be edited: Fusion finds its faces' meeting points anew for any
-        change. A designer's file has them within a millionth of a millimetre."""
+        reads as valid but can't be edited in Fusion. A designer's file has them within a millionth of a
+        millimetre."""
         rg = self.rg
         at = {}
         for c in rg.chains:
@@ -7348,12 +9549,32 @@ class CADAssembler(BRepAssembler):
                 at.setdefault(vi, []).extend(self._chain_prims(c))
         reach = CORNER_REACH * self.tol
         moved = {}
+        touched = set()
         for vi, prims in at.items():
             seen = []
             for q in prims:
                 if not any(q is s or getattr(s, "twin", None) is q for s in seen):
                     seen.append(q)
-            x = _meet_kept(self.V[vi], seen, reach)
+            x = _meet_kept(self.V[vi], seen, reach, touching=self.touch)
+            if _EDGE_CROSS and len(seen) >= 2:
+                # (where the corner's surfaces touch at one point, all their normals agree there and the
+                # solve above slides along them: test part 1's pin, its fillet torus and a crossing fillet met 0.13 (2.1 L) down
+                # the torus. The point is taken from the parameters, when it lies on every surface of the corner)
+                t = _touch_point(seen, 0.01 * self.tol)
+                # (a mesh corner near where surfaces touch lies on all of them within reach anywhere in a patch about
+                # sqrt(2 r reach) wide, r the largest radius there: test part 1's stood 0.13 off the point, its drift exactly)
+                far = 0.0 if t is None else float(np.linalg.norm(t - self.V[vi]))
+                if t is not None and far > reach:
+                    rmax = max(float(q.r) for q in seen if q.kind == "cylinder")
+                    on = max(abs(float(np.ravel(q.distance(self.V[vi][None]))[0])) for q in seen)
+                    if on > reach or far > np.sqrt(2.0 * rmax * reach):
+                        t = None
+                if t is not None and not self._touch_held(t):
+                    t = None
+                if t is not None:
+                    x = t
+                    touched.add(vi)
+                    self.corners_touching = getattr(self, "corners_touching", 0) + 1
             if x is not None:
                 moved[vi] = x
         for c in rg.chains:
@@ -7363,6 +9584,8 @@ class CADAssembler(BRepAssembler):
             a, b = c.verts[0], c.verts[-1]
             pa, pb = moved.get(a, self.V[a]), moved.get(b, self.V[b])
             if np.linalg.norm(pa - pb) <= 10 * MIN_TOL:
+                if _EDGE_CROSS and a != b and (a in touched or b in touched) and self._join_touching(c, a, b, pa):
+                    continue
                 moved.pop(a, None)
                 moved.pop(b, None)
         if _CORNER_NOFOLD and _CORNER_JOIN and moved:
@@ -7391,6 +9614,52 @@ class CADAssembler(BRepAssembler):
                 self.corners_kept = getattr(self, "corners_kept", 0) + len(back)
         for vi, x in moved.items():
             self.V[vi] = x
+
+    def _touch_held(self, t):
+        """(CROSS_HELD, 12-17) A corner put where surfaces touch (solve_corners, split_at_touching_points)
+        moves every border that ends there before any edge is built, where the per-edge condition can't see it. Where
+        two surfaces of a design touch, the design has a vertex, and an exporter puts a mesh corner on each of its
+        vertices: so the point is taken only where a mesh corner stands within the file's limit of it. A remeshed file
+        has none there, and its corner stays where the solve put it (the safe default)."""
+        lim = getattr(self, "edge_limit", None)
+        if not CROSS_HELD or lim is None:
+            return True
+        tally = self.__dict__.setdefault("touch_tally", {"held": 0, "refused": 0, "nearest": []})
+        near = float(np.sqrt(((self.V_mesh - np.asarray(t, float)) ** 2).sum(axis=1).min()))
+        ok = near <= float(lim)
+        tally["held" if ok else "refused"] += 1
+        tally["nearest"].append(near)
+        return ok
+
+    def _join_touching(self, c, a, b, x):
+        """Border c's two corners both go to x, where its surfaces touch at one point: in the design there is
+        no border between them, so b joins a there (every border ending at b now ends at a) and c leaves both regions'
+        loops, as a short folding border's corners are joined. test part 1's pin and a crossing fillet kept a 0.13 border
+        down the pin's fillet, its corner 2.1 tolerances off the point. False, changing nothing, where joining would close
+        another border on itself."""
+        rg = self.rg
+        if any(o is not c and not o.closed and {o.verts[0], o.verts[-1]} == {a, b} for o in rg.chains):
+            return False
+        for o in rg.chains:
+            if o is c:
+                continue
+            if o.verts[0] == b:
+                o.verts[0] = a
+            if o.verts[-1] == b:
+                o.verts[-1] = a
+            o.closed = o.verts[0] == o.verts[-1] and len(o.verts) > 2
+        for r in (c.left, c.right):
+            if r < 0:
+                continue
+            for loop in rg.region_loops[r]:
+                loop[:] = [(cc, fw) for cc, fw in loop if cc != c.id]
+        c.verts = [a]
+        c.closed = False
+        c.left = c.right = -1
+        self.V[a] = x
+        self.V[b] = x
+        self.corners_joined_touching = getattr(self, "corners_joined_touching", 0) + 1
+        return True
 
     def _mend_folding_borders(self, moved, at, reach):
         """Patch 111: where a corner's move turns the first piece of a border at it back, mend the border (see the
@@ -7440,7 +9709,7 @@ class CADAssembler(BRepAssembler):
             for q in list(at.get(a, [])) + list(at.get(b, [])):
                 if not any(q is s_ or getattr(s_, "twin", None) is q for s_ in seen):
                     seen.append(q)
-            x = _meet(0.5 * (pos(a) + pos(b)), seen, reach)
+            x = _meet(0.5 * (pos(a) + pos(b)), seen, reach, touching=self.touch)
             if x is None or float(np.linalg.norm(x - self.V[a])) > reach or float(np.linalg.norm(x - self.V[b])) > reach:
                 continue
             # join b into a: every border ending at b now ends at a; this border goes from both regions' loops
@@ -7492,8 +9761,10 @@ class CADAssembler(BRepAssembler):
             return False
         # (the rounds build most borders again unchanged: each round took as long as the last)
         key = (tuple(chain.verts[:1]), tuple(chain.verts[-1:]), len(chain.verts), P[0].tobytes(), P[-1].tobytes(),
-               _prim_key(prims[0]), _prim_key(prims[1]))
+               _prim_key(prims[0]), _prim_key(prims[1]), _EDGE_CROSS)
         was = self.worked_out.get(key)
+        if was is not None and keptcheck.ON:
+            self._border_again(chain, P, prims, was)
         if was is not None:
             if was[0] == "none":
                 return False
@@ -7531,10 +9802,24 @@ class CADAssembler(BRepAssembler):
         else:
             e = self._curve_edge(chain, got[1])
         if e is None:
-            self.worked_out[key] = ("none",)
+            # (what it came to is kept beside it for the check: this "none" says that no edge could be made of it)
+            self.worked_out[key] = ("none", got) if keptcheck.ON else ("none",)
             return False
         chain.edges = [e]
         return True
+
+    def _border_again(self, chain, P, prims, was):
+        """(MM_S2C_KEPT_CHECK) What the border came to, worked out afresh against what was kept."""
+        ends = (chain.verts[0], chain.verts[-1])
+        acted = getattr(self, "axis_acted", None)
+        had = None if acted is None else acted.get(ends)
+        fresh = self._work_out_chain(chain, P, prims)
+        if acted is not None:
+            acted.pop(ends, None)
+            if had is not None:
+                acted[ends] = had
+        keptcheck.same("what a border came to", was[1] if was[0] == "none" and len(was) > 1 else was, fresh,
+                       f"{prims[0].kind}-{prims[1].kind}, {len(P)} points from ({P[0][0]:.4g}, {P[0][1]:.4g}, {P[0][2]:.4g})")
 
     def _ellipse_edge(self, chain, known):
         """The arc of a plane's ellipse across a cylinder, between the chain's corners."""
@@ -7542,12 +9827,22 @@ class CADAssembler(BRepAssembler):
         from OCP.gp import gp_Elips
 
         _, c, n, x, major, minor = known
+        if _EDGE_CROSS and minor > major:
+            # (a near-circle can come out with its minor over its major by rounding: the nut of test part 11,
+            # 5.0000032 over 4.9999959, which gp_Elips refuses; the same ellipse, its axes named the other way round)
+            x, major, minor = np.cross(n, x), minor, major
         P = self.V[chain.verts]
         y = np.cross(n, x)
         ang = np.unwrap(np.arctan2((P - c) @ y / minor, (P - c) @ x / major))
         if ang[-1] < ang[0]:
             n, y, ang = -n, -y, -ang
-        gc = Geom_Ellipse(gp_Elips(gp_Ax2(_pnt(c), _dir(n), _dir(x)), float(major), float(minor)))
+        try:
+            gc = Geom_Ellipse(gp_Elips(gp_Ax2(_pnt(c), _dir(n), _dir(x)), float(major), float(minor)))
+        except Exception as fault:
+            faults.caught(fault)
+            if not _EDGE_CROSS:
+                raise
+            return None         # (this curve fails, the border is fitted as before; never the face)
         v0, v1 = self.vertex(chain.verts[0]), self.vertex(chain.verts[-1])
         if chain.closed:
             mk = BRepBuilderAPI_MakeEdge(gc, v0, v0, 0.0, 2 * np.pi)
@@ -7570,6 +9865,219 @@ class CADAssembler(BRepAssembler):
         self._set_edge_tol(e, chain, EDGE_FIT)
         return e
 
+    def _laid_edge(self, chain):
+        """(DESIGN_EDGE_CROSS) A border with a freeform surface on one side or both, laid where its two
+        surfaces meet instead of through the mesh's points. The exact route leaves these alone (_exact_chain_edge), and
+        the fallbacks fit a curve within a whole build tolerance of the mesh's points, which themselves stand off a
+        fitted surface: on the guards the edge then stood 1.0 to 1.6 L off a face (test part 2 obj_1 and obj_4, test part 12
+, a swept thread), where the two surfaces cross or come within 2 L of each other. The corners stay as solved,
+        so no corner and no neighbouring border moves; only the points between them do, each at most CORNER_REACH.
+        Returns the curve (_laid_instead makes the edge), None when it can't be laid within L of both surfaces everywhere."""
+        prims = self._chain_prims(chain)
+        if len(prims) != 2 or not any(hasattr(q, "geom") for q in prims) or _thread_corners(prims):
+            return None
+        P = self.V[chain.verts]
+        P = P[np.r_[True, np.linalg.norm(np.diff(P, axis=0), axis=1) > MIN_TOL]]
+        if chain.closed and len(P) < 4 or len(P) < 2:
+            return None
+        if not chain.closed and len(P) < LAY_START:
+            # (a short border has its two corners only: the points between are first guesses along the chord,
+            # each then laid where the surfaces meet)
+            P = _along_polyline(P, LAY_START)
+        # (the rounds build most borders again unchanged; a freeform surface refitted is another object)
+        key = (tuple(chain.verts[:1]), tuple(chain.verts[-1:]), len(chain.verts), P.tobytes(), bool(chain.closed))
+        memo = self.__dict__.setdefault("_laid_memo", {})
+        was = memo.get(key)
+        if was is not None and was[0][0] is prims[0] and was[0][1] is prims[1]:
+            curve = was[1]
+            if keptcheck.ON:
+                why = getattr(self, "lay_why", None)
+                fresh = self._lay_on_both(chain, P, prims)
+                if fresh is not None and not _keeps_corners(fresh, self.V[chain.verts[1:-1]], self.tol):
+                    fresh = None
+                self.lay_why = why
+                keptcheck.same("borders laid on both surfaces", curve, fresh, f"{prims[0].kind}-{prims[1].kind}, {len(P)} points")
+        else:
+            curve = self._lay_on_both(chain, P, prims)
+            if curve is not None and not _keeps_corners(curve, self.V[chain.verts[1:-1]], self.tol):
+                self.lay_why = "leaves the mesh's corners"
+                curve = None
+            memo[key] = ((prims[0], prims[1]), curve)
+        return curve
+
+    def _laid_instead(self, chain):
+        """The usual edge is made first; only where it stands over the build tolerance off either surface
+        is the border laid where they meet (_laid_edge), and the laid curve taken if it stands nearer. Laying every
+        freeform border instead broke the swept thread's faces on test part 6 (OpenSCAD, coarse: 23 valid faces to 1685
+        invalid, 2181 faces failing their check) and cost a fifth more time on the guards, for borders that held.
+        False where the border isn't such: the caller goes on as before."""
+        from OCP.BRepAdaptor import BRepAdaptor_Curve
+        from OCP.ShapeFix import ShapeFix_ShapeTolerance
+        from OCP.TopAbs import TopAbs_VERTEX
+
+        prims = self._chain_prims(chain)
+        if len(prims) != 2 or not any(hasattr(q, "geom") for q in prims) or _thread_corners(prims):
+            return False
+        ends = (chain.verts[0], chain.verts[-1])
+        if ends in self.lay_refused:
+            return False
+        was = [(vi, self.vtol[vi], BRep_Tool.Tolerance_s(self.vertex(vi))) for vi in ends]
+        self._lay_busy = True
+        try:
+            self.build_chain_edges(chain)
+        finally:
+            self._lay_busy = False
+        if not chain.edges:
+            return True
+        n = max(24, 3 * len(chain.verts))
+        S = np.vstack([_sample_curve(BRepAdaptor_Curve(e), n) for e in chain.edges])
+        if _SEEDED_FOOT:
+            # (bounds first: each is a point on the surface, so no nearer than its foot; the whole search only where a
+            # bound can't decide. The same decisions, and the same off_made to the bit)
+            ub = _off_bounds(S, prims)
+            if float(ub.max()) <= self.tol:
+                return True
+            off_made = _off_max(S, prims, ub)
+        else:
+            off_made = max(_off_both(s, prims) for s in S)
+        if off_made <= self.tol:
+            return True
+        curve = self._laid_edge(chain)
+        if curve is None:
+            return True
+        S = _sample_curve(curve, 4 * n)
+        if _SEEDED_FOOT:
+            ub = _off_bounds(S, prims)
+            if float(ub.max()) >= off_made:
+                for i in np.argsort(-ub, kind="stable"):
+                    if ub[i] < off_made:
+                        break
+                    if _off_both(S[i], prims) >= off_made:
+                        return True
+        else:
+            off_curve = max(_off_both(s, prims) for s in S)
+            if off_curve >= off_made:
+                return True
+        v0, v1 = self.vertex(ends[0]), self.vertex(ends[1])
+        mk = BRepBuilderAPI_MakeEdge(curve, v0, v1, curve.FirstParameter(), curve.LastParameter())
+        if not mk.IsDone():
+            return True
+        # (the usual edge raised its corners' tolerances to cover itself: put back, BRep_Builder can only raise)
+        setter = ShapeFix_ShapeTolerance()
+        for vi, vt, t in was:
+            self.vtol[vi] = vt
+            setter.SetTolerance(self.vertex(vi), t, TopAbs_VERTEX)
+        e = mk.Edge()
+        self._set_edge_tol(e, chain, EDGE_FIT)
+        chain.edges = [e]
+        self.laid_edges = getattr(self, "laid_edges", 0) + 1
+        self.laid_keys.add(ends)
+        return True
+
+    def laid_borders(self, r):
+        """The borders of region r laid where their surfaces meet in this build, by their end corners."""
+        return self.borders_in(r, self.laid_keys)
+
+    def borders_in(self, r, keys):
+        """The borders of region r, by their end corners, that are in keys."""
+        out = set()
+        for loop in self.rg.region_loops[r] if 0 <= r < len(self.rg.region_loops) else ():
+            for cid, _ in loop:
+                c = self.rg.chains[cid]
+                if c.verts:
+                    k = (c.verts[0], c.verts[-1])
+                    if k in keys:
+                        out.add(k)
+        return out
+
+    def _lay_on_both(self, chain, P, prims):
+        """The curve of _laid_edge: its points between the corners are where the two surfaces meet nearest each mesh
+        point (_laid_point), more are laid where the curve between them strays (LAY_FIT), and it is taken only if
+        every sample stands within L of both surfaces: each face must hold the edge within L, which an edge can do
+        only where the surfaces stand at most 2 L apart, so that is no separate line."""
+        from OCP.GeomAPI import GeomAPI_Interpolate
+        from OCP.collections import HArray1_gp_Pnt
+
+        tol = self.tol
+        self.lay_why = None
+        reach = CORNER_REACH * tol
+        if len(P) > EDGE_POINTS // 2:
+            P = P[np.unique(np.r_[np.linspace(0, len(P) - 1, EDGE_POINTS // 2).astype(int), len(P) - 1])]
+        Q = [P[0]]
+        for i in range(1, len(P) - 1):
+            p = P[i]
+            x = _laid_point(p, prims, reach, tol, P[i + 1] - P[i - 1], touching=self.touch)
+            if x is None:
+                self.lay_why = "no meeting"
+                return None
+            Q.append(x)
+        Q.append(P[-1])
+        Q = np.array(Q)
+        curve = None
+        for _ in range(6):
+            turn = np.diff(Q, axis=0)
+            turn = turn / np.maximum(np.linalg.norm(turn, axis=1), 1e-30)[:, None]
+            if len(turn) > 1 and float((turn[:-1] * turn[1:]).sum(axis=1).min()) < 0.3:
+                self.lay_why = "doubles back"
+                return None     # (doubles back: no smooth curve goes through these)
+            pts = Q[:-1] if chain.closed else Q
+            h = HArray1_gp_Pnt(1, len(pts))
+            for i, p in enumerate(pts):
+                h.SetValue(i + 1, _pnt(p))
+            try:
+                it = GeomAPI_Interpolate(h, bool(chain.closed), 1e-9)
+                it.Perform()
+            except Exception as fault:
+                faults.caught(fault)
+                return None
+            if not it.IsDone():
+                return None
+            curve = it.Curve()
+            t0, t1 = curve.FirstParameter(), curve.LastParameter()
+            chord = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]
+            if chord[-1] <= MIN_TOL:
+                return None
+            ts = t0 + (t1 - t0) * (chord[:-1] + chord[1:]) / (2 * chord[-1])
+            M = np.array([_xyz(curve.Value(float(t))) for t in ts])
+            if _SEEDED_FOOT:
+                # (a point under LAY_FIT x tol by its bound is under it by its foot; the others are measured whole)
+                off = _off_bounds(M, prims)
+                for i in np.nonzero(off > LAY_FIT * tol)[0]:
+                    off[i] = _off_both(M[i], prims)
+            else:
+                off = np.array([_off_both(m, prims) for m in M])
+            if off.max() <= LAY_FIT * tol or len(Q) >= EDGE_POINTS:
+                break
+            out = [Q[0]]
+            for i in range(len(Q) - 1):
+                if off[i] > LAY_FIT * tol:
+                    x = _laid_point(M[i], prims, reach, tol, Q[i + 1] - Q[i], touching=self.touch)
+                    if x is None:
+                        self.lay_why = "no meeting between"
+                        return None
+                    out.append(x)
+                out.append(Q[i + 1])
+            Q = np.array(out)
+        if curve is None:
+            return None
+        t0, t1 = curve.FirstParameter(), curve.LastParameter()
+        S = [_xyz(curve.Value(float(t))) for t in np.linspace(t0, t1, 4 * len(Q) + 1)]
+        if _SEEDED_FOOT:
+            # (a sample within tol by its bound is within it by its foot; the others are measured whole, so the largest
+            # and where it lies are as before)
+            far = _off_bounds(np.array(S), prims)
+            for i in np.nonzero(far > tol)[0]:
+                far[i] = _off_both(S[i], prims)
+            far = list(far)
+        else:
+            far = [_off_both(s, prims) for s in S]
+        if max(far) > tol:
+            # (where along it: by the corners, the corners' own standing off; in the middle, the surfaces apart)
+            k = int(np.argmax(far))
+            self.lay_why = "over L %s %.2f" % ("at an end" if min(k, len(S) - 1 - k) < 0.1 * len(S) else "in the middle", max(far) / tol)
+            return None
+        return curve
+
     def _work_out_chain(self, chain, P, prims):
         """What the border between two surfaces is: ("line",), ("circle", c, n, r), ("curve", curve)
         or ("none",) when it isn't a sharp meeting line (see _exact_chain_edge)."""
@@ -7577,18 +10085,35 @@ class CADAssembler(BRepAssembler):
         if _thread_corners(prims):
             curve = _helix_between(prims, P, reach)
             return ("none",) if curve is None else ("curve", curve)
-        touch = contact(prims[0], prims[1])
+        touch = contact(prims[0], prims[1], self.touch)
         if touch is not None:
             if touch[0] == "line" and not chain.closed:
                 return ("line",)
             if touch[0] == "circle":
                 return ("circle", touch[1], touch[2], touch[3])
             return ("none",)
+        if _EDGE_CROSS and not chain.closed:
+            # (a curve taken from the surfaces' parameters needs no sharp angle; near the touching ends
+            # the mesh's points drift along both surfaces, so its gap is measured on the middle third only)
+            known = _equal_pipes_ellipse(prims, P, 0.01 * self.tol)
+            if known is not None:
+                mid = P[len(P) // 3: max(len(P) // 3 + 1, 2 * len(P) // 3)]
+                if float(_curve_gap(known, mid)) <= reach:
+                    return known
         if _meeting_angle(P, prims) < EDGE_TANGENT_DEG:
             return ("none",)
         # (a plane through a cylinder, cone or sphere, or two surfaces on one axis, meet in a known
         # curve: a fitted one misses the corners by enough to read back as crossing its neighbour)
-        known = _known_curve(prims, P)
+        # (a circle taken for a pair nearly on one axis is held to the tolerance the border is built to, not to the reach
+        # a corner may move: it replaces the exact curve, so what it may stand off both surfaces is that tolerance)
+        # (and, under DESIGN_EDGE_CROSS, within the file's own limit, else the exact curve: the ellipse rule)
+        limit = getattr(self, "edge_limit", None) if _EDGE_CROSS else None
+        ends = (chain.verts[0], chain.verts[-1])
+        acted = []
+        known = _known_curve(prims, P, self.tol, limit, corners=self._pair_corners(chain, prims) if limit is not None else None,
+                             back=ends in getattr(self, "axis_back", ()), acted=acted)
+        if acted:
+            self.axis_acted[ends] = acted
         if known is not None and float(_curve_gap(known, P)) <= reach:
             return known
         if not chain.closed:
@@ -7599,7 +10124,7 @@ class CADAssembler(BRepAssembler):
             ok = True
             for s in EDGE_LINE_AT:
                 m = a + s * (b - a)
-                x = _meet(m, prims, reach)
+                x = _meet(m, prims, reach, touching=self.touch)
                 if x is None or float(np.linalg.norm(x - m)) > EDGE_FIT:
                     ok = False
                     break
@@ -7608,7 +10133,7 @@ class CADAssembler(BRepAssembler):
         # (the corners stay as solved; the points between them are searched for afresh)
         if len(P) > EDGE_START:
             P = P[np.unique(np.r_[np.linspace(0, len(P) - 1, EDGE_START).astype(int), len(P) - 1])]
-        Q = _densify(P, prims, reach)
+        Q = _densify(P, prims, reach, touching=self.touch)
         if Q is None:
             return ("none",)
         circ = _fit_circle_3d(Q[:-1] if chain.closed else Q)
@@ -7650,7 +10175,7 @@ class CADAssembler(BRepAssembler):
             chord = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]
             ts = t0 + (t1 - t0) * (chord[:-1] + chord[1:]) / (2 * chord[-1])
             M = np.array([[curve.Value(float(t)).X(), curve.Value(float(t)).Y(), curve.Value(float(t)).Z()] for t in ts])
-            Mx = [_meet(m, prims, reach) for m in M]
+            Mx = [_meet(m, prims, reach, touching=self.touch) for m in M]
             off = np.array([np.linalg.norm(m - x) if x is not None else 0.0 for m, x in zip(M, Mx)])
             if off.max() <= EDGE_FIT:
                 break
@@ -7751,6 +10276,8 @@ class CADAssembler(BRepAssembler):
         off = float(prim.distance(S).max())
         if off > self.tol:
             return None
+        if CUT_WAY and not _cut_goes_round_as(prim, self.V[chain.verts], P):
+            return None
         v0, v1 = self.vertex(chain.verts[0]), self.vertex(chain.verts[-1])
         mk = BRepBuilderAPI_MakeEdge(curve, v0, v1, curve.FirstParameter(), curve.LastParameter())
         if not mk.IsDone():
@@ -7814,7 +10341,35 @@ class CADAssembler(BRepAssembler):
         gc = Geom_Circle(circ)
         dev = float(np.abs(np.linalg.norm((P - c) - np.outer((P - c) @ n, n), axis=1) - r).max())
         dev = max(dev, float(np.abs((P - c) @ n).max()))
+        touching = False
+        from .fidelity import Verdict
+
+        if _EDGE_CROSS and exact:
+            # (a circle where the two surfaces touch, from their parameters (contact). Across a tangent the
+            # border's mesh points drift along the surfaces by about sqrt(2 r tol), and coarse chords sag below the circle:
+            # both are the mesh's error, not the circle's. The check is that the points lie on both surfaces)
+            prims = self._chain_prims(chain)
+            if len(prims) == 2:
+                tc = contact(prims[0], prims[1], self.touch)
+                touching = tc is not None and tc[0] == "circle"
+        if touching:
+            on = max(float(np.abs(np.asarray(q.distance(P))).max()) for q in prims)
+            if on > Verdict.P999_K * self.tol:
+                return None
+        if _EDGE_CROSS and exact and chain.closed:
+            vi = chain.verts[0]
+            # (the lone corner of a closed circle worked out from its surfaces goes onto it, when no other border ends
+            # there: a seam built later from the corner then ends on the rim, sphere_holes' cylinder through a sphere)
+            if not any(o is not chain and (o.verts[0] == vi or o.verts[-1] == vi) for o in self.rg.chains):
+                q = c + r * unit(P[0] - c - ((P[0] - c) @ n) * n)
+                self.V[vi] = q
+                if vi in self._verts:
+                    self.B.UpdateVertex(self._verts[vi], _pnt(q), BRep_Tool.Tolerance_s(self._verts[vi]))
+                P = self.V[chain.verts]
+                dev = float(np.abs(np.linalg.norm((P - c) - np.outer((P - c) @ n, n), axis=1) - r).max())
+                dev = max(dev, float(np.abs((P - c) @ n).max()))
         v0 = self.vertex(chain.verts[0])
+        full = False
         if chain.closed:
             span = ang[-1] - ang[0]
             if abs(span - 2 * np.pi) > 0.3:
@@ -7826,7 +10381,32 @@ class CADAssembler(BRepAssembler):
         else:
             v1 = self.vertex(chain.verts[-1])
             a0, a1 = float(ang[0]), float(ang[-1])
-            if a1 - a0 > 2 * np.pi - 1e-6:
+            full = False
+            if _EDGE_CROSS and exact and abs((a1 - a0) - 2 * np.pi) <= 1e-3 \
+                    and float(np.linalg.norm(self.V[chain.verts[0]] - self.V[chain.verts[-1]])) <= self.tol:
+                # (an open border that goes all the way round to the same point, a hole tangent to a side:
+                # the whole circle from the corner back to it, where a polyline stood 3.5 tolerances off the plane)
+                full = True
+                # (its end corners go onto the circle where no other border ends there: a seam is built afterwards from the
+                # same corner, so it ends on the rim instead of overshooting it, sphere_holes' 2 tolerances. A corner that
+                # can't move and stands off the circle refuses the whole turn: the edge is made as before)
+                moves = {}
+                for vi in (chain.verts[0], chain.verts[-1]):
+                    q = c + r * unit(self.V[vi] - c - ((self.V[vi] - c) @ n) * n)
+                    if not any(o is not chain and (o.verts[0] == vi or o.verts[-1] == vi) for o in self.rg.chains):
+                        moves[vi] = q
+                    elif float(np.linalg.norm(self.V[vi] - q)) > self.tol:
+                        full = False
+                if full:
+                    a1 = a0 + 2 * np.pi
+                    for vi, q in moves.items():
+                        self.V[vi] = q
+                        if vi in self._verts:
+                            self.B.UpdateVertex(self._verts[vi], _pnt(q), BRep_Tool.Tolerance_s(self._verts[vi]))
+                    P = self.V[chain.verts]
+                    dev = float(np.abs(np.linalg.norm((P - c) - np.outer((P - c) @ n, n), axis=1) - r).max())
+                    dev = max(dev, float(np.abs((P - c) @ n).max()))
+            if a1 - a0 > 2 * np.pi - 1e-6 and not full:
                 return None
             # (an arc turning next to nothing is a line taken for a circle: three points of a plane's
             # meeting with a cylinder, 5 mm long, gave radius 43 m on Rak N. Its parameter range is too
@@ -7837,8 +10417,17 @@ class CADAssembler(BRepAssembler):
             for vi in (chain.verts[0], chain.verts[-1]):
                 self.vtol[vi] = max(self.vtol[vi], dev)
                 self.B.UpdateVertex(self.vertex(vi), max(MIN_TOL, 1.5 * self.vtol[vi] + 1e-9))
-            mk = BRepBuilderAPI_MakeEdge(gc, v0, v1, a0, a1)
-        if not mk.IsDone():
+            mk = None if full else BRepBuilderAPI_MakeEdge(gc, v0, v1, a0, a1)
+        if full:
+            # (MakeEdge refuses two corners on a closed curve, DifferentPointsOnClosedCurve, though they stand at one point:
+            # the edge is put together directly, the curve trimmed to the whole turn from the first corner)
+            from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED
+            e_full = TopoDS_Edge()
+            self.B.MakeEdge(e_full, gc, MIN_TOL)
+            self.B.Add(e_full, v0.Oriented(TopAbs_FORWARD))
+            self.B.Add(e_full, v1.Oriented(TopAbs_REVERSED))
+            self.B.Range(e_full, a0, a1)
+        elif not mk.IsDone():
             return None
         # an arc through the points can still bulge away between them
         span = (2 * np.pi) if chain.closed else (ang[-1] - ang[0])
@@ -7851,9 +10440,10 @@ class CADAssembler(BRepAssembler):
         from .fidelity import Verdict
 
         room = (Verdict.P999_K if exact else 1.0) * self.tol
-        if _polyline_distance(S, P) > room:
+        past = _past_own_chords(S, ts, P, ang, float(r)) if _ROUND_ENDS and exact else _polyline_distance(S, P)
+        if not touching and past > room:
             return None
-        e = mk.Edge()
+        e = e_full if full else mk.Edge()
         self._set_edge_tol(e, chain, dev)
         return e
 
@@ -7861,7 +10451,9 @@ class CADAssembler(BRepAssembler):
         """Smooth curve through the chain points. Candidates are checked
         against the actual polyline (curve samples -> nearest segment) so an
         approximation that overshoots between points is never used."""
-        curve, dev = fit_chain_curve(P, self.tol)
+        # (DESIGN_WALL_CROSS: a border whose circle was given up runs through every point it has: the smoothing curve tried first
+        # stops at a quarter of the build tolerance, 78 and 100 times the file's limit from two corners of ABC 00009858's wall)
+        curve, dev = fit_chain_curve(P, self.tol, through=WALL_CROSS and (chain.verts[0], chain.verts[-1]) in self.curve_instead)
         if curve is None:
             return None
         v0 = self.vertex(chain.verts[0])
@@ -7892,12 +10484,23 @@ class CADAssembler(BRepAssembler):
         store = getattr(self, "reuse", None)
         if store is not None:
             store.seed(self)
+        if roundcores.on("borders"):
+            roundcores.borders_ahead(self, [c for c in self.rg.chains if id(c) not in self._seeded])
+
+    ahead = None    # (EFF_ROUND_CORES) what the workers made of the borders about to be built, by border
 
     def chain_edges_or_fail(self, chain):
         # (a border seeded from the last build keeps those edges in the first pass; a corner moved later remakes it)
+        store = getattr(self, "reuse", None) if _ROUND_FACES else None
         if getattr(self, "_seeding", False) and id(chain) in self._seeded:
+            if store is not None:
+                store.passed(self, chain)
             return
-        super().chain_edges_or_fail(chain)
+        was = None if store is None else store.corners(self, chain)
+        if not (self.ahead and roundcores.put(self, chain)):
+            super().chain_edges_or_fail(chain)
+        if store is not None:
+            store.made(self, chain, was)
 
     def build_face(self, r):
         store = getattr(self, "reuse", None)
@@ -7910,6 +10513,39 @@ class CADAssembler(BRepAssembler):
     def edges_made(self):
         self._seeding = False
         self._edges_made()
+        roundcores.forget(self)
+        if _ROUND_FACES and getattr(self, "reuse", None) is not None:
+            self.reuse.edges_made(self)
+        if _PCURVE_POOL and _PCURVE_KEEP and (_ROUND_FACES or getattr(self, "reuse", None) is None):
+            self._swept_pcurves_ahead()
+
+    def _swept_pcurves_ahead(self):
+        """(EFF_PCURVE_POOL) The curves of all swept faces' edges on their own surfaces that no earlier round drew, drawn in
+        the worker processes before the faces are built one by one; _swept_pcurve finds them kept when a face's turn comes.
+        It makes these surfaces' geom() before their faces' turns, and geom() sets ``exact`` on a turned surface: nothing
+        between here and a face's turn may ask a surface with a geom whether ``exact`` is set."""
+        want, geoms = {}, {}
+        for r, reg in enumerate(self.regions):
+            swept = reg.prim
+            if not hasattr(swept, "pcurve") or r in self.broken_borders or (_ROUND_FACES and r in getattr(self, "_taken", ())):
+                continue
+            for loop in self.rg.region_loops[r]:
+                for cid, _ in loop:
+                    for e in self.rg.chains[cid].edges:
+                        key = _pcurve_key(swept, e)
+                        # (an edge with a placement of its own is left to its face's turn: none has been seen)
+                        if key is None or key[-1] != _UNMOVED or key in want or (key in _cache["pcurve"] and _cache["pcurve"][key][0] is swept):
+                            continue
+                        if id(swept) not in geoms:
+                            try:
+                                geoms[id(swept)] = swept.geom()
+                            except Exception as fault:      # (its face says so at its turn)
+                                faults.caught(fault)
+                                geoms[id(swept)] = None
+                        if geoms[id(swept)] is not None:
+                            want[key] = (swept, e)
+        if len(want) >= PCURVE_POOL_EDGES:
+            _pcurves_in_workers(want)
 
     def _edges_made(self):
         """Fitted curves leaving a corner at a shallow angle can cross their neighbour before any face is
@@ -7962,8 +10598,9 @@ class CADAssembler(BRepAssembler):
                 for rid in (c.left, c.right):
                     if rid >= 0:
                         at.setdefault((c.verts[end], rid), []).append((c, end))
+        kept = getattr(self, "reuse", None) if _ROUND_FACES else None
         for (vi, rid), here in at.items():
-            if len(here) >= 2:
+            if len(here) >= 2 and not (kept is not None and kept.quiet(self, here)):
                 yield vi, rid, here
 
     def _lines_at(self, vi, rid, here):
@@ -8011,7 +10648,9 @@ class CADAssembler(BRepAssembler):
                 got = ck[id(e)] = (e, k)
             if got[1] is None:
                 return None
-            parts.append((got[1], end, first.setdefault(id(c), len(first))))
+            # (DESIGN_FAR_CORNER: and which lines end on one more corner together, see _far_shared)
+            other = (c.verts[-1] if end == 0 else c.verts[0], len(c.edges) == 1) if _FAR_CORNER else None
+            parts.append((got[1], end, first.setdefault(id(c), len(first)), other))
         return (self.V[vi].tobytes(), pk, self.tol, tuple(parts))
 
     def _cross_offsets(self, lines):
@@ -8037,10 +10676,15 @@ class CADAssembler(BRepAssembler):
                 A, B = lines[i], lines[j]
                 if A[0] is B[0] or not (A[3] or B[3]):
                     continue
+                far = _FAR_CORNER and _far_shared(A, B)
                 for i_a, i_b, t, w in hits[i, j]:
                     pa = A[4][i_a] + t * (A[4][i_a + 1] - A[4][i_a])
                     pb = B[4][i_b] + w * (B[4][i_b + 1] - B[4][i_b])
                     if np.linalg.norm(pa - pb) > self.tol:
+                        continue
+                    # (DESIGN_FAR_CORNER: the two end on one more corner, and this is in the last step of both: they
+                    # meet there. That corner's own look sees the same stretch from close by)
+                    if far and i_a == len(A[4]) - 2 and i_b == len(B[4]) - 2:
                         continue
                     for x, line, i_x, f_x in ((i, A, i_a, t), (j, B, i_b, w)):
                         if line[3]:
@@ -8069,6 +10713,9 @@ class CADAssembler(BRepAssembler):
                 _cache["n"]["corner looks made (fitted curves)"] += 1
             else:
                 _cache["n"]["corner looks kept (fitted curves)"] += 1
+                if keptcheck.ON:
+                    lines = self._lines_at(vi, rid, here)
+                    keptcheck.same("corner looks, fitted curves", got, self._fitted_reaches(lines) if lines is not None else [])
             for i, k, reach in got:
                 c = here[i][0]
                 done.setdefault(id(c), [c, 0.0, 0.0])
@@ -8105,6 +10752,9 @@ class CADAssembler(BRepAssembler):
                     _cache["n"]["corner looks made (crossings)"] += 1
                 else:
                     _cache["n"]["corner looks kept (crossings)"] += 1
+                    if keptcheck.ON:
+                        lines = self._lines_at(vi, rid, here)
+                        keptcheck.same("corner looks, crossings", offs, self._cross_offsets(lines) if lines is not None else [])
                 found.append((vi, offs))
         else:
             looks = list(self._edges_at_corners())
@@ -8134,6 +10784,8 @@ class CADAssembler(BRepAssembler):
         for vi, x in moved.items():
             self.V[vi] = x
             self._verts.pop(vi, None)
+        if roundcores.on("borders"):
+            roundcores.borders_ahead(self, [c for c in self.rg.chains if c.verts[0] in moved or c.verts[-1] in moved])
         for c in self.rg.chains:
             if c.verts[0] in moved or c.verts[-1] in moved:
                 self.chain_edges_or_fail(c)
@@ -8178,15 +10830,117 @@ class CADAssembler(BRepAssembler):
             c.verts = v
 
     def build(self, progress=None):
+        if EXTRUDE_REACH:
+            self._extrusions_reach()
         self._seeding = True
         self._unfold_chains()
         self.split_thin_loops()
+        if _EDGE_CROSS and EXACT_EDGES:
+            self.split_at_touching_points()
         if EXACT_EDGES:
             self.solve_corners()
         self.plan_seams()
         if TURN_SNAP:
             self.snap_turn_cuts()
         return super().build(progress)
+
+    def split_at_touching_points(self):
+        """(DESIGN_EDGE_CROSS) Two equal cylinders whose axes cross (a tee or a cross of equal pipes) meet in
+        two half-ellipses, in the planes halfway between the axes, joined at the two points where the surfaces touch
+        (the axes' crossing, out by the radius across both axes). A closed border between them is cut at its mesh points
+        nearest those two, and the two new corners are put on them exactly: each half is then its ellipse
+        (_known_curve), where a curve laid through the mesh stood 2.3 tolerances off both on tee_equal."""
+        rg = self.rg
+        for c in list(rg.chains):
+            if not c.closed or c.left < 0 or c.right < 0 or len(c.verts) < 5:
+                continue
+            prims = self._chain_prims(c)
+            if len(prims) != 2:
+                continue
+            hit = _equal_pipes_touch(prims, 0.01 * self.tol)
+            if hit is None:
+                continue
+            vs = c.verts[:-1]
+            P = self.V[vs]
+            step = float(np.linalg.norm(np.diff(self.V[c.verts], axis=0), axis=1).max())
+            ks = []
+            for t in hit:
+                d = np.linalg.norm(P - t, axis=1)
+                k = int(np.argmin(d))
+                if float(d[k]) > step + CORNER_REACH * self.tol:
+                    break
+                ks.append(k)
+            if len(ks) != 2 or ks[0] == ks[1]:
+                continue
+            if not all(self._touch_held(t) for t in hit):
+                continue
+            rg.rotate_closed_chain(c.id, ks[0])
+            k2 = (ks[1] - ks[0]) % len(vs)
+            if not 0 < k2 < len(vs):
+                continue
+            c.closed = False
+            rg.split_chain(c.id, k2)
+            self.V[vs[ks[0]]] = hit[0]
+            self.V[vs[ks[1]]] = hit[1]
+            self.pipes_split = getattr(self, "pipes_split", 0) + 1
+
+    def _extrusions_reach(self):
+        """(DESIGN_EXTRUDE_REACH) An extruded face's surface reaches every corner its region holds by the time it is built.
+        fit_swept sets an extrusion's range along its direction from the corners it was fitted to, a little past them,
+        but an extrusion measures a point by its profile alone (SweptSurface.distance), so the region can take corners
+        well past that range afterwards, and the face's border then runs beyond its own surface: on a mount three
+         such faces ended 0.36 to 0.49 file units short of corners that lie on the same extrusion continued
+        straight, and the edges' tolerances were raised to cover the gaps. An extrusion is straight,
+        so continuing it is no guess. Each side is widened to the corners past it, with the fit's own margin, only when
+        every one of those corners lies on the surface as well as the region's corners within the old range do; else
+        that side stays as it was, and the log says so. Nothing is touched where no corner lies past the range."""
+        from .sweep import SweptSurface
+
+        groups = {}
+        for r, reg in enumerate(self.regions):
+            prim = reg.prim
+            # A fillet's PipeSurface is a SweptSurface with no motion: it isn't an extrusion
+            if (not isinstance(prim, SweptSurface) or getattr(prim.motion, "kind", None) != "extrusion"
+                    or getattr(prim, "turn_limited", False) or not len(reg.faces)):
+                continue
+            groups.setdefault(id(prim), [prim, []])[1].append(r)
+        widened, refused = 0, []
+        for prim, rs in groups.values():
+            P = self.V[np.unique(self.rg.F[np.concatenate([self.regions[r].faces for r in rs])])]
+            twin = prim.twin if isinstance(getattr(prim, "twin", None), SweptSurface) else None
+            t = prim.motion.to_profile(P)[1]
+            t0, t1 = map(float, prim.t_range)
+            inside = (t >= t0) & (t <= t1)
+            if inside.all() or not inside.any() or not np.isfinite(t).all():
+                continue
+            d = prim.distance(P)
+            bar = float(d[inside].max())
+            span = max(float(t.max() - t.min()), 1e-12)
+            lo, hi = t0, t1
+            for side, past in (("start", t < t0), ("end", t > t1)):
+                if not past.any():
+                    continue
+                worst = float(d[past].max())
+                if worst > bar:
+                    k = int(np.argmax(np.where(past, d, -np.inf)))
+                    refused.append((side, int(past.sum()), worst, bar, P[k]))
+                    continue
+                if side == "start":
+                    lo = float(t[past].min()) - FIT_MARGIN * span
+                else:
+                    hi = float(t[past].max()) + FIT_MARGIN * span
+            if (lo, hi) == (t0, t1):
+                continue
+            for s in (prim, twin) if twin is not None else (prim,):
+                s.t_range = (lo, hi)
+                s._geom = None
+            widened += 1
+        if widened or refused:
+            self.report.log(f"EXTRUDE_REACH {widened} extruded surface(s) widened to the corners their regions hold; "
+                            f"{len(refused)} side(s) left as they were")
+            for side, n, worst, bar, p in refused:
+                self.report.log(f"EXTRUDE_REACH left: {n} corner(s) past its {side}, the worst {worst:.3g} off it against "
+                                f"{bar:.3g} for the corners within its range, at ({p[0]:.4f}, {p[1]:.4f}, {p[2]:.4f})")
 
     def snap_turn_cuts(self):
         """The corners of a cut between two turns of one surface (split_turns)
@@ -8804,6 +11558,11 @@ class CADAssembler(BRepAssembler):
                 alt = self._bounded_face(r, surf, [_reverse_loop(l) for l in nat], reg.sense > 0, tol)
                 if abs(_area(alt) - want) < abs(got - want):
                     face = alt
+                if TORUS_HOLED and reg.kind == "torus" and abs(_area(face) - want) > 0.15 * want:
+                    # (wrong both ways round: the region may be the whole torus less holes, which one loop can't bound)
+                    holed = self._holed_torus_face(r, surf, nat, reg.sense < 0, tol)
+                    if holed is not None:
+                        face = holed
         return face
 
     def region_area(self, r):
@@ -8811,6 +11570,134 @@ class CADAssembler(BRepAssembler):
             T = self.V[self.rg.F]
             self._fa = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
         return float(self._fa[self.regions[r].faces].sum())
+
+    def _holed_torus_face(self, r, surf, nat, reverse, tol):
+        """(DESIGN_TORUS_HOLED) The whole torus less holes, or None when the region isn't that. A region whose every loop
+        goes round neither the axis nor the tube is bounded by loops that each close on the torus, so it is either one
+        patch inside a loop or the torus less them; this is tried only when the face bounded by them has the wrong area
+        both ways round (see _build_face). One loop in one (u, v) rectangle can't bound the torus less it, so the face
+        is the whole torus with its two seams in a window that misses every loop, and each loop is a hole inside it,
+        moved by whole periods into the window and running against the outer wire in (u, v)."""
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_Sewing
+        from OCP.TopAbs import TopAbs_FACE
+        from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+        from OCP.BRepTools import BRepTools_WireExplorer
+        from OCP.gp import gp_Vec2d
+        from OCP.TopAbs import TopAbs_REVERSED
+        fr = self.region_frame(r)
+        loops = self.rg.region_loops[r]
+        want = self.region_area(r)
+        U, Vt = [], []
+        for loop in loops:
+            vs = self.rg.loop_vertices(loop)
+            P = self.V[vs + vs[:1]]
+            au, av = np.unwrap(fr.angle(P)), np.unwrap(self._tube_angle(r, P))
+            if round((au[-1] - au[0]) / (2 * np.pi)) or round((av[-1] - av[0]) / (2 * np.pi)):
+                return None
+            U.append(fr.angle(P)); Vt.append(self._tube_angle(r, P))
+
+        def window(a):
+            a = np.sort(np.mod(np.concatenate(a), 2 * np.pi))
+            g = np.diff(np.r_[a, a[0] + 2 * np.pi])
+            k = int(np.argmax(g))
+            return float(a[k] + g[k] / 2), float(g[k])
+        u0, gu = window(U)
+        v0, gv = window(Vt)
+        if min(gu, gv) < np.radians(5.0):
+            return None                                  # the loops leave no clear line for a seam
+        mf = BRepBuilderAPI_MakeFace(surf, u0, u0 + 2 * np.pi, v0, v0 + 2 * np.pi, 1e-7)
+        if not mf.IsDone():
+            return None
+        # (OpenCascade gives a whole torus's face seam edges only for a window from 0: this one's four edges, two
+        # pairs on one line each, are sewn into the two seams; they are new, no other face has them)
+        sw = BRepBuilderAPI_Sewing(1e-6)
+        sw.Add(mf.Face())
+        sw.Perform()
+        ex = TopExp_Explorer(sw.SewedShape(), TopAbs_FACE)
+        if not ex.More():
+            return None
+        sewn = TopoDS.Face(ex.Current())
+        nseam = 0
+        ex = TopExp_Explorer(sewn, TopAbs_EDGE)
+        while ex.More():
+            nseam += BRep_Tool.IsClosed_s(TopoDS.Edge(ex.Current()), sewn)
+            ex.Next()
+        if nseam != 4:
+            return None
+        # (a sewn shape can't take more wires: a new face on its surface, with its seamed outer wire)
+        from OCP.BRepTools import BRepTools
+        face = TopoDS_Face()
+        self.B.MakeFace(face, BRep_Tool.Surface_s(sewn), 1e-7)
+        outer = BRepTools.OuterWire_s(sewn)
+        self.B.Add(face, outer)
+        # (the window as OpenCascade made it: a window asked for past 2 pi is made a period lower, and the holes are
+        # moved into this one; ring_hole's fine mesh, u0 asked 7.85, made 1.56)
+        u0, _, v0, _ = BRepTools.UVBounds_s(face)
+
+        def uv_area(w):
+            """The signed area a wire's pcurves enclose in (u, v), in its own order and directions."""
+            pts = []
+            we_ = BRepTools_WireExplorer(w, face)
+            while we_.More():
+                c2_ = BRepAdaptor_Curve2d(we_.Current(), face)
+                ts = np.linspace(c2_.FirstParameter(), c2_.LastParameter(), 17)
+                if we_.Current().Orientation() == TopAbs_REVERSED:
+                    ts = ts[::-1]
+                pts.extend((c2_.Value(float(t)).X(), c2_.Value(float(t)).Y()) for t in ts)
+                we_.Next()
+            q = np.asarray(pts)
+            return 0.5 * float(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]))
+        outer_sign = np.sign(uv_area(outer))
+        P2 = 2 * np.pi
+        for loop in nat:
+            w = self.wire_for_loop(loop)
+            exp = TopExp_Explorer(w, TopAbs_EDGE)
+            while exp.More():
+                e = TopoDS.Edge(exp.Current())
+                exp.Next()
+                self.sfe.FixAddPCurve(e, face, False, tol)
+            sfw = ShapeFix_Wire(w, face, tol)
+            sfw.FixShifted()
+            w = sfw.Wire()
+            # the whole wire into the window, by the periods of its first edge's start
+            we = BRepTools_WireExplorer(w, face)
+            first = None
+            while we.More():
+                c2 = BRepAdaptor_Curve2d(we.Current(), face)
+                p = c2.Value(0.5 * (c2.FirstParameter() + c2.LastParameter()))
+                first = (p.X(), p.Y()) if first is None else first
+                we.Next()
+            if first is None:
+                return None
+            du = -P2 * np.floor((first[0] - u0) / P2)
+            dv = -P2 * np.floor((first[1] - v0) / P2)
+            if du or dv:
+                exp = TopExp_Explorer(w, TopAbs_EDGE)
+                seen = []
+                while exp.More():
+                    e = TopoDS.Edge(exp.Current())
+                    exp.Next()
+                    if any(e.IsSame(x) for x in seen):
+                        continue
+                    seen.append(e)
+                    ea = BRepAdaptor_Curve2d(e, face)
+                    f, l = ea.FirstParameter(), ea.LastParameter()
+                    pc = BRep_Tool.CurveOnSurface_s(e, face, f, l)
+                    pc.Translate(gp_Vec2d(float(du), float(dv)))
+                    self.B.UpdateEdge(e, pc, face, BRep_Tool.Tolerance_s(e))
+                    self.B.Range(e, face, f, l)
+            # (a hole runs against the outer wire in (u, v), each set so on its own: the area can't tell, the torus less two
+            # holes the wrong way round has the right area and is invalid, InvalidImbricationOfWires)
+            if np.sign(uv_area(w)) == outer_sign:
+                w = TopoDS.Wire(w.Reversed())
+            self.B.Add(face, w)
+        if reverse:
+            face.Reverse()
+        got = _face_area(face)
+        if abs(got - want) > 0.15 * want:
+            return None
+        self.report.log(f"TORUS_HOLED region {r}: the whole torus less {len(loops)} hole(s), {got:.4g} of {want:.4g} mm2")
+        return face
 
     def _bounded_face(self, r, surf, nat, reverse, tol):
         swept = self.regions[r].prim if hasattr(self.regions[r].prim, "pcurve") else None
@@ -9121,12 +12008,17 @@ class CADAssembler(BRepAssembler):
         elif prim.kind == "torus":
             x = fr.x if fr is not None else self._seam_dir(P, prim.c, prim.d)
             ax3 = gp_Ax3(_pnt(prim.c), _dir(prim.d), _dir(x))
-            surf = Geom_ToroidalSurface(ax3, prim.R, prim.r)
+            # (a torus the shared rule calls horn, R within the file's floor of r, is made with R == r exactly: MMM's
+            # claim solves the coarse horn_boss's at R = 2 - 1.4e-12, and the save's check, strict as OCC's writer is,
+            # made it a B-spline. A spindle beyond the floor stays as fitted, for the save to convert.)
+            ring = ring_radius(prim.R, prim.r, self.horn_floor)
+            R = float(prim.R) if ring is None else ring
+            surf = Geom_ToroidalSurface(ax3, R, prim.r)
             # branch cut for the minor angle: middle of the largest gap
             rel = P - prim.c
             hh = rel @ prim.d
             rho = np.linalg.norm(rel - np.outer(hh, prim.d), axis=1)
-            vv = np.sort(np.arctan2(hh, rho - prim.R))
+            vv = np.sort(np.arctan2(hh, rho - R))
             gaps = np.diff(np.r_[vv, vv[0] + 2 * np.pi])
             k = int(np.argmax(gaps))
             sp = {"vcut": float(vv[k] + gaps[k] / 2 - 2 * np.pi)}
@@ -9161,6 +12053,8 @@ BAND_RIM_SHARE = 0.1    # a chain is a rim only if at least this share of its lo
 # _find_fillets); MMM_SWEEPS=0 turns them off
 import os as _os
 
+EXTRUDE_REACH = _os.environ.get("DESIGN_EXTRUDE_REACH", "0") == "1"   # (off until adopted) see CADAssembler._extrusions_reach
+FIT_MARGIN = 0.05       # share of the corners' span an extrusion's range reaches past them: fit_swept's own margin
 FIND_SWEEPS = _os.environ.get("MMM_SWEEPS") != "0"
 POOLING = _os.environ.get("MMM_POOL") != "0"     # pieces of one surface are pooled (_pool_pieces)
 POOL_FREEFORM = _os.environ.get("MMM_POOL_FREEFORM") != "0"   # tiles no simple surface holds become one freeform cell
@@ -9171,7 +12065,7 @@ POOL_FREEFORM = _os.environ.get("MMM_POOL_FREEFORM") != "0"   # tiles no simple 
 # is undone: one 0.05 mm wide got triangles at the origin in a slicer's
 # mesher (OpenCASCADE at 0.003 mm, angle 0.5)
 STRAIGHTEN = _os.environ.get("MMM_STRAIGHTEN") != "0"
-_PLURAL = {"plane": "planes", "cylinder": "cylinders", "cone": "cones", "sphere": "spheres", "torus": "tori", "freeform": "freeform patches"}
+_PLURAL = {"plane": "planes", "cylinder": "cylinders", "cone": "cones", "sphere": "spheres", "torus": "tori", "freeform": "freeform patches", "thread face": "thread faces"}
 
 
 def _pcurve_gap(edge, pc, swept, n=40):
@@ -9253,6 +12147,21 @@ def _thread_corners(prims):
     return out
 
 
+def _cuts_thread(prims, reach):
+    """(DESIGN_THREAD_LOOK) Whether a border is a thread's own: between two pieces of it, or between a piece and a plane square to its
+    axis or a cylinder round it (within reach, how far a corner may move)."""
+    if len(prims) != 2:
+        return False
+    if _thread_corners(prims):
+        return True
+    for a, b in (prims, prims[::-1]):
+        h = getattr(getattr(a, "model", None), "thread", None)
+        d = getattr(b, "n" if b.kind == "plane" else "d", None)
+        if h is not None and b.kind in ("plane", "cylinder") and d is not None and abs(float(np.dot(d, h.d))) > np.cos(np.radians(EDGE_TANGENT_DEG)):
+            return b.kind == "plane" or float(np.linalg.norm(np.cross(np.asarray(b.a) - h.a, h.d))) <= reach
+    return False
+
+
 def _helix_between(prims, P, reach):
     """The helix two pieces of one thread's profile meet in, as a curve from the chain P's first corner to its last: the
     thread knows this line exactly, and a curve fitted to the mesh's corners can only come near it. A long thread's border
@@ -9302,14 +12211,279 @@ def _helix_between(prims, P, reach):
         return None
 
 
-def _known_curve(prims, P):
+def _touch_point(prims, lim):
+    """The one point where two of these cylinders touch (their axes, not parallel, pass at r1 + r2 or
+    |r1 - r2| apart: the point is on their common perpendicular), when it lies within lim of every surface; else None."""
+    cyl = [q for q in prims if q.kind == "cylinder"]
+    for i in range(len(cyl)):
+        for j in range(i + 1, len(cyl)):
+            a, b = cyl[i], cyl[j]
+            m = np.cross(a.d, b.d)
+            sm = float(np.linalg.norm(m))
+            if sm < 1e-6:
+                continue
+            m = m / sm
+            dist = float((b.a - a.a) @ m)
+            for gap in (a.r + b.r, abs(a.r - b.r)):
+                if gap <= lim or abs(abs(dist) - gap) > lim:
+                    continue
+                st = np.linalg.lstsq(np.c_[a.d, -b.d], (b.a - a.a) - dist * m, rcond=None)[0]
+                ca = a.a + st[0] * a.d
+                # (outside each other the point is a.r towards b; one inside the other, a.r away from or towards it)
+                sg = 1.0 if dist > 0 else -1.0
+                cands = [ca + sg * a.r * m, ca - sg * a.r * m]
+                for t in cands:
+                    if all(abs(float(np.ravel(q.distance(t[None]))[0])) <= lim for q in prims):
+                        return t
+    return None
+
+
+def _equal_pipes_touch(prims, lim):
+    """The two points where two equal cylinders whose axes cross touch, or None for any other pair.
+    lim: how far the radii may differ and the axes pass each other, the most the half-ellipses may then stand off the
+    two surfaces (the callers give a hundredth of the build tolerance; a fit leaves its axes 1e-7 apart on tee_equal fine)."""
+    a, b = prims
+    if a.kind != "cylinder" or b.kind != "cylinder" or abs(a.r - b.r) > lim:
+        return None
+    m = np.cross(a.d, b.d)
+    sm = float(np.linalg.norm(m))
+    if sm < 1e-6:
+        return None
+    m = m / sm
+    # (the axes cross: their common perpendicular has no length)
+    if abs(float((b.a - a.a) @ m)) > lim:
+        return None
+    # (where they cross: a.a + s a.d = b.a + t b.d, least squares)
+    A = np.c_[a.d, -b.d]
+    st = np.linalg.lstsq(A, b.a - a.a, rcond=None)[0]
+    o = a.a + st[0] * a.d
+    return [o + a.r * m, o - a.r * m]
+
+
+def _equal_pipes_ellipse(prims, P, lim):
+    """The half-ellipse two equal cylinders whose axes cross meet in, in whichever of the two planes halfway between the
+    axes the border's middle lies on: ("ellipse", centre, normal, major direction, major, minor)."""
+    hit = _equal_pipes_touch(prims, lim)
+    if hit is None:
+        return None
+    a, b = prims
+    o = 0.5 * (hit[0] + hit[1])
+    m = np.cross(a.d, b.d)
+    m = m / np.linalg.norm(m)
+    mid = P[len(P) // 2] - o
+    best = None
+    for sg in (1.0, -1.0):
+        n = a.d - sg * b.d
+        n = n / np.linalg.norm(n)
+        w = np.cross(n, m)
+        major = float(a.r / np.sqrt(max(1.0 - float(w @ a.d) ** 2, 1e-12)))
+        off = abs(float(mid @ n))
+        if best is None or off < best[0]:
+            best = (off, ("ellipse", o, n, w, major, float(a.r)))
+    return best[1]
+
+
+CIRCLE_HOLD_POINTS = 64     # points round a candidate circle at which its standing off two surfaces is measured (a tilt or an
+                            # offset moves it by a sinusoid of the angle: 64 points read its peak to 0.12 %)
+
+
+def _circle_off(circle, prims):
+    """(the ellipse rule) The farthest a circle stands off either surface, at CIRCLE_HOLD_POINTS points round it: for a
+    plane and a cylinder whose axis leans off the plane's normal by an angle, r sin(angle)."""
+    _, c, n, r = circle
+    n = np.asarray(n, dtype=np.float64) / np.linalg.norm(n)
+    e1 = np.cross(n, [1.0, 0.0, 0.0] if abs(n[0]) < 0.9 else [0.0, 1.0, 0.0])
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(n, e1)
+    t = np.linspace(0.0, 2 * np.pi, CIRCLE_HOLD_POINTS, endpoint=False)
+    Q = np.asarray(c, dtype=np.float64) + r * (np.outer(np.cos(t), e1) + np.outer(np.sin(t), e2))
+    return max(_off_both(q, prims) for q in Q)
+
+
+_NEAR_AXIS_ACTS = []    # (the ellipse rule) circles past the file's limit since the last log: (what, pair, radius, standoff, limit)
+
+
+class _LazyCorners:
+    """(the ellipse rule) Two regions' mesh corners, read only when iterated: most borders never need them."""
+
+    def __init__(self, asm, regions):
+        self.asm, self.regions = asm, regions
+
+    def __iter__(self):
+        for r in self.regions:
+            yield self.asm.V[np.unique(np.asarray(self.asm.rg.F)[np.asarray(r.faces)])]
+
+
+def _circle_holds(circle, prims, held):
+    """Whether a circle stands within held of both surfaces all the way round: then the two meet in it as
+    far as the border is held to, whatever a fixed figure on their directions said. The nut of test part 11
+    (a CAD export): its end planes and 60-degree chamfer cones, coaxial as drawn, came out of the fits 1e-12 to 3e-8 off
+    parallel in cosine, short of the old 1 - 1e-12; the ellipse made instead was a near-circle whose minor came out over
+    its major on 4 of 12, which OCC refuses, and both end planes failed."""
+    if held is None:
+        return False
+    _, c, n, r = circle
+    n = np.asarray(n, dtype=np.float64) / np.linalg.norm(n)
+    e1 = np.cross(n, [1.0, 0.0, 0.0] if abs(n[0]) < 0.9 else [0.0, 1.0, 0.0])
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(n, e1)
+    t = np.linspace(0.0, 2 * np.pi, CIRCLE_HOLD_POINTS, endpoint=False)
+    Q = np.asarray(c, dtype=np.float64) + r * (np.outer(np.cos(t), e1) + np.outer(np.sin(t), e2))
+    return all(_off_both(q, prims) <= held for q in Q)
+
+
+_OWN_UNKNOWNS = {"plane": 3, "cylinder": 5, "cone": 6}  # what a surface's own fit settles; a surface with no more corners can't say
+
+
+def _axis_frame(d):
+    d = np.asarray(d, dtype=np.float64) / np.linalg.norm(d)
+    e1 = np.cross(d, [1.0, 0.0, 0.0] if abs(d[0]) < 0.9 else [0.0, 1.0, 0.0])
+    e1 /= np.linalg.norm(e1)
+    return d, e1, np.cross(d, e1)
+
+
+def _revolved_on_direction(prim, C, d):
+    """(the ellipse rule's corner test) The farthest corner C stands off prim (a cylinder or a cone) fitted again with its
+    axis turned to direction d: its axis's place across d and its radius (and a cone's slope) by least squares, from its own
+    fit. Gauss-Newton on the radial gap; a cone's gap is taken square to its side."""
+    d, e1, e2 = _axis_frame(d)
+    if float(prim.d @ d) < 0:
+        d, e2 = -d, -e2
+    q = np.c_[C @ e1, C @ e2]
+    z = C @ d
+    own = prim.a if prim.kind == "cylinder" else prim.apex
+    cx, cy = float(own @ e1), float(own @ e2)
+    if prim.kind == "cylinder":
+        x = np.array([cx, cy, float(prim.r)])
+    else:
+        k = float(np.tan(prim.alpha))
+        x = np.array([cx, cy, k, -k * float(own @ d)])
+    for _ in range(20):
+        w = q - x[:2]
+        rho = np.maximum(np.linalg.norm(w, axis=1), 1e-300)
+        res = rho - (x[2] if prim.kind == "cylinder" else x[2] * z + x[3])
+        J = [-w[:, 0] / rho, -w[:, 1] / rho]
+        J += [-np.ones_like(z)] if prim.kind == "cylinder" else [-z, -np.ones_like(z)]
+        step = np.linalg.lstsq(np.column_stack(J), -res, rcond=None)[0]
+        x = x + step
+        if float(np.abs(step).max()) <= 1e-15 * (1.0 + float(np.abs(x).max())):
+            break
+    w = q - x[:2]
+    rho = np.linalg.norm(w, axis=1)
+    if prim.kind == "cylinder":
+        return float(np.abs(rho - x[2]).max())
+    return float((np.abs(rho - x[2] * z - x[3]) / np.sqrt(1.0 + x[2] * x[2])).max())
+
+
+def _revolved_on_line(prim, C, a, d):
+    """(the ellipse rule's corner test) The farthest corner C stands off prim (a cylinder or a cone) fitted again on the line
+    through a along d: only its radius (a cone's slope and place along the line too), by least squares."""
+    d, e1, e2 = _axis_frame(d)
+    rel = C - np.asarray(a, dtype=np.float64)
+    z = rel @ d
+    rho = np.linalg.norm(rel - np.outer(z, d), axis=1)
+    if prim.kind == "cylinder":
+        return float(np.abs(rho - rho.mean()).max())
+    k, m = np.linalg.lstsq(np.c_[z, np.ones_like(z)], rho, rcond=None)[0]
+    return float((np.abs(rho - k * z - m) / np.sqrt(1.0 + k * k)).max())
+
+
+def _on_one_axis(prims, corners, limit):
+    """(the ellipse rule) Whether the file shows a pair of surfaces nearly on one axis to be on one: their
+    corners are fitted again on one shared axis (for a plane, the axis square to it), each way round, and the pair is taken
+    as on one axis when the corners of both still stand as near as on their own two fits, within the file's limit. True: on
+    one axis (the circle stands); False: the lean is in the file (the exact curve); None: a surface held by too few corners to
+    say, or a pair this doesn't read (the circle stands, as before the rule). The test part 3 (a FreeCAD export) refused a
+    cylinder-cone circle of radius 1.7 that stood 0.0056 off the fitted surfaces' crossing, 184 times the file's limit:
+    the fits' axis error, not a lean, and the exact curve brought back a cone face of negative area. test part 7's hole
+    leans in the file: squared to the plate, its corners stood up to 49 times the limit farther off."""
+    if corners is None or limit is None:
+        return None
+    a, b = prims
+    Ca, Cb = (np.asarray(c, dtype=np.float64) for c in corners)
+    if a.kind not in _OWN_UNKNOWNS or b.kind not in _OWN_UNKNOWNS or a.kind == b.kind:
+        return None
+    if len(Ca) <= _OWN_UNKNOWNS[a.kind] or len(Cb) <= _OWN_UNKNOWNS[b.kind]:
+        return None
+    own = (float(a.distance(Ca).max()), float(b.distance(Cb).max()))
+    if a.kind == "plane" or b.kind == "plane":
+        swap = b.kind == "plane"
+        pl, rv = (b, a) if swap else (a, b)
+        Cp, Cr = (Cb, Ca) if swap else (Ca, Cb)
+        op, orv = (own[1], own[0]) if swap else own
+        # (the revolved surface turned square to the plane; or the plane turned square to the revolved surface's axis)
+        ways = [(op, _revolved_on_direction(rv, Cr, pl.n))]
+        h = Cp @ rv.d
+        ways.append((float(np.abs(h - h.mean()).max()), orv))
+        verdict = any(p <= op + limit and r <= orv + limit for p, r in ways)
+        _AXIS_READINGS.append((f"{pl.kind} {len(Cp)}, {rv.kind} {len(Cr)}", (op, orv), ways, limit, verdict))
+        return verdict
+    cy, co = (a, b) if a.kind == "cylinder" else (b, a)
+    Cc, Co = (Ca, Cb) if a.kind == "cylinder" else (Cb, Ca)
+    ocy, oco = (own[0], own[1]) if a.kind == "cylinder" else (own[1], own[0])
+    # (the cone put on the cylinder's axis; or the cylinder on the cone's)
+    ways = [(ocy, _revolved_on_line(co, Co, cy.a, cy.d)), (_revolved_on_line(cy, Cc, co.apex, co.d), oco)]
+    verdict = any(c <= ocy + limit and o <= oco + limit for c, o in ways)
+    _AXIS_READINGS.append((f"cylinder {len(Cc)}, cone {len(Co)}", (ocy, oco), ways, limit, verdict))
+    return verdict
+
+
+_AXIS_READINGS = []     # (the ellipse rule) each corner test since the last log: (corners per surface, own worsts, ways, limit, verdict)
+AXIS_READINGS_SAID = 12     # (a log's length, not a limit on any decision) at most this many corner tests written out per build
+
+
+def _known_curve(prims, P, held=None, strict=None, corners=None, back=False, acted=None):
     """The curve two surfaces meet in where that is a circle or an ellipse with known axes:
     ("circle", centre, normal, radius) or ("ellipse", centre, normal, major direction, major, minor);
-    None for any other pair. P: points of the border, for choosing between a torus's two circles."""
+    None for any other pair. P: points of the border, for choosing between a torus's two circles. held: what the border
+    is held to; with DESIGN_EDGE_CROSS, a pair (nearly) on one axis meets in the circle when it holds within that
+    (_circle_holds), not by a fixed figure on the directions. strict (the ellipse rule): the
+    circle stands in for the exact curve only where it also holds within the file's own limit; past it the exact curve
+    is taken (the ellipse, for a plane and a cylinder or cone), else none. test part 7: a hole's axis 0.33 degrees off
+    the plate's normal laid the circle r sin 0.33 = 0.0029 off the plate, 24 times the file's strict limit, within the
+    border's tolerance. corners (the two surfaces' own mesh corners, in prims' order) decide it (_on_one_axis): the circle
+    is refused only where they show the lean; back: a border whose face the rule's choice left with a negative area goes
+    back to the circle held as before the rule (no in-plane circle either); acted: a list each act of the rule is put on."""
     a, b = prims
     if a.kind != "plane" and b.kind == "plane":
         a, b = b, a
     square = 1.0 - 1e-12
+    if back:
+        strict = None
+    lean = []
+
+    def holds(circle):
+        if not _circle_holds(circle, prims, held):
+            return False
+        if strict is None:
+            return True
+        off = _circle_off(circle, prims)
+        if off <= strict:
+            return True
+        if not lean:
+            lean.append(_on_one_axis(prims, corners, strict))
+        if lean[0] is not False:
+            # (on one axis by the corners, or they can't say: the circle stands)
+            _NEAR_AXIS_ACTS.append(("kept on one axis" if lean[0] else "kept, too few corners", f"{a.kind}-{b.kind}",
+                                    float(circle[3]), float(off), float(strict)))
+            return True
+        _NEAR_AXIS_ACTS.append(("refused", f"{a.kind}-{b.kind}", float(circle[3]), float(off), float(strict)))
+        if acted is not None:
+            acted.append("refused")
+        return False
+
+    def in_plane(ellipse):
+        # (the ellipse rule's other half, an exact ellipse whose axes differ by less than the file's limit is
+        # saved as the circle in its plane, on the plane exactly and within half that difference of the other surface; test part 11
+        # 's coaxial chamfer cones, fitted a hair off one axis, gave near-circles OCC refused when minor > major)
+        if ellipse is None or strict is None or ellipse[0] != "ellipse":
+            return ellipse
+        _, c_, n_, _, major, minor = ellipse
+        if abs(major - minor) <= strict:
+            if acted is not None:
+                acted.append("in plane")
+            return "circle", c_, n_, 0.5 * (major + minor)
+        return ellipse
     if a.kind == "plane":
         n = a.n
         if b.kind == "cylinder":
@@ -9318,41 +12492,109 @@ def _known_curve(prims, P):
                 return None     # (lines, which a chord tests for)
             h = float((a.origin - b.a) @ n) / c
             centre = b.a + h * b.d
-            if abs(c) >= square:
+            if abs(c) >= square and not _EDGE_CROSS:
+                return "circle", centre, b.d, float(b.r)
+            if _EDGE_CROSS and holds(("circle", centre, b.d, float(b.r))):
                 return "circle", centre, b.d, float(b.r)
             x = b.d - c * n
             x = x / np.linalg.norm(x)
-            return "ellipse", centre, n, x, float(b.r) / abs(c), float(b.r)
-        if b.kind == "cone" and abs(float(n @ b.d)) >= square:
-            h = float((a.origin - b.apex) @ n) / float(n @ b.d)
-            if h <= 0:
-                return None
-            return "circle", b.apex + h * b.d, b.d, float(h * np.tan(b.alpha))
+            return in_plane(("ellipse", centre, n, x, float(b.r) / abs(c), float(b.r)))
+        if b.kind == "cone":
+            cn = float(n @ b.d)
+            circle = None
+            if abs(cn) > 0:
+                h = float((a.origin - b.apex) @ n) / cn
+                circle = None if h <= 0 else ("circle", b.apex + h * b.d, b.d, float(h * np.tan(b.alpha)))
+            if not _EDGE_CROSS:
+                if abs(cn) >= square:
+                    return circle
+            elif circle is not None and holds(circle):
+                return circle
+        if _EDGE_CROSS and b.kind == "cone":
+            return in_plane(_plane_cone_ellipse(a, b))
         if b.kind == "sphere":
             s = float((a.origin - b.c) @ n)
             if abs(s) >= b.r:
                 return None
             return "circle", b.c + s * n, n, float(np.sqrt(b.r * b.r - s * s))
-        if b.kind == "torus" and abs(float(n @ b.d)) >= square:
+        if b.kind == "torus" and (abs(float(n @ b.d)) >= square or _EDGE_CROSS):
             s = float((a.origin - b.c) @ b.d)
             if abs(s) >= b.r:
                 return None
             rel = P[0] - b.c
             rho = float(np.linalg.norm(rel - (rel @ b.d) * b.d))
             w = float(np.sqrt(b.r * b.r - s * s))
-            return "circle", b.c + s * b.d, b.d, float(min((b.R + w, b.R - w), key=lambda v: abs(v - rho)))
+            circle = ("circle", b.c + s * b.d, b.d, float(min((b.R + w, b.R - w), key=lambda v: abs(v - rho))))
+            if not _EDGE_CROSS:
+                return circle
+            return circle if holds(circle) else None
         return None
+    if _EDGE_CROSS and {a.kind, b.kind} == {"cylinder", "sphere"}:
+        # (a cylinder whose axis runs through a sphere's centre meets it in two circles; the border's
+        # points choose which)
+        cy, sp = (a, b) if a.kind == "cylinder" else (b, a)
+        off = sp.c - cy.a
+        h0 = float(off @ cy.d)
+        if cy.r >= sp.r:
+            return None
+        w = float(np.sqrt(sp.r * sp.r - cy.r * cy.r))
+        base = cy.a + h0 * cy.d
+        side = 1.0 if float((P[0] - base) @ cy.d) >= 0 else -1.0
+        circle = ("circle", base + side * w * cy.d, cy.d, float(cy.r))
+        # (the axis through the centre as far as the circle holds on both, not to a fixed 1e-9)
+        return circle if holds(circle) else None
     if {a.kind, b.kind} == {"cylinder", "cone"}:
         cy, co = (a, b) if a.kind == "cylinder" else (b, a)
-        if abs(float(cy.d @ co.d)) < square:
-            return None
-        off = co.apex - cy.a
-        off = off - float(off @ cy.d) * cy.d
-        if float(np.linalg.norm(off)) > 1e-9:
-            return None
+        if not _EDGE_CROSS:
+            if abs(float(cy.d @ co.d)) < square:
+                return None
+            off = co.apex - cy.a
+            off = off - float(off @ cy.d) * cy.d
+            if float(np.linalg.norm(off)) > 1e-9:
+                return None
         h = cy.r / np.tan(co.alpha)
-        return "circle", co.apex + h * co.d, cy.d, float(cy.r)
+        circle = ("circle", co.apex + h * co.d, cy.d, float(cy.r))
+        if _EDGE_CROSS:
+            # (on one axis as far as the circle, on the cone at the cylinder's radius, holds on both: not by fixed figures)
+            if not holds(("circle", co.apex + h * co.d, co.d, float(cy.r))):
+                return None
+            return "circle", co.apex + h * co.d, co.d, float(cy.r)
+        return circle
     return None
+
+
+def _plane_cone_ellipse(pl, co):
+    """The ellipse a plane slanting across a cone's axis cuts from it: ("ellipse", centre, normal, major
+    direction, major, minor), None where the plane cuts no closed curve from the cone's one side (a parabola or hyperbola,
+    or the apex's side). Its major axis runs between the plane's crossings of the two lines of the cone in the plane of the
+    axis and the plane's normal; the minor is the half chord, across that plane, of the cone's circle through the centre.
+    On test part 12 a 7.5 deg cone cut by a plane at 67.6 deg to its axis was a fitted circle standing 2.9 L off."""
+    n = pl.n / np.linalg.norm(pl.n)
+    d = co.d / np.linalg.norm(co.d)
+    c = float(n @ d)
+    if c < 0:
+        n, c = -n, -c
+    s = float(np.sqrt(max(0.0, 1.0 - c * c)))
+    if s <= 1e-9:
+        return None
+    w = (n - c * d) / s
+    ca, sa = float(np.cos(co.alpha)), float(np.sin(co.alpha))
+    hA = float(n @ (pl.origin - co.apex))
+    den = (c * ca + s * sa, c * ca - s * sa)
+    if hA <= 0 or min(den) <= 1e-9:
+        return None
+    V = [co.apex + (hA / k) * (ca * d + sg * sa * w) for k, sg in zip(den, (1.0, -1.0))]
+    centre = 0.5 * (V[0] + V[1])
+    x = V[0] - V[1]
+    major = 0.5 * float(np.linalg.norm(x))
+    x = x / (2 * major)
+    rel = centre - co.apex
+    h = float(rel @ d)
+    rho = h * np.tan(co.alpha)
+    delta = float(np.linalg.norm(rel - h * d))
+    if h <= 0 or rho <= delta:
+        return None
+    return "ellipse", centre, n, x, major, float(np.sqrt(rho * rho - delta * delta))
 
 
 def _curve_gap(known, P):
@@ -9388,6 +12630,21 @@ def _crossings_beside(A, QA, B, QB, tol, hits=None):
     return out
 
 
+_FAR_CORNER = _os.environ.get("DESIGN_FAR_CORNER", "0") == "1"   # (2026-12-10; off until measured and adopted)
+
+
+def _far_shared(A, B):
+    """Whether two borders leaving a corner (lines of _lines_at) end on one more corner together, each as a single edge, so
+    each line's last point is that corner. The curves' own ends stand a hair apart there (test part 2 bottom: 8e-7), and
+    in the look's tangent plane their last steps then cross just short of it: the hyperbola where a cone meets a wall
+    and the cone's rim, 5.340282 of 5.340287 along, read as a crossing, and the whole exact curve went back to the
+    mesh's four lines, 1.8e-2 off the cone."""
+    ca, cb = A[0], B[0]
+    if len(ca.edges) != 1 or len(cb.edges) != 1:
+        return False
+    return (ca.verts[-1] if A[1] == 0 else ca.verts[0]) == (cb.verts[-1] if B[1] == 0 else cb.verts[0])
+
+
 def _pair_crossings(lines, keep):
     """_line_crossings of each pair (i, j), i < j, of a corner's lines that keep(A, B) passes: {(i, j): crossings}.
     Every such pair of equally long lines is worked out at once, with the same arithmetic element by element, so the
@@ -9420,6 +12677,8 @@ class _LazyCrossings:
 
     def __getitem__(self, ij):
         i, j = ij
+        if roundcores.on("looks") and roundcores.apart(self.lines[i][2], self.lines[j][2]):
+            return []
         return _line_crossings(self.lines[i][2], self.lines[j][2])
 
 
@@ -9472,6 +12731,8 @@ def _foot(prim, x):
         key = (id(g), x.dtype.str, x.shape, x.tobytes())
         got = _FEET.get(key)
         if got is not None and got[0] is g:
+            if keptcheck.ON:
+                keptcheck.same("feet on freeform surfaces", None if got[1] is None else got[1:], _foot_free(g, x))
             return None if got[1] is None else (got[1].copy(), got[2].copy())
         r = _foot_free(g, x)
         if len(_FEET) > FEET_KEPT:
@@ -9504,7 +12765,148 @@ def _foot_free(g, x):
     return np.array([P.X(), P.Y(), P.Z()]), n / L
 
 
-def _meet(x0, prims, reach, iters=6):
+def _xyz(p):
+    return np.array([p.X(), p.Y(), p.Z()])
+
+
+def _keeps_corners(curve, C, tol):
+    """Whether every one of the mesh's own corners C between a border's ends stands within tol of the
+    laid curve. The corners on a border are the border the mesh shows; where the fits' meeting line stands further from
+    them, the laid curve would leave that border, and the border keeps its usual fit to the corners. (This does not say
+    which side is off: not every generator puts its corners on the designed surfaces. OpenSCAD's threads.scad circumscribes
+    its polygon, so its crest corners stand outside the designed cylinder.) On test part 6 (OpenSCAD, coarse) the thread's
+    swept fit crossed the crest cylinder (fitted at r 10.019 through those corners) 1.3 to 2.8 L from the border's corners
+    along six whole turns; laid there, the thread face strayed from its triangles in the next round and the part went to
+    flat faces."""
+    if len(C) == 0:
+        return True
+    a, b = curve.FirstParameter(), curve.LastParameter()
+    S = np.array([_xyz(curve.Value(float(t))) for t in np.linspace(a, b, max(64, 8 * len(C)))])
+    seg = np.diff(S, axis=0)
+    L2 = np.maximum((seg * seg).sum(1), 1e-30)
+    for q in np.asarray(C, dtype=np.float64):
+        t = np.clip(((q - S[:-1]) * seg).sum(1) / L2, 0.0, 1.0)
+        if float(np.linalg.norm(S[:-1] + t[:, None] * seg - q, axis=1).min()) > tol:
+            return False
+    return True
+
+
+def _along_polyline(P, n):
+    """n points evenly along a polyline by length, its ends kept."""
+    s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+    t = np.linspace(0.0, s[-1], n)
+    return np.column_stack([np.interp(t, s, P[:, k]) for k in range(3)])
+
+
+def _off_both(x, prims):
+    """How far x stands off the farther of its surfaces (infinite where one can't tell)."""
+    worst = 0.0
+    for q in prims:
+        f = _foot(q, np.asarray(x, dtype=np.float64))
+        if f is None:
+            return np.inf
+        worst = max(worst, float(np.linalg.norm(f[0] - x)))
+    return worst
+
+
+_SEEDED_FOOT = _os.environ.get("EFF_SEEDED_FOOT", "1") == "1"   # (2026-12-15) speed only: 3c's measures bound a freeform foot from a seed first
+_SIMPLE_KINDS = ("plane", "cylinder", "sphere", "torus", "cone")
+
+
+def _off_bounds(S, prims):
+    """(EFF_SEEDED_FOOT) For each point of S, in order along a curve, a bound no nearer than _off_both: on
+    a simple surface its foot itself; on a freeform one the distance to a point of the surface found from a seed, which no
+    foot can be farther than. The test part 4's thread faces (build._thread_surface: about 1,170 spans along the helix)
+    took 9 ms a foot by the whole search, 1,110 s of 3c's time on one build (
+    2026-12-15). The seed is the thread model's own (U, s) where the face is a thread's (the surface's parameters are
+    the model's), else the previous point's. Infinite where a surface can't tell, as _off_both."""
+    from OCP.gp import gp_Pnt2d
+
+    S = np.asarray(S, dtype=np.float64)
+    ub = np.zeros(len(S))
+    for q in prims:
+        if q.kind in _SIMPLE_KINDS or not hasattr(q, "geom"):
+            d = np.empty(len(S))
+            for i, x in enumerate(S):
+                f = _foot(q, x)
+                d[i] = np.inf if f is None else float(np.linalg.norm(f[0] - x))
+            ub = np.maximum(ub, d)
+            continue
+        g = q.geom()
+        sa = _FOOTERS.get(id(g))
+        if sa is None or sa[1] is not g:
+            if len(_FOOTERS) > FOOTERS_KEPT:
+                _FOOTERS.clear()
+            from OCP.ShapeAnalysis import ShapeAnalysis_Surface
+            sa = _FOOTERS[id(g)] = (ShapeAnalysis_Surface(g), g)
+        u0, u1, v0, v1 = g.Bounds()
+        m = getattr(q, "model", None)
+        seeds = None
+        if getattr(m, "kind", None) == "thread" and hasattr(m, "place") and hasattr(m, "thread"):
+            try:
+                sv, _, U = m.place(S)
+                seeds = np.c_[np.clip(U, u0, u1), np.clip(sv, v0, v1)]
+            except Exception as fault:
+                faults.caught(fault)
+                seeds = None
+        d = np.empty(len(S))
+        prev = None
+        for i, x in enumerate(S):
+            try:
+                P = _pnt(x)
+                if seeds is not None:
+                    uv = sa[0].NextValueOfUV(gp_Pnt2d(float(seeds[i, 0]), float(seeds[i, 1])), P, 1e-7)
+                elif prev is not None:
+                    uv = sa[0].NextValueOfUV(prev, P, 1e-7)
+                else:
+                    uv = sa[0].ValueOfUV(P, 1e-7)
+                prev = uv
+                d[i] = g.Value(uv.X(), uv.Y()).Distance(P)
+            except Exception as fault:
+                faults.caught(fault)
+                d[i] = np.inf
+        ub = np.maximum(ub, d)
+    return ub
+
+
+def _off_max(S, prims, ub):
+    """(EFF_SEEDED_FOOT) The largest _off_both over S, the same to the bit, from the bounds ub: points
+    measured whole in order of their bounds, until no bound left is over the largest found."""
+    best = -np.inf
+    for i in np.argsort(-ub, kind="stable"):
+        if ub[i] <= best:
+            break
+        best = max(best, _off_both(S[i], prims))
+    return best
+
+
+def _laid_point(x0, prims, reach, tol, along=None, touching=None):
+    """Where two surfaces meet nearest x0: on both where they cross (_meet), else the middle of their
+    nearest points, where each stands half their separation off (near-tangent fits of a junction the designer drew
+    tangent). That middle is kept in the plane across the border at x0 (along: the border's direction there): near a
+    tangent the surfaces' nearest points slide along their meeting line, and a point carried past its neighbour made
+    the border double back (test part 2 obj_4: 42 of 56 borders refused). None when it is more than reach from x0."""
+    x0 = np.asarray(x0, dtype=np.float64)
+    x = _meet(x0, prims, reach, touching=touching)
+    if x is not None and _off_both(x, prims) <= 0.01 * tol:
+        return x
+    if along is not None:
+        n = float(np.linalg.norm(along))
+        along = along / n if n > 0 else None
+    x = x0.copy()
+    for _ in range(LAY_ITERS):
+        f = [_foot(q, x) for q in prims]
+        if f[0] is None or f[1] is None:
+            return None
+        x = 0.5 * (f[0][0] + f[1][0])
+        if along is not None:
+            x = x - float((x - x0) @ along) * along
+    if not np.isfinite(x).all() or float(np.linalg.norm(x - x0)) > reach:
+        return None
+    return x
+
+
+def _meet(x0, prims, reach, iters=6, touching=None):
     """The point nearest x0 that lies on all the surfaces, by least-norm Gauss-Newton steps: only
     the directions the surfaces pin down are moved along, so nearly tangent surfaces don't throw
     the point far along their meeting line. None when it's more than reach away, however little
@@ -9533,7 +12935,7 @@ def _meet(x0, prims, reach, iters=6):
                         break
                     continue
             # (surfaces touching smoothly say nothing across their line of contact: the line does)
-            for t, s in contact_rows(prims, x):
+            for t, s in contact_rows(prims, x, touching):
                 A.append(t)
                 b.append(s)
             A, b = np.array(A), np.array(b)
@@ -9548,12 +12950,12 @@ def _meet(x0, prims, reach, iters=6):
     return None
 
 
-def _densify(P, prims, reach):
+def _densify(P, prims, reach, touching=None):
     """The points of a border, with one more on both surfaces between each two, so a border the
     mesh crosses in one or two steps still shows whether it's straight. Ends stay."""
     out = [P[0]]
     for a, b in zip(P[:-1], P[1:]):
-        m = _meet((a + b) / 2, prims, reach)
+        m = _meet((a + b) / 2, prims, reach, touching=touching)
         if m is not None:
             out.append(m)
         out.append(b)
@@ -9699,6 +13101,31 @@ class _SurfAdapter:
 
     def distance(self, P):
         return self.reg.prim.distance(np.asarray(P))
+
+
+_ROUND_ENDS = _os.environ.get("DESIGN_ROUND_ENDS", "0") == "1"      # the rim of a coarse round is its circle (2026-12-30, off by default)
+
+
+def _past_own_chords(S, ts, P, ang, r):
+    """(DESIGN_ROUND_ENDS) How far points S of a circle, at the angles ts, stand past the mesh's path P, whose corners stand at the angles ang:
+    each point is let off the depth its own chord has under this very circle. A mesh is inscribed in the design, so where the corners lie on
+    the circle that depth is the chord's error, however coarse the mesh. Held to 8 build tolerances instead, the rims of a plain cylinder of
+    32 sides or fewer were refused: a curve through the corners stood in, or, with two corners in one place, straight pieces up to 0.34 off
+    the wall. Whether such a wall is a round at all was settled when its region took these same chords; its edge can't settle it otherwise.
+    Not so with eight sides or fewer (ownchord.WIDEST, the engine's line for sides that are drawn): an octagon on a boss of 16 sides was
+    taken for a round, and only its refused rims gave it away. Let off, it came out as a clean cylinder and was called good. So nothing is
+    let off there, and such a border is made as before."""
+    from .ownchord import WIDEST
+
+    turn = np.diff(ang)
+    if not len(turn) or turn.min() < -1e-6 or turn.max() > WIDEST:
+        return _polyline_distance(S, P)
+    i = np.clip(np.searchsorted(ang, ts, side="right") - 1, 0, len(turn) - 1)
+    A, AB = P[i], P[i + 1] - P[i]
+    at = np.clip(((S - A) * AB).sum(1) / np.maximum((AB * AB).sum(1), 1e-30), 0.0, 1.0)
+    far = np.linalg.norm(S - A - at[:, None] * AB, axis=1)
+    half = 0.5 * turn[i]
+    return float((far - r * np.maximum(np.cos(ts - ang[i] - half) - np.cos(half), 0.0)).max())
 
 
 def _polyline_distance(S, P):
@@ -9910,11 +13337,15 @@ def _through_every_point(P):
         return None, 0.0
 
 
-def fit_chain_curve(P, tol):
+_SMOOTH_ARRAYS = _os.environ.get("EFF_SMOOTH_ARRAYS", "0") == "1"     # speed only, the same output (2026-12-29; standing on since 2026-12-31)
+
+
+def fit_chain_curve(P, tol, through=False):
     """Best smooth curve through a chain of points: chord-length cubic
     approximation, then cubic interpolation (periodic for closed chains),
     then an exact linear B-spline. Candidates must stay within ``tol`` of
-    the polyline and advance monotonically along it.
+    the polyline and advance monotonically along it. ``through``: the
+    interpolation, which passes every point, is tried first.
     Returns (curve, deviation)."""
     from OCP.Approx import Approx_ChordLength
 
@@ -9945,10 +13376,17 @@ def fit_chain_curve(P, tol):
                 cands.append(ap.Curve())
         except Exception as fault:
             faults.caught(fault)
-        curve = _interpolated(Q, False)
-        if curve is not None:
-            cands.append(curve)
+        if _SMOOTH_ARRAYS and cands and not through:
+            cands.append(None)      # (the interpolation comes second here and is drawn only if it is asked for)
+        else:
+            curve = _interpolated(Q, False)
+            if curve is not None:
+                cands.insert(0 if through else len(cands), curve)
     for c in cands:
+        if c is None:
+            c = _interpolated(Q, False)
+            if c is None:
+                break
         S = _sample_curve(c, nsamp)
         dev = _polyline_distance(S, P)
         if dev <= tol and _monotonic_along(S, P, slack):
@@ -10003,6 +13441,11 @@ def _self_crossing_regions(asm):
     ask = [r for r in rs if keys[r] not in known]
     _cache["n"]["faces kept as checked for crossing wires"] += len(rs) - len(ask)
     _cache["n"]["faces checked for crossing wires"] += len(ask)
+    if keptcheck.ON:
+        again = [r for r in rs if keys[r] in known]
+        for r, hits in zip(again, meshguard.self_crossings([asm.region_faces[r] for r in again])):
+            if not any(h.died for h in hits):
+                keptcheck.same("faces checked for crossing wires", known[keys[r]], bool(hits), f"region {r}")
     found = meshguard.self_crossings([asm.region_faces[r] for r in ask])
     out = set()
     for r, hits in zip(ask, found):
@@ -10147,14 +13590,100 @@ CIRCLE_MM = 2e-4        # mm: and this near one circle are on it: a designer's c
                         # export's precision (heatsink's, 063's, the Pi case's: 0.0000); allen's 0.0023 is a spline wall
 TWO_RINGS_OFF = 0.01    # mm: the round surface must stand at least this far (RMS) from its triangles' middles
 TWO_RINGS_WINS = 0.5    # and the straight one at most this share as far (measured 0.00-0.18 where straight, 0.95-1.27 round)
+TWO_ROWS = _os.environ.get("DESIGN_TWO_ROWS") == "1"     # (standing on since 2026-12-31) every ball or ring on two rows of corners is asked, whoever found it (tworows.py)
+
+
+NAMED = 10              # surfaces named in one line of the log; of the others it gives the number (2,000 made a line of 109,000 characters)
+
+
+def _ten_named(names):
+    """The first NAMED of them for a line of the log, and how many more there are."""
+    return "; ".join(names[:NAMED]) + (f"; and {len(names) - NAMED} more" if len(names) > NAMED else "")
+
+
+def _two_rows_asked(seg, own, regions, known):
+    """DESIGN_TWO_ROWS: a ball or ring whose corners lie on two rows becomes the cylinder or cone through them, whoever found it, unless something in the mesh speaks for a round
+    (tworows.speaks). Changes nothing: returns (what to change, for _two_rows_done, or None; why not; whether the step below may still ask). known: kept from one question to the
+    next, whether a ball or ring stands on more than two rows."""
+    from . import faults
+    reg = regions[own]
+    prim = reg.prim
+    if prim.kind not in ("sphere", "torus") or len(reg.faces) < 2 or hasattr(prim, "motion") or hasattr(prim, "geom"):
+        return None, "", True
+    faces = np.asarray(reg.faces, dtype=np.int64)
+    # (up to as far off as the stated pass lets a corner stand, stated.JOIN_LIM: in a file of 4 decimals a chamfer's corners stood 1.4 times the limit off, so
+    # they stood on no rows, and the ball through them was never asked)
+    near = 3 * (getattr(seg, "exact_lim", None) or 0.1 * seg.tol)
+    try:
+        s = tworows.strip(seg.V, seg.F, faces, near, getattr(prim, "d", getattr(prim, "axis", None)))
+        if s is None:
+            return None, "", True
+        q, on = tworows.straight(s, near), tworows.between(s)
+        from .stated import FREEDOMS
+        if tworows.corners(s, seg.V, seg.F, faces, near) <= FREEDOMS[q.kind]:
+            # (a cone has six numbers and goes through the five corners of a tip with four triangles whatever was drawn there. ABC 00001934 has a rod of 0.525 at four such
+            # places: the ball stood 0.054 off it, the cone 0.100. Left as it is: neither is known. A strip of seven triangles has nine corners, and there the cone was the designer's to
+            # 1e-6, so what is asked is more corners than numbers, not stated.SPARE more)
+            return None, "too few corners to know a surface by", False
+        why = tworows.speaks(s, seg.V, seg.F, faces, seg.nb, seg.label, regions, own, near, known)
+        if why:
+            return None, why, True
+        # (a flat piece inside a row has its corners on the round as well, but not on the straight surface: the flat beside it takes it back)
+        flat, home = faces[~on], []
+        g = seg.nb[flat]
+        for j in np.unique(seg.label[g[g >= 0]]).tolist():
+            o = regions[j]
+            if j >= 0 and o.kind == "plane" and len(o.faces):
+                mine = flat[np.asarray(o.prim.distance(seg.V[seg.F[flat]].reshape(-1, 3))).reshape(-1, 3).max(1) <= near]
+                home, flat = home + [(j, mine)], np.setdiff1d(flat, mine)
+        if len(flat):
+            return None, "it holds flat triangles that no flat beside it takes back", True
+        _on_the_grid(q)
+        for key in ("locked", "exact"):
+            if hasattr(prim, key):
+                setattr(q, key, getattr(prim, key))
+        sense = seg.sense_of(q, faces[on])
+    except Exception as e:
+        faults.caught(e)
+        return None, f"it couldn't be asked ({type(e).__name__}: {e})", True       # (it stays as it was found, and the log says so)
+    return (faces[on], q, sense, home), "", False
+
+
+def _two_rows_done(seg, reg, regions, plan):
+    """(DESIGN_TWO_ROWS) what _two_rows_asked found is done"""
+    reg.faces, reg.prim, reg.sense, home = plan
+    for j, mine in home:
+        regions[j].faces, seg.label[mine] = np.concatenate([np.asarray(regions[j].faces, dtype=np.int64), mine]), j
+
+
+def _on_the_grid(straight):
+    """A cylinder made of two rows brought to the designers' grid, as merged._round_radii's near tier does, which these surfaces, made after it, miss: heatsink's came out 3.75000004 and
+    4.49999996 from its corners, and the designer drew 3.75 and 4.5."""
+    if straight.kind == "cylinder":
+        grid = float(_os.environ.get("DESIGN_ROUND_GRID", "0.001"))
+        g = round(straight.r / grid) * grid
+        if g > 0 and abs(g - straight.r) <= float(_os.environ.get("DESIGN_ROUND_NEAR", "1e-5")):
+            straight.r = g
 
 
 def _straight_where_two_rows(seg, regions, report=NULL):
     """Each region of a locked torus or sphere whose corners lie on two rows only: the cylinder or cone through them,
-    when its triangles lie on that (see patch 102). Changes the regions' surfaces in place."""
-    n = 0
-    for reg in regions:
+    when its triangles lie on that. Changes the regions' surfaces in place. DESIGN_TWO_ROWS: also one the
+    segmentation found itself, and at any size (_two_rows_asked)."""
+    n, told, kept, known = 0, [], [], {}
+    # (all are asked before any is changed: a neighbour is read by its surface, and which came first is no reason)
+    asked = [_two_rows_asked(seg, own, regions, known) for own in range(len(regions))] if TWO_ROWS else [(None, "", True)] * len(regions)
+    for reg, (plan, why, ask) in zip(regions, asked):
         prim = reg.prim
+        if plan is not None or why:
+            at = seg.V[seg.F[np.asarray(reg.faces, dtype=np.int64)]].reshape(-1, 3).mean(0)
+            name = f"{prim.kind} r {float(prim.r):.5g} at ({at[0]:.4g}, {at[1]:.4g}, {at[2]:.4g})" + (", ours" if getattr(prim, "locked", False) else "")
+            told.append(f"{name}: a {plan[1].kind}, {len(plan[0])} triangles") if plan is not None else kept.append(f"{name}: {why}")
+        if plan is not None:
+            _two_rows_done(seg, reg, regions, plan)
+            n += 1
+        if plan is not None or not ask:
+            continue
         if not getattr(prim, "locked", False) or prim.kind not in ("torus", "sphere") or len(reg.faces) < 2:
             continue
         faces = np.asarray(reg.faces, dtype=np.int64)
@@ -10166,16 +13695,136 @@ def _straight_where_two_rows(seg, regions, report=NULL):
             d = _row_axis(seg.V[np.unique(seg.F[faces])])
             if d is None:
                 continue
-        new = _straight_through_rows(prim, np.asarray(d, float), seg.V[seg.F[faces]])
+        new = _straight_through_rows(prim, np.asarray(d, float), seg.V[seg.F[faces]], *seg._row_lengths())
         if new is None:
             continue
         new.locked = True
         reg.prim = new
         reg.sense = seg.sense_of(new, faces)
         n += 1
+        if why:
+            kept[-1] += f" (the older step makes it a {new.kind} all the same)"
     if n:
         report.log(f"{n} sphere(s) or torus(es) whose corners lie on two rows only are the cylinder or cone through "
                    "them, which their triangles lie on")
+    if told:
+        report.log(f"TWOROWS {len(told)} named anew: " + _ten_named(told))
+    if kept:
+        report.log(f"TWOROWS {len(kept)} on two rows not named anew: " + _ten_named(kept))
+        if len(kept) > NAMED:
+            whys = [why for plan, why, _ in asked if plan is None and why]
+            report.log("TWOROWS why not: " + "; ".join(f"{whys.count(w)} x {w}" for w in list(dict.fromkeys(whys))[:NAMED]))
+    if "tie" in known:
+        report.log(f"TWOROWS the closest vote: a rim that spoke {known['tie']:.4f} of its length from half")
+
+
+def _turned_straight(seg, regions, report=NULL, held=()):
+    """(turned faces, DESIGN_TURNED_EXACT) Each region on a profile held to the file's limit (a revolution, lim set) whose
+    triangles use one straight piece of that profile: the cone or cylinder the piece is, in place of the turned surface.
+
+    The reading takes a profile over all the triangles it is offered, and then leaves the designer's simple faces out of the
+    face (_stands_alone), so what is left can use one piece of a longer curve. Saved whole, the surface runs on past the
+    face with the profile's next turn on the face's own border. test part 5, 12-24: five faces drawn as cones, each on one
+    straight piece, came out as splines creased by 30.7 degrees along their edge; Fusion failed to delete two of four and to
+    move two of five, where it does all of them on the designer's file.
+
+    Straight means that the simple surface strays from the profile, over the part the face uses, by no more than the limit
+    leaves after the profile's own worst corner (_exact_revolution's budget), and that no corner of the face leaves 4 floors
+    or the limit by the exchange. A piece square to the axis is a plane and one arc a sphere or a torus: those are counted
+    in the log and left as they are (no part has needed them).
+
+    Its axis is the one the body's simple surfaces share (_shared_axis), never the profile's own, which was fitted to this
+    face alone: test part 5's leaned 0.00045 degrees, and a cone put on it before the tidying drew the torus beside it
+    0.0001 off the part's axis with it, 46 corners from 0.46 to 2.6 of 4 floors. So this runs after regularise, on surfaces
+    already settled, and a face whose corners don't hold on their axis stays turned: it could only pull them off it."""
+    from .fitting import fit_circle_2d
+    from .regular import whole_degree_cone
+    from .sweep import TURNED_FLOORS
+    made, arcs, flats, own_axis, off_axis = [], 0, 0, 0, 0
+    for reg in regions:
+        prim, faces = reg.prim, np.asarray(reg.faces, dtype=np.int64)
+        lim = getattr(prim, "lim", None)
+        if not lim or not _is_swept(prim) or prim.motion.kind != "revolution" or prim.curve.dim != 2 or not len(faces) or id(reg) in held:
+            continue
+        m, C = prim.motion, seg.V[np.unique(seg.F[faces])]
+        s = np.asarray(prim.foot(C)[0], float)
+        old = np.asarray(prim.distance(C), float)
+        if not (np.isfinite(s).all() and np.isfinite(old).all()):
+            continue
+        S = np.unique(np.r_[np.linspace(s.min(), s.max(), 401), s])
+        Q = np.asarray(prim.curve.at(S), float)             # (radius, height) along the part the face uses
+        budget = lim - (getattr(prim, "dev", 0.0) or 0.0)
+        # (the line of all of it, not through its two ends: an end corner's foot can fall a hair past the turn)
+        mid = Q.mean(axis=0)
+        way = np.linalg.svd(Q - mid, full_matrices=False)[2][0]
+        way = way if way @ (Q[-1] - Q[0]) > 0 else -way
+        (r0, z0), (r1, z1) = (mid + ((q - mid) @ way) * way for q in (Q[0], Q[-1]))
+        if budget <= 0 or float(np.hypot(r1 - r0, z1 - z0)) <= lim or Q[:, 0].min() <= 0:
+            continue
+        stray = float(np.abs((Q - mid) @ np.array([-way[1], way[0]])).max())
+        if stray > budget:
+            got = fit_circle_2d(Q)
+            if got is not None and float(np.abs(np.hypot(*(Q - np.asarray(got[0])).T) - got[1]).max()) <= budget:
+                arcs += 1
+            continue
+        if abs(z1 - z0) <= budget:
+            flats += 1
+            continue
+        shared = _shared_axis(seg, regions, m, C)
+        o, d = shared or (m.a, m.d)
+        # (about that axis the corners themselves say where the line runs: radius and height of each)
+        h = (C - o) @ d
+        rho = np.linalg.norm(C - o - np.outer(h, d), axis=1)
+        at = np.array([rho.mean(), h.mean()])
+        way = np.linalg.svd(np.c_[rho, h] - at, full_matrices=False)[2][0]
+        if abs(r1 - r0) <= budget:
+            new = Cylinder(o, d, float(at[0]))
+        elif abs(way[0]) < 1e-12:
+            continue
+        else:
+            k = way[0] / way[1]
+            new = Cone(o + (at[1] - at[0] / k) * d, d if k > 0 else -d, float(np.arctan(abs(k))))
+            new = whole_degree_cone(new, C, min(lim, getattr(seg, "exact_lim", None) or lim)) or new
+        now = np.asarray(new.distance(C), float)
+        if any(((old <= x) & (now > x)).any() for x in (lim, 4.0 * lim / TURNED_FLOORS)):
+            off_axis += shared is not None
+            continue
+        own_axis += shared is None
+        if getattr(prim, "locked", False):
+            new.locked = True
+        reg.prim = new
+        reg.sense = seg.sense_of(new, faces)
+        made.append((new.describe(), len(faces), float(now.max() / lim)))
+    if made or arcs or flats or off_axis:
+        report.log(f"TURNED straight: {len(made)} turned face(s) use one straight piece of their profile and are the cone or cylinder it is"
+                   + (": " + "; ".join(f"{d}, {n} triangles, worst corner {w:.3g} of the limit" for d, n, w in made[:12]) if made else "")
+                   + f"; {own_axis} of them on their own axis, no simple surface sharing it; {arcs} use one arc and {flats} one piece square "
+                   f"to the axis, left as they are; {off_axis} stay turned, a corner not held on the shared axis")
+
+
+def _shared_axis(seg, regions, motion, C):
+    """(turned faces, DESIGN_TURNED_EXACT) (point, direction) of the axis the body's simple surfaces share with a turned face
+    whose corners are C: that of the largest cylinder, cone or torus on it, or None without one. On it means what it means
+    where the surfaces are tidied (regular._places, whose larger surface gives a smaller one its place too): directions
+    within SAME_DEG, places within SAME_PLACE tolerances, here read at the face's own height."""
+    from .regular import SAME_DEG, SAME_PLACE, _axis_point, _plain
+    best = None
+    at = C.mean(axis=0)
+    at = motion.a + float((at - motion.a) @ motion.d) * motion.d
+    for reg in regions:
+        if reg.kind not in ("cylinder", "cone", "torus") or not _plain(reg) or getattr(reg, "facet", False) or not len(reg.faces):
+            continue
+        d, o = np.asarray(reg.prim.d, float), np.asarray(_axis_point(reg.prim), float)
+        c = float(d @ motion.d)
+        if abs(c) < np.cos(np.radians(SAME_DEG)):
+            continue
+        o = o + float((at - o) @ d) / float(d @ d) * d
+        if float(np.linalg.norm(at - o)) > SAME_PLACE * seg.tol:
+            continue
+        area = float(seg.fa[np.asarray(reg.faces, dtype=np.int64)].sum())
+        if best is None or area > best[0]:
+            best = area, o, d if c > 0 else -d
+    return best and best[1:]
 
 
 ROW_TRIES = 200         # planes through three corners tried for a row's plane (_row_axis)
@@ -10201,24 +13850,26 @@ def _row_axis(P):
     return axis
 
 
-def _straight_through_rows(prim, d, T):
+def _straight_through_rows(prim, d, T, ring=None, circle=None):
     """The cylinder or cone through the two rows of corners of the triangles T (n, 3, xyz) of a sphere or torus, or None
-    (more rows, rows that aren't circles round the axis nor one circle along it, or triangles that don't say so)."""
+    (more rows, rows that aren't circles round the axis nor one circle along it, or triangles that don't say so). ring, circle: how near in
+    height corners are one row and how near a circle they are on it (RING_MM, CIRCLE_MM; Segmenter._row_lengths on a rounded file)."""
+    ring, circle = RING_MM if ring is None else ring, CIRCLE_MM if circle is None else circle
     d = d / float(np.linalg.norm(d))
     c = prim.c
     P = T.reshape(-1, 3) - c
     h = P @ d
     lo, hi = float(h.min()), float(h.max())
-    if hi - lo <= RING_MM:
+    if hi - lo <= ring:
         return None
-    low, high = np.abs(h - lo) <= RING_MM, np.abs(h - hi) <= RING_MM
+    low, high = np.abs(h - lo) <= ring, np.abs(h - hi) <= ring
     if not (low | high).all():
         return None
     rad = P - np.outer(h, d)
     rho = np.linalg.norm(rad, axis=1)
-    if float(np.ptp(rho[low])) <= CIRCLE_MM and float(np.ptp(rho[high])) <= CIRCLE_MM:
+    if float(np.ptp(rho[low])) <= circle and float(np.ptp(rho[high])) <= circle:
         r0, r1 = float(rho[low].mean()), float(rho[high].mean())
-        if abs(r1 - r0) <= CIRCLE_MM:
+        if abs(r1 - r0) <= circle:
             straight = Cylinder(c, d, 0.5 * (r0 + r1))
         else:
             k = (r1 - r0) / (hi - lo)
@@ -10230,16 +13881,11 @@ def _straight_through_rows(prim, d, T):
         if got is None:
             return None
         (cx, cy), rr = got
-        if float(np.abs(np.hypot(P @ e1 - cx, P @ e2 - cy) - rr).max()) > CIRCLE_MM:
+        if float(np.abs(np.hypot(P @ e1 - cx, P @ e2 - cy) - rr).max()) > circle:
             return None
         straight = Cylinder(c + cx * e1 + cy * e2, d, rr)
     if straight.kind == "cylinder":
-        # (third form: on the designers' grid as merged._round_radii's near tier does, which these surfaces, made after
-        # it, miss: heatsink's came out 3.75000004 and 4.49999996 from its corners, and the designer drew 3.75 and 4.5)
-        grid = float(_os.environ.get("DESIGN_ROUND_GRID", "0.001"))
-        g = round(straight.r / grid) * grid
-        if g > 0 and abs(g - straight.r) <= float(_os.environ.get("DESIGN_ROUND_NEAR", "1e-5")):
-            straight.r = g
+        _on_the_grid(straight)
     C = T.mean(axis=1)
     on_round = float(np.sqrt(np.mean(np.asarray(prim.distance(C)) ** 2)))
     on_straight = float(np.sqrt(np.mean(np.asarray(straight.distance(C)) ** 2)))
@@ -10251,6 +13897,7 @@ def _straight_through_rows(prim, d, T):
 _CLAIM_OPEN = _os.environ.get("DESIGN_CLAIM_OPEN") == "1"     # design-intent switch (patch 119), see Segmenter.run
 _SPAN_SINGLE = _os.environ.get("DESIGN_SPAN_SINGLE") == "1"   # design-intent switch (patch 118), see Segmenter.face_error
 _PIPE_HOLD = _os.environ.get("DESIGN_PIPE_HOLD") == "1"       # design-intent switch: a fillet group one member's surface holds goes to it, no pipe (_find_fillets)
+_LAND_LETOFF = _os.environ.get("DESIGN_LAND_LETOFF", "1") == "1"   # (on; =0 turns it off) a thread land's far points let off as chords of its own triangles (_land_chords_let_off)
 _CHORD_STRIP = _os.environ.get("DESIGN_CHORD_STRIP") == "1"   # design-intent switch: a flat strip across which the mesh states the round is its chord (_chord_strip)
 # STRIP_RINGS is reach only: whether a strip is a chord rests on the flank-width test (STRIP_SPAN_RATIO), not on how far
 # the search goes. Measured 2026-11-25 (bundle6 gate): 2 rings cover every pass that changed a result (00003044 at rings
@@ -10273,7 +13920,13 @@ REACH_POSITIONS = 8     # with EFF_REACH_JOBS: places ahead at most, per seed of
 # (what a worker's copy of the segmenter goes without: the regions, report and topology aren't read by the solves, and
 # the trace's and debug's leftovers aren't needed)
 _CLAIM_NOT_SHARED = ("report", "regions", "topo", "label", "_spec", "_reads", "_trace_tree", "_trace_on", "_open_too",
-                     "_dbg_flat", "_dbg_comp", "_gs_cover", "_gs_wide", "_strip_memo")
+                     "_dbg_flat", "_dbg_comp", "_gs_cover", "_gs_wide", "_strip_memo", "ask_first", "_once", "_told_alone", "_keep", "_axes_whole")
+
+
+_TURNED_KEPT = _os.environ.get("EFF_TURNED_KEPT", "0") == "1"     # (2026-12-30, standing on, speed only) see Segmenter._turned_read
+_turned_kept = {}       # question (Segmenter._turned_name) -> its answer, pickled; one body's at a time
+_STRIP_SCRATCH = _os.environ.get("EFF_STRIP_SCRATCH", "0") == "1"     # (2026-12-30, standing on, speed only) see Segmenter._strip_like
+CLAIM_NEAR = _os.environ.get("EFF_CLAIM_NEAR", "0") == "1"     # (2026-12-30, standing on, speed only) which of our surfaces may be one is asked of all their corners at once first (_maybe_near)
 
 
 def _claim_job(key, done, n, faces):
@@ -10295,15 +13948,27 @@ def _claim_job(key, done, n, faces):
     return f, res, np.unique(np.concatenate(reads))
 
 
+_STRIP_CLAIM = _os.environ.get("DESIGN_STRIP_CLAIM", "0") == "1"     # (2026-12-28, off) on a file shown to be rounded no ball or torus is claimed from a strip one triangle wide (Segmenter._no_ball_of)
+_CLAIM_STRIP = _os.environ.get("DESIGN_CLAIM_STRIP", "1") == "1"     # (2026-11-29; on by default) see Segmenter._claim_strips
+CLAIM_STRIP_ENCLOSED = 0.75     # of a released piece's outer edges: the share that must border its surface's kept triangles for it to stay
 _SEEDS_AHEAD = _os.environ.get("EFF_SEEDS_AHEAD", "1") == "1"    # efficiency group B (speed only, the same output), see Segmenter._seeds_ahead
+_AXES_GROW = _os.environ.get("EFF_AXES_GROW") == "1"    # (2026-12-30, the same output) see Segmenter._known_axes
+_AT_HAND = _futures.Future()    # (EFF_SEEDS_KEPT) stands for the job of an answer that was kept: done long ago
+_AT_HAND.set_result(None)
 _SEEDS_LOG = _os.environ.get("EFF_SEEDS_LOG") == "1"        # log each seed loop's seconds and what the answers ahead came to
 _SEG_HASH = _os.environ.get("EFF_SEG_HASH") == "1"          # log a fingerprint of the segmentation after each seed loop
 SEEDS_AHEAD_MIN = 64    # open seeds from which a loop's seeds are solved ahead when the workers are up (CLAIM_POOL_SEEDS when not)
 SEEDS_AHEAD_TRIES = 3   # times a seed is sent out again after its answer was seen to rest on a wrong guess
+# EFF_SEEDS_ASKED (2026-12-30, standing on, speed only): the question DESIGN_LOOSE_FIRST puts to a part's first segmentation (ask_first, a function made on the spot) can't be pickled, so since
+# it stands on nothing could be handed over while it was there, and nothing said so: on every part where its answer is no, the first segmentation's seeds were solved on one
+# core. With the switch the question stays here: no seed asks it.
+_SEEDS_ASKED = _os.environ.get("EFF_SEEDS_ASKED", "0") == "1"
+_SEEDS_HELP = _os.environ.get("EFF_SEEDS_HELP", "0") == "1"     # (2026-12-30, standing on, speed only) while a seed's answer is waited for, this process solves a later one itself (_seeds_ahead: lend_a_hand)
+SEEDS_HELP_TO = 2       # workers up to which it does: with two the loops took 54 s in place of 70 on a middle part, with four and with six the same with it and without
 SEEDS_AHEAD_SERVE = 0.02    # s: while a turn's own answer is waited for, the workers are looked after this often
 # (what a worker's copy of the segmenter goes without; the strip hypotheses need the topology)
-_SEEDS_NOT_SHARED = ("report", "regions", "label", "_spec", "_reads", "_trace_tree", "_trace_on", "_open_too", "_dbg_flat", "_corner_memo", "claim_dry",
-                     "_dbg_comp", "_gs_cover", "_gs_wide", "_axes", "_axes_n", "_seeds_key", "_near_read", "_strip_memo")
+_SEEDS_NOT_SHARED = ("report", "_once", "_told_alone", "regions", "label", "_spec", "_reads", "_trace_tree", "_trace_on", "_open_too", "_dbg_flat", "_corner_memo", "claim_dry",
+                     "_dbg_comp", "_gs_cover", "_gs_wide", "_axes", "_axes_n", "_seeds_key", "_near_read", "_strip_memo", "_keep", "_axes_whole")
 
 
 def _bits(packed, at):
@@ -10325,6 +13990,7 @@ def _seed_job(key, n, done, opn, axes, tris, allow_defer, strict):
     the seed it tried, seconds). With no open triangles the decision is None and nothing was read but the seed."""
     from mms2c import workers
     t0 = _time.perf_counter()
+    workers.at("segmentation")
     seg = workers.load(key)
     seg.report = NULL         # (the real one, with its stream, stays in the main process)
     # (the solves only ask whether a triangle is taken: label < 0)
@@ -10366,8 +14032,141 @@ def _cell_key(seg, labels, regions, r):
             frozenset((frozenset(np.asarray(regions[n].faces, dtype=np.int64).tolist()), regions[n].kind) for n in nb))
 
 
+def _edge_floors():
+    """The edge limit in words, for the log: how many of the file's floors it is (Segmenter._assembly_limit)."""
+    k = _os.environ.get("DESIGN_LIMIT_FLOORS", "")
+    return "4 floors or the flats' scatter" if k == "limit" else f"{float(k) if k else LIMIT_FLOORS:g} floors"
+
+
+def _split_limit(seg):
+    """(switch "DESIGN_ASM_SPLIT", route instrument assembly_split) J (precision.limit_j, 8 floors), or None when the instrument is off. It asks nothing about the file's origin: a surface keeps
+    only what its own interior corners hold at that limit, on a remesh as on an export."""
+    from mms2c import carts as _carts, route as _route      # noqa: F401  (carts: registers the instruments)
+    if not _route.current().has("assembly_split"):
+        return None
+    from . import precision as _prec
+    p_ = getattr(seg, "precision", None) or _prec.of_mesh(seg.V, seg.F, [], name="MMM's shell")
+    return p_.limit_j()
+
+
+def _split_key(reg):
+    """A region as the split knows it from round to round: its surface and its triangles."""
+    return id(reg.prim), np.sort(np.asarray(reg.faces, dtype=np.int64)).tobytes()
+
+
+def _corners_within(prim, V, F, faces, limit):
+    """Which corners of `faces` (three per triangle) stand within `limit` of the surface."""
+    P_ = V[F[faces]].reshape(-1, 3)
+    d = np.abs(np.asarray(getattr(prim, "model", prim).distance(P_), dtype=float))
+    return (d <= limit).reshape(-1, 3)
+
+
+def _split_by_corners(seg, labels, regions, ids, limit, asked=()):
+    """(DESIGN_ASM_SPLIT, part 1) The regions `ids`, sent back by the fit check, split by their own corners.
+
+    A region can hold triangles that aren't on its surface: the claim's interior refit gives a surface back to all of its
+    region, and only a claim strips what stands off it. On test part 1 a torus right to the file's precision on 85
+    of its region's corners carried a strip of 35 triangles up to 0.17 off it; the face over the strip strayed, and the
+    refit replaced the whole region with one freeform surface that held none of the 85.
+
+    The surface keeps the triangles whose three corners are all within `limit` of it, in edge-connected pieces, each piece
+    only if it holds on its own interior corners (precision.holds_on_interior: at least 2k of them), judged by the pieces'
+    own outline and not the region's old one. Only the rest is fitted again. Left to today's path: every surface that isn't a
+    plane, cylinder, cone, sphere or torus (its corners can sit on it while its middle bulges), flat facets, pooled surfaces
+    (they go back to their pieces) and a region no piece of which holds.
+
+    Returns (labels, regions, rest, stay, record): the labels and regions with the split made (a region's first piece keeps
+    its number, everything else is added at the end); rest: the new regions to fit again; stay: regions with nothing off
+    their surface, or split before to no effect (`asked`: their _split_key), which have nothing to give a refit; record: per
+    split region (its number, its Region before, the corners it held, the keys of what it kept)."""
+    from . import precision as _prec
+
+    V, F = seg.V, seg.F
+    stay, plan = set(), []
+    for r in sorted(ids):
+        reg = regions[r]
+        if reg.kind not in _prec.PARAMS or reg.facet or (reg.pooled and _parts_cover(reg)):
+            continue
+        faces = np.asarray(reg.faces, dtype=np.int64)
+        within = _corners_within(reg.prim, V, F, faces, limit)
+        pieces = _components(faces[within.all(axis=1)], seg.nb)
+        if pieces:
+            plan.append((r, reg, faces, within, pieces))
+    if not plan:
+        return labels, regions, set(), stay, []
+    # (one pass over the mesh for every piece of every region: a corner is interior to a piece where all its triangles are)
+    trial = np.full(len(F), -1, dtype=np.int64)
+    n = 0
+    for _, _, _, _, pieces in plan:
+        for p in pieces:
+            trial[p] = n
+            n += 1
+    around = _prec.corner_regions(F, trial)
+    labels, regions = np.array(labels, copy=True), list(regions)
+    rest, record, n = set(), [], 0
+    for r, reg, faces, within, pieces in plan:
+        m_ = getattr(reg.prim, "model", reg.prim)
+        held = []
+        for p in pieces:
+            if _prec.holds_on_interior(m_.distance, reg.kind, V, F, p, n, around, limit)[0]:
+                held.append(p)
+            n += 1
+        if not held:
+            continue
+        kept = np.concatenate(held)
+        off = faces[~np.isin(faces, kept)]
+        if not len(off) or _split_key(reg) in asked:
+            stay.add(r)
+            continue
+        held.sort(key=len, reverse=True)
+        out = []
+        for i, p in enumerate(held + _components(off, seg.nb)):
+            new = Region(reg.prim, np.sort(p), reg.sense, reg.weak)
+            new.cut = reg.cut
+            at = r if i == 0 else len(regions)
+            if i == 0:
+                regions[r] = new
+            else:
+                regions.append(new)
+            labels[new.faces] = at
+            if i < len(held):
+                out.append(_split_key(new))
+            else:
+                rest.add(at)
+        record.append((r, reg, int(len(np.unique(F[faces][within]))), out))
+    return labels, regions, rest, stay, record
+
+
+def _split_refused(seg, labels, regions, record, limit):
+    """(DESIGN_ASM_SPLIT, part 2) Of the split regions in `record`, those whose refit leaves fewer of the region's own
+    corners within `limit` than their surface held: {number before: (held before, held after)}. A corner counts where a
+    surface now holding one of its triangles of the region stands within the limit of it."""
+    V, F = seg.V, seg.F
+    lost = {}
+    for r, reg, before, _ in record:
+        faces = np.asarray(reg.faces, dtype=np.int64)
+        lab = labels[faces]
+        good = []
+        for q in np.unique(lab[lab >= 0]):
+            fs = faces[lab == q]
+            good.append(F[fs][_corners_within(regions[q].prim, V, F, fs, limit)])
+        after = int(len(np.unique(np.concatenate(good)))) if good else 0
+        if after < before:
+            lost[r] = (before, after)
+    return lost
+
+
 _CORNER_JOIN = _os.environ.get("DESIGN_CORNER_JOIN") == "1"     # design-intent switch (patch 111)
 _CORNER_NOFOLD = _os.environ.get("DESIGN_CORNER_NOFOLD") == "1"     # design-intent switch (patch 110)
+
+
+def _plain_stage(shell, seeds, tol, more, report=NULL):
+    """MMM's own segmentation of a shell, as build_cad_shell makes it when it is handed none, in the form stages.segment
+    calls (seeds: none; more: (detail)). Segmenter.run hands back seg.regions itself."""
+    seg = Segmenter(shell.V, shell.F, shell.topo, tol, report)
+    seg.detail = more[0]
+    seg.run()
+    return seg
 
 
 def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=0.6, seg=None, tidy=True, tidied=None):
@@ -10382,9 +14181,15 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
     from .fidelity import face_blown_up
 
     if seg is None or abs(seg.tol - tol) > 1e-12 * max(1.0, tol):
-        seg = Segmenter(shell.V, shell.F, shell.topo, tol, report)
-        seg.detail = detail
-        regions = seg.run()
+        from mms2c import stages as _stages
+        if _stages.FOLDER:
+            # (MM_S2C_CACHE: a saved segmentation of this shell taken up, or this one saved; see stages.segment)
+            seg = _stages.segment(_plain_stage, shell, (), tol, (detail,), report)
+            regions = seg.regions
+        else:
+            seg = Segmenter(shell.V, shell.F, shell.topo, tol, report)
+            seg.detail = detail
+            regions = seg.run()
     else:
         regions = seg.regions
     if _TWO_RINGS:
@@ -10395,11 +14200,20 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
     crossed_this_round = False
     fit_instead = set()  # borders (first and last vertex) fitted to the mesh, as exact arcs they crossed at a cusp
     curve_instead = set()  # of those, the ones that still crossed as fitted circles: drawn through their own points
+    axis_back = set()   # (the ellipse rule) borders, by end corners, whose face the rule's choice left with a negative area
+    axis_acted = {}     # (the ellipse rule) borders, by end corners, where it refused a circle or saved one in a plane
+    held_decided = {}   # (CROSS_HELD) each border's verdict across the rounds: the crossing rules' edge or today's
+    lay_refused = set()  #  borders laid where their surfaces meet whose face came out invalid or broken: fitted from then on
     worked_out = {}     # what each border between two surfaces came to, for the later rounds (_exact_chain_edge)
     kept_faces = _FaceStore() if _FACE_REUSE else None      # (EFF_FACE_REUSE: the last build's faces, as built)
+    rounds = None
+    if _ROUND_FACES:
+        from .roundfaces import RoundFaces
+        kept_faces = rounds = RoundFaces()      # (DESIGN_ROUND_FACES: the last build, for the next to take from)
     from . import faultlog as _fl
     _fl.build_begin(0, len(shell.F), tol)
     _cache_clear()      # (what the rounds keep from one build to the next: _face_key)
+    roundcores.warm()
 
     def _trace_tiny(stage, labels, regions):
         # (measurement, DESIGN_TRACE_BUILD: the regions of one or two triangles after each step before the assembly)
@@ -10409,16 +14223,25 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
                  for i, r in enumerate(regions) if len(r.faces) <= 2]
         print(f"BUILDTRACE {stage}: {len(regions)} regions; {len(small)} of 1-2 triangles: {small}", flush=True)
 
-    def build(labels, regions):
+    def settle_regions(labels, regions):
+        """The body tidied for the assembly: surfaces regularised, level planes joined, pinches cut, slivers and fragments given away."""
         _trace_tiny("start", labels, regions)
         # (first, so a plane joined here is cut where it pinches, and the pieces of one cut keep one surface)
         if EXACT_EDGES:
             # (tidied, if given, is told when this changed a surface; tidy=False: see pipeline, _attempt_untidied)
             if tidy and _os.environ.get("DESIGN_NO_TIDY") != "1":     # measurement switch, experiment E1 (2026-11-11), not for merging
                 before = [r.prim for r in regions]
-                regularise(seg, labels, regions)
+                if rounds is None:
+                    regularise(seg, labels, regions)
+                else:
+                    regularise_to_rest(seg, labels, regions, rounds.standing(regions), max_rounds)
                 if tidied is not None and any(a is not r.prim for a, r in zip(before, regions)):
                     tidied.append(True)
+            if _TURNED_EXACT:
+                # (after the surfaces share their axes: it takes theirs and moves none of them)
+                _turned_straight(seg, regions, report, held=rounds.standing(regions) if rounds is not None else ())
+            if rounds is not None:
+                rounds.were_tidied(regions)
             labels, regions = _join_level_planes(seg, labels, regions)
             _trace_tiny("after regularise and level planes", labels, regions)
         if _os.environ.get("DESIGN_PINCH_CENSUS") == "1":
@@ -10463,30 +14286,115 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
             seg._absorb_isolated_fragments()
             seg._absorb_folded_islands()
             labels, regions = seg.label, seg.regions
+        return labels, regions
+
+    def build(labels, regions, as_they_stand=False):
+        # (as_they_stand: a rebuild that asks only for another curve on a border keeps the regions the assembly just had. Tidied
+        # once more, a body changes where nothing asked for it: surfaces are regularised again, further slivers given away.
+        # DESIGN_WALL_CROSS's rebuild is one more than a round had without it, so it must not tidy)
+        if not as_they_stand:
+            labels, regions = settle_regions(labels, regions)
         _trace_tiny("to the assembly", labels, regions)
         rg = RegionGraph(shell.V, shell.F, labels, shell.topo)
         asm = CADAssembler(shell.V, rg, regions, tol, report)
+        asm.touch = getattr(seg, "touch", None)    # (the shell's own, never another's)
+        asm.horn_floor = seg._horn_floor()
         asm.worked_out = worked_out
         asm.reuse = kept_faces
         asm.fit_instead = fit_instead
         asm.curve_instead = curve_instead
+        asm.lay_refused = lay_refused
+        asm.edge_limit = seg._assembly_limit() if _EDGE_CROSS else None
+        if PCURVE_AFTER:
+            _lim = seg._redraw_reach()
+            PCURVE_PRECS.append((PCURVE_BODY[0], min(max(tol, MIN_TOL), _lim), _lim))
+        asm.axis_back = axis_back
+        asm.axis_acted = axis_acted
+        asm.held_decided = held_decided
+        _NEAR_AXIS_ACTS.clear()
         _t = _tick()
         faces = asm.build(lambda f: report.progress(0.6 + 0.35 * f))
         _t = _tick("s build", _t, len(faces))
+        if _NEAR_AXIS_ACTS:
+            # (the ellipse rule: where it acted, so a test run can repeat only those parts; the corners' verdict on each)
+            for _what in ("refused", "kept on one axis", "kept, too few corners"):
+                _ws = [x for x in _NEAR_AXIS_ACTS if x[0] == _what]
+                if not _ws:
+                    continue
+                _w = max(_ws, key=lambda x: x[3] / max(x[4], 1e-300))
+                _how = {"refused": "the corners show the lean: the exact curve taken",
+                        "kept on one axis": "the corners stand as near on one shared axis: the circle kept",
+                        "kept, too few corners": "too few corners to say: the circle kept"}[_what]
+                report.log(f"NEARAXIS: {len(_ws)} circle(s) for a pair nearly on one axis stood past the edge limit "
+                           f"{asm.edge_limit:.3g} ({_edge_floors()}); {_how}; the farthest a {_w[1]} circle of radius "
+                           f"{_w[2]:.4g}, {_w[3]:.3g} off ({_w[3] / max(_w[4], 1e-300):.1f} times)")
+            _NEAR_AXIS_ACTS.clear()
+        for _who, _own, _ways, _lim, _v in _AXIS_READINGS[:AXIS_READINGS_SAID]:
+            # (the corners' own figures behind each verdict: the evidence for the rule's own tuning)
+            report.log(f"NEARAXIS corners ({_who}): own fits' worst {_own[0]:.3g} and {_own[1]:.3g}; on one shared axis, each "
+                       f"way round, " + "; ".join(f"{x:.3g} and {y:.3g}" for x, y in _ways)
+                       + f"; the limit {_lim:.3g}: {'on one axis' if _v else 'the lean shown'}")
+        _AXIS_READINGS.clear()
+        if asm.held_tally["kept"] or asm.held_tally["refused"]:
+            # (CROSS_HELD: the borders decided in this build; the later rounds reuse each verdict, so each is said once)
+            report.log(f"CROSSHELD: of {asm.held_tally['kept'] + asm.held_tally['refused']} border(s) the crossing rules "
+                       f"changed with a corner past the edge limit {asm.edge_limit:.3g} ({_edge_floors()}), {asm.held_tally['kept']} kept "
+                       f"(their corners hold the new edge as well), {asm.held_tally['refused']} built as today (a corner "
+                       f"farther from the new edge)")
+            for _pair, _p, _do, _dn, _lim, _lost in asm.held_refused:
+                if _pair == "freeform-freeform":
+                    report.log(f"CROSSHELD refused {_pair}: the farthest corner at ({_p[0]:.4f}, {_p[1]:.4f}, {_p[2]:.4f}), "
+                               f"{_do:.3g} from today's edge ({_do / _lim:.1f} times the limit), {_dn:.3g} from the "
+                               f"crossing ({_dn / _lim:.1f} times); {_lost} corner(s) within the limit only of today's")
+            _other = collections.Counter(x[0] for x in asm.held_refused if x[0] != "freeform-freeform")
+            if _other:
+                report.log("CROSSHELD refused, other pairs: " + ", ".join(f"{k} {v}" for k, v in sorted(_other.items())))
+        _hs = getattr(asm, "held_seconds", None)
+        if _hs:
+            # (the condition's own cost in this build: measuring corners against each new edge, and today's edge built
+            # again where the new one left a corner past the limit)
+            # (to the trace output, not the app's log: a time in a message differs run to run, and the log is compared
+            # between runs; test_parts_at_once failed on 0.02 s against 0.01 s, 12-18)
+            print(f"CROSSHELD seconds: {_hs['measure']:.2f} s measuring {_hs['measured']} border(s), {_hs['today']:.2f} s "
+                  f"building today's edge again for {_hs['built']}; {_hs.get('key', 0.0):.2f} s keeping verdicts, "
+                  f"{_hs.get('all', 0.0):.2f} s in all, both builds included", flush=True)
+        _tt = getattr(asm, "touch_tally", None)
+        if _tt:
+            # (step 3b's corners where surfaces touch, held only where a mesh corner stands within the file's limit)
+            _nr = sorted(_tt["nearest"])
+            report.log(f"CROSSHELD touch points: {_tt['held']} taken, {_tt['refused']} left where the solve put them (no mesh "
+                       f"corner within the edge limit {asm.edge_limit:.3g}, {_edge_floors()}); the nearest mesh corner "
+                       + ", ".join(f"{x:.3g}" for x in _nr[:8]))
         if kept_faces is not None:
             kept_faces.capture(asm, faces)
             _t = _tick("s faces kept for the next build", _t)
-        _settle_tolerances(asm.shell_from_faces(faces), tol)
+        _gap_owners = _edge_gap_census(asm.region_faces, tol, report) if _EDGE_GAP_CENSUS else None
+        _edge_tol_tally.clear()
+        _edge_over_faces.clear()
+        if rounds is None:
+            _settle_tolerances(asm.shell_from_faces(faces), tol)
+        else:
+            rounds.settle(asm, faces, lambda new: _settle_tolerances(asm.shell_from_faces(new), tol))
+        if _gap_owners is not None:
+            _edge_gap_after(_gap_owners, tol, report)
+        _edge_gap_state["tol round"] = _edge_gap_state.get("tol round", 0) + 1
+        _edge_tol_log(report, f"round {_edge_gap_state['tol round']}, limit {tol:.4g}")
         _t = _tick("s settle", _t)
         bad = set(r for r, _ in asm.failed_regions)
-        keys, settled = {}, False
+        keys, settled, again, ahead = {}, False, [], {}
+        if roundcores.on("checks") and _CHECK_KEEP and not keptcheck.ON:
+            # (a face taken over goes by the key it carries: by its own bytes, a copy's, it would be asked about again)
+            ahead = roundcores.checks_ahead(asm, None if rounds is None else rounds.key)
         for r, f in asm.region_faces.items():
             # (EFF_CHECK_KEEP: a face with these very bytes was found valid and sound before: both checks are pure
             # functions of the face, and the rounds bring most faces back unchanged)
             if _CHECK_KEEP:
-                keys[r] = key = _face_key(f)
+                # (the keys made for the workers hold until a face is settled once more, which can change those beside it)
+                keys[r] = key = ahead[r] if ahead and not settled else _face_key(f) if rounds is None else rounds.key(asm, r, f)
                 if key in _cache["sound"]:
                     _cache["n"]["faces kept as checked valid"] += 1
+                    if keptcheck.ON:
+                        keptcheck.same("faces checked valid", True, bool(BRepCheck_Analyzer(f).IsValid() and not face_blown_up(f)), f"region {r}")
                     continue
                 _cache["n"]["faces checked for validity"] += 1
             valid = BRepCheck_Analyzer(f).IsValid()
@@ -10497,6 +14405,7 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
                 # once more fixes that, instead of replacing the face
                 _settle_tolerances(f, tol)
                 settled = True
+                again.append(r)
             # (a face whose surface blew up passes the validity check)
             if not BRepCheck_Analyzer(f).IsValid() or face_blown_up(f):
                 bad.add(r)
@@ -10505,15 +14414,67 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
         # (the faces' keys for the checks that follow in this round, which change no face; a face settled above can
         # have changed its neighbours through their shared edges, so then none is kept)
         asm.face_keys = keys if _CHECK_KEEP and not settled else None
+        if rounds is not None and settled:
+            rounds.settled_again(asm, again)
+            asm.face_keys = {r: rounds.key(asm, r, f) for r, f in asm.region_faces.items()}
+        _edge_tol_log(report, f"round {_edge_gap_state.get('tol round', 0)}, invalid faces settled again")
+        gapped_now = set()
+        if _EDGE_GAP_FAIL and _edge_over_faces:
+            # (
+            # whatever tolerance would let it pass, and is built again like a broken one)
+            gapped = {r for r, f in asm.region_faces.items() if f.__hash__() in _edge_over_faces} - bad
+            if gapped:
+                from . import faultlog as _flg
+                _flg.failures("edge_over", asm, regions, gapped, seg, tol)
+                report.log(f"EDGEGAP round {_edge_gap_state.get('tol round', 0)}, step 4: {len(gapped)} face(s) fail for an "
+                           f"edge over the limit {tol:.4g}")
+                bad |= gapped
+                gapped_now = gapped
         # a face can be valid here and broken in the saved STEP file read
         # back (a STEP file keeps no edge tolerances: an edge saved with 0.1
         # reads back with 1e-7): such faces are built again like broken ones
         # (a straightened border left one on the owner's mount, and the
         # whole mount fell back to smooth surfaces)
         _t = _tick("s face checks", _t)
+        if _EDGE_CROSS and axis_acted:
+            # (the ellipse rule, whatever it picked, a face that comes out with a negative area is refused,
+            # and the borders it chose there go back to the circle held as before it; test part 3's exact curve left a
+            # cone ring of area -4.4e-4 between two crossing curves, which BRepCheck passes)
+            from . import stepio
+            back_now, _areas = set(), []
+            for r, f in asm.region_faces.items():
+                acted_here = asm.borders_in(r, axis_acted) - axis_back
+                if not acted_here:
+                    continue
+                # (measured adaptively, as the volumes and areas everywhere: a sliver a few thousandths wide can read as
+                # zero or positive by a coarser rule; 12-17)
+                # (LOOP_SIGN: the sign from the face's loop against its flag, test part 3's cone, inside out,
+                # read +4.35e-4 here and was never refused)
+                _a = _signed_area(f)
+                _areas.append((_a, r))
+                if _a < 0:
+                    back_now |= acted_here
+            if _areas:
+                _a, _r = min(_areas)
+                report.log(f"NEARAXIS: {len(_areas)} face(s) on the borders it chose, the smallest signed area {_a:.3g} "
+                           f"(region {_r})")
+            if back_now:
+                axis_back.update(back_now)
+                for k in [k for k in worked_out if (k[0][:1] + k[1][:1]) in back_now]:
+                    del worked_out[k]
+                report.log(f"NEARAXIS: {len(back_now)} border(s) it chose left a face of negative area: built again with the "
+                           f"circle held as before")
+                return build(labels, regions)
         broken = _broken_when_saved(asm) - bad
         _t = _tick("s read-back", _t)
         # (once for each such cusp, up to CUSP_ROUNDS, before the face is given up)
+        if WALL_CROSS and len(curve_instead) < 2 * CUSP_ROUNDS:
+            missed = {c for r in broken for c in _fitted_crossing(asm, r)} - curve_instead
+            if missed:
+                curve_instead.update(missed)
+                report.log(f"WALLCROSS: {len(missed)} border(s) fitted as a circle that misses its corner crossed the border beside them "
+                           f"in the saved file: drawn through their own points")
+                return build(labels, regions, as_they_stand=True)
         cusps = {c for r in broken for c in _cusp_crossing(asm, r)}
         fresh = cusps - fit_instead
         again = (cusps & fit_instead) - curve_instead
@@ -10525,6 +14486,15 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
             fit_instead.update(fresh)
             report.log(f"{len(fresh)} exact edges crossing at a cusp are fitted to the mesh instead")
             return build(labels, regions)
+        if _EDGE_CROSS and asm.laid_keys:
+            # (a laid border can pass nearer a neighbouring border than the mesh's own points do, and on a
+            # coarse mesh cross it; the face then fails its check, and the border is fitted as before from the next
+            # round on: test part 6's rebuilt freeform cells failed round after round, 46 to 77 a round, without this)
+            failing = (bad - gapped_now) | broken
+            refused = {k for r in failing for k in asm.laid_borders(r)} - lay_refused
+            if refused:
+                lay_refused.update(refused)
+                report.log(f"{len(refused)} border(s) laid where their surfaces meet left a face failing: fitted from now on")
         if broken:
             report.log(f"{len(broken)} face(s) that would be broken in the saved file are built again")
             bad |= broken
@@ -10534,67 +14504,12 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
         _fl.failures("broken_saved", asm, regions, broken, seg, tol)
         return labels, regions, asm, faces, bad
 
-    failed_before = set()   # (patch 107) the broken freeform cells fitted again last round, as (triangles, neighbours)
-    for rnd in range(max_rounds):
-        _fl.phase(f"round {rnd}")
-        labels, regions, asm, faces, bad = build(labels, regions)
-        # A wire crossing is proof that a face boundary is not representable;
-        # before turning that whole face into freeform cells, try a local
-        # re-labelling of only the crossing face's border strips.  The trial
-        # is retained only when rebuilding proves it removed a crossing and
-        # did not add invalid faces.
-        crossing = _self_crossing_regions(asm)
-        _fl.failures("crossing", asm, regions, crossing, seg, tol)
-        if crossing and not crossed_this_round:
-            crossed_this_round = True
-            old_label, old_regions = seg.label, seg.regions
-            seg.label, seg.regions = labels.copy(), list(regions)
-            if seg._absorb_self_crossing_strips(crossing):
-                _fl.phase(f"trial in round {rnd}: the border strips that made outlines cross given to their neighbours")
-                trial_labels, trial_regions, trial_asm, trial_faces, trial_bad = build(seg.label.copy(), seg.regions)
-                _fl.phase(f"round {rnd}")
-                # Accept if crossings decreased and no *new* faces went invalid.
-                # Faces already in bad are going to be replaced anyway, so only
-                # newly-invalid faces count against the trial.
-                new_bad = trial_bad - bad
-                if (len(_self_crossing_regions(trial_asm)) < len(crossing)
-                        and not new_bad):
-                    labels, regions, asm, faces, bad = trial_labels, trial_regions, trial_asm, trial_faces, trial_bad
-                    report.log("Removed border strips that caused a self-crossing CAD wire")
-                    _fl.action("its border strips that made its outline cross were given to its neighbours (the trial "
-                               "kept: fewer crossings, no new invalid faces)", crossing)
-                else:
-                    seg.label, seg.regions = old_label, old_regions
-            else:
-                seg.label, seg.regions = old_label, old_regions
-        crossed_this_round = False  # reset for next round
-        # (a big surface isn't to pay for a small neighbour's corner: see _small_neighbours_crossing)
-        spared = set()
-        for r in _self_crossing_regions(asm) & bad:
-            small = _small_neighbours_crossing(seg, asm, r)
-            if small:
-                bad.discard(r)
-                bad |= small
-                spared.add(r)
-        _fl.action("spared: its small neighbours that cross it are rebuilt instead", spared, regions)
-        if rnd < min(fit_rounds, max_rounds - 1):
-            # valid faces that still don't follow their part of the mesh (a
-            # surface that bulges between the mesh's vertices, a face whose
-            # edges tear it away from the mesh) are replaced the same way
-            # (a face that crosses itself can't be meshed to compare: it gets its chance next round)
-            _t = _tick()
-            off = _inaccurate_regions(seg, labels, asm, tol, skip=bad | spared) - bad - spared
-            _tick("s measured against the mesh", _t)
-            _fl.failures("off", asm, regions, off, seg, tol)
-            if off:
-                report.log(f"{len(off)} surface(s) don't follow the mesh closely enough and are fitted again")
-                inaccurate += len(off)
-                bad |= off
-        else:
-            off = set()
-        if not bad or rnd == max_rounds - 1:
-            break
-        replaced += len(bad)
+    def refit(labels, regions, bad, off, rnd, failed_before, quiet=False):
+        """The rounds' own way of fitting again the regions in ``bad`` (those in ``off`` strayed from the mesh), as round
+        ``rnd`` does: labels, regions and the cells broken this time. The second look's trial calls it too
+        (DESIGN_NEAR_LOOK), ``quiet``: nothing said or recorded for a trial that may be put back."""
+        say = (lambda *a, **k: None) if quiet else report.log
+        act = (lambda *a, **k: None) if quiet else _fl.action
         # a freeform face that still strays from the mesh becomes flat faces
         # (when its triangles are few, and big enough to be faces of their own)
         # (a swept surface that strays becomes freeform patches like any
@@ -10618,20 +14533,140 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
             same = {r for r in cells if rnd >= 2 and keys[r] in failed_before}
             failed_before = {k for r, k in keys.items() if r not in same}
             if same:
-                report.log(f"{len(same)} face(s) failed again exactly as in the round before (the same triangles among "
+                say(f"{len(same)} face(s) failed again exactly as in the round before (the same triangles among "
                            "the same neighbours), so they are made flat faces of their own triangles now, as they would "
                            "be after the last round, instead of being fitted again")
-                _fl.action("failed again unchanged (same triangles, same neighbours): made flat faces of its own "
+                act("failed again unchanged (same triangles, same neighbours): made flat faces of its own "
                            "triangles now, not fitted again", same, regions)
                 flat = flat | same
         if back:
-            report.log(f"{len(back)} pooled surface(s) didn't build and went back to their pieces")
-            _fl.action("sent back to the pieces it was pooled from", back, regions)
+            say(f"{len(back)} pooled surface(s) didn't build and went back to their pieces")
+            act("sent back to the pieces it was pooled from", back, regions)
             labels, regions = _unpool(labels, regions, back)
             bad, flat = _renumbered(bad, back), _renumbered(flat, back)
-        _fl.action("fitted again as freeform cells" + (" (split further)" if rnd > 0 else ""), bad - flat, regions)
-        _fl.action("made flat faces of its own triangles", flat, regions)
+        lab0, reg0, bad0, rest, record = labels, regions, bad, set(), []
+        if split_limit is not None and off and not quiet:
+            # (DESIGN_ASM_SPLIT, part 1: a surface shown to hold part of its region keeps that part)
+            ids = {r for r in (_renumbered(off, back) if back else off) if r in bad and r not in flat}
+            labels, regions, rest, _, record = _split_by_corners(seg, labels, regions, ids, split_limit, split_asked)
+            bad = (bad - {q[0] for q in record}) | rest
+        act("fitted again as freeform cells" + (" (split further)" if rnd > 0 else ""), bad - flat - rest, regions)
+        act("made flat faces of its own triangles", flat, regions)
         labels, regions = _demote(seg, labels, regions, bad - flat, split_more=rnd > 0, facet=flat)
+        if record:
+            # (part 2: a refit that leaves fewer corners within the file's limit is put back, and the face stays)
+            lost = _split_refused(seg, labels, regions, record, split_limit)
+            split_asked.update((_split_key(q[1]), q[1]) for q in record)
+            if lost:
+                labels, regions, rest, _, _ = _split_by_corners(seg, lab0, reg0, ids - set(lost), split_limit)
+                bad = (bad0 - {q[0] for q in record}) | rest
+                labels, regions = _demote(seg, labels, regions, bad - flat, split_more=rnd > 0, facet=flat)
+                _fl.action("left as it is: the refit of what stood off it held fewer of its corners", set(lost), reg0)
+            for r, reg, held, out in record:
+                say(f"ASMSPLIT region {r} ({reg.kind}, {len(reg.faces)} triangles, {held} corners within {split_limit:.3g}): "
+                    + (f"left as it is, the refit would hold {lost[r][1]}; a known miss" if r in lost else
+                       f"keeps its surface on {len(out)} piece(s), only the rest is fitted again"))
+            act("split by its corners: its surface kept where they hold it, the rest fitted again",
+                {q[0] for q in record} - set(lost), reg0)
+        return labels, regions, failed_before
+
+    split_limit = _split_limit(seg)     # (DESIGN_ASM_SPLIT: the file's limit, or None when it is off)
+    split_asked = {}        # (DESIGN_ASM_SPLIT) regions already split or refused, by _split_key (kept, so that a key stays
+                            # its own): they aren't asked twice
+    failed_before = set()   # (patch 107) the broken freeform cells fitted again last round, as (triangles, neighbours)
+    last_check = None       # (DESIGN_NEAR_LOOK) the last check's labels, regions, witnesses and verdict
+    for rnd in range(max_rounds):
+        _fl.phase(f"round {rnd}")
+        labels, regions, asm, faces, bad = build(labels, regions)
+        # A wire crossing is proof that a face boundary is not representable;
+        # before turning that whole face into freeform cells, try a local
+        # re-labelling of only the crossing face's border strips.  The trial
+        # is retained only when rebuilding proves it removed a crossing and
+        # did not add invalid faces.
+        crossing = _self_crossing_regions(asm)
+        _fl.failures("crossing", asm, regions, crossing, seg, tol)
+        if crossing and not crossed_this_round and not _NO_STRIP_TRIAL:
+            crossed_this_round = True
+            old_label, old_regions = seg.label, seg.regions
+            seg.label, seg.regions = labels.copy(), list(regions)
+            before = rounds.chains if rounds is not None else None
+            if seg._absorb_self_crossing_strips(crossing):
+                if rounds is not None:
+                    rounds.put_back(regions, seg)
+                _fl.phase(f"trial in round {rnd}: the border strips that made outlines cross given to their neighbours")
+                trial_labels, trial_regions, trial_asm, trial_faces, trial_bad = build(seg.label.copy(), seg.regions)
+                _fl.phase(f"round {rnd}")
+                # Accept if crossings decreased and no *new* faces went invalid.
+                # Faces already in bad are going to be replaced anyway, so only
+                # newly-invalid faces count against the trial.
+                new_bad = trial_bad - bad
+                if (len(_self_crossing_regions(trial_asm)) < len(crossing)
+                        and not new_bad):
+                    labels, regions, asm, faces, bad = trial_labels, trial_regions, trial_asm, trial_faces, trial_bad
+                    report.log("Removed border strips that caused a self-crossing CAD wire")
+                    _fl.action("its border strips that made its outline cross were given to its neighbours (the trial "
+                               "kept: fewer crossings, no new invalid faces)", crossing)
+                else:
+                    seg.label, seg.regions = old_label, old_regions
+                    if rounds is not None:
+                        rounds.chains = before
+            else:
+                seg.label, seg.regions = old_label, old_regions
+        crossed_this_round = False  # reset for next round
+        # (a big surface isn't to pay for a small neighbour's corner: see _small_neighbours_crossing)
+        spared = set()
+        for r in _self_crossing_regions(asm) & bad:
+            small = _small_neighbours_crossing(seg, asm, r)
+            if small:
+                bad.discard(r)
+                bad |= small
+                spared.add(r)
+        _fl.action("spared: its small neighbours that cross it are rebuilt instead", spared, regions)
+        if rnd < min(fit_rounds, max_rounds - 1):
+            # valid faces that still don't follow their part of the mesh (a
+            # surface that bulges between the mesh's vertices, a face whose
+            # edges tear it away from the mesh) are replaced the same way
+            # (a face that crosses itself can't be meshed to compare: it gets its chance next round)
+            _t = _tick()
+            off = _inaccurate_regions(seg, labels, asm, tol, skip=bad | spared) - bad - spared
+            _tick("s measured against the mesh", _t)
+            if _NEAR_LOOK:
+                last_check = (np.array(labels, copy=True), list(regions), dict(_NEAR_WIT), set(off))
+            if _FAR_OWN and _FAR_LET:
+                # (DESIGN_FAR_OWN: what the check let through past the far limit, said, never silent)
+                report.log(f"{len(_FAR_LET)} place(s) stand past the far limit over less area than a face is refitted for: "
+                           + "; ".join(f"region {q['region']} ({q['side']}) worst {q['worst']:.4g} (limit {q['far']:.4g}, "
+                                       f"reach {q['reach']:.2g}) at ({q['at'][0]:.4g}, {q['at'][1]:.4g}, {q['at'][2]:.4g}), "
+                                       f"{q['area']:.3g} past it against {q['spot']:.3g}" for q in _FAR_LET[:8])
+                           + ("; ..." if len(_FAR_LET) > 8 else ""))
+            _fl.failures("off", asm, regions, off, seg, tol)
+            if off and split_limit is not None:
+                # (DESIGN_ASM_SPLIT: nothing of it stands off its surface, or it was split before to no effect: a refit has
+                # nothing to replace, so the face stays and the miss is said and recorded)
+                stay = _split_by_corners(seg, labels, regions, off, split_limit, split_asked)[3]
+                if stay:
+                    report.log(f"ASMSPLIT {len(stay)} surface(s) stray from the mesh with nothing off them to fit again, and "
+                               "stay as they are, a known miss: " + ", ".join(
+                                   f"region {r} ({regions[r].kind}, {len(regions[r].faces)} triangles)" for r in sorted(stay)))
+                    _fl.action("left as it is: nothing of it stands off its surface", stay, regions)
+                    off -= stay
+            if off:
+                report.log(f"{len(off)} surface(s) don't follow the mesh closely enough and are fitted again")
+                inaccurate += len(off)
+                bad |= off
+        else:
+            off = set()
+        if not bad or rnd == max_rounds - 1:
+            break
+        replaced += len(bad)
+        labels, regions, failed_before = refit(labels, regions, bad, off, rnd, failed_before)
+    if _NEAR_LOOK:
+        # (DESIGN_NEAR_LOOK, rule A: once, after the rounds have settled and before the end stages)
+        _fl.phase("second look: faces with a witnessed point past near")
+        labels, regions, asm, faces, bad = _second_look(
+            seg, labels, regions, asm, faces, bad, tol, build, report, kept_faces,
+            lambda lab, regs, rs: refit(lab, regs, set(rs), set(rs), rnd + 1, set(failed_before), quiet=True)[:2],
+            last_check)
     # Splitting freeform faces can leave slivers too small to be valid faces;
     # those still broken at the end go to a neighbouring face (no new faces
     # are made, so this can't leave new slivers) and the shell is built once more.
@@ -10694,7 +14729,7 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
         saved2 = {r for r in _broken_when_saved(asm2, shell=True, unmeshable=only2) if r < len(regions2)}
         saved2 |= _no_area(asm2, seg, regions2)
         if len(saved2) < len(saved) and len(bad2) <= len(bad):
-            report.log(f"{len(tiny_saved)} face(s) too small to save on their own went to their neighbours")
+            report.log(f"{len(tiny_saved)} face(s) too small to save on their own went to their neighbors")
             labels, regions, asm, faces, bad = labels2, regions2, asm2, faces2, bad2
             saved, only_unmeshable = saved2, only2
     if saved:
@@ -10718,7 +14753,7 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
         labels2, regions2 = _demote(seg, labels, regions, zero)
         labels2, regions2, asm2, faces2, bad2 = build(labels2, regions2)
         if len(_no_area(asm2, seg, regions2)) < len(zero) and len(bad2) <= len(bad):
-            report.log(f"{len(zero)} face(s) with no area went to their neighbours")
+            report.log(f"{len(zero)} face(s) with no area went to their neighbors")
             labels, regions, asm, faces, bad = labels2, regions2, asm2, faces2, bad2
         else:
             break
@@ -10755,11 +14790,609 @@ def build_cad_shell(shell, tol, report=NULL, max_rounds=6, fit_rounds=3, detail=
         JUDGE_TESS.update(_cache["tess"])
     if _ROUND_LOG:
         from . import regular as _rg
+        _cache["n"].update(rounds.counts if rounds is not None else {})
         _cache["n"].update(_rg.STEADY)
         _rg.STEADY.clear()
         report.log("EFF rounds " + ", ".join(f"{k}: {v}" for k, v in sorted(_cache["n"].items())))
     _cache_clear()
     return asm, faces, regions
+
+
+_SIMPLE_TYPES = None
+
+
+def _look_simple(asm, r):
+    """(DESIGN_NEAR_LOOK) Whether region r's face is a plane, cylinder, cone, sphere or torus (bounded by arithmetic: the
+    count rule stays for those), or has no face (left as it was)."""
+    global _SIMPLE_TYPES
+    f = asm.region_faces.get(int(r))
+    if f is None:
+        return True
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus
+    if _SIMPLE_TYPES is None:
+        _SIMPLE_TYPES = {GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus}
+    return BRepAdaptor_Surface(f, False).GetType() in _SIMPLE_TYPES
+
+
+_LOOK_BARY = np.array([[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]])
+
+
+def _look_key(T):
+    """A region named by its triangles (ids are renumbered by every demote)."""
+    import hashlib
+    return hashlib.blake2b(np.sort(np.asarray(T, dtype=np.int64)).tobytes(), digest_size=12).hexdigest()
+
+
+def _look_points(seg, T, key):
+    """(DESIGN_NEAR_LOOK) A region's own mesh, the same points before and after its trial: its corners, and four points
+    inside each of its triangles; past LOOK_POINTS of either, an even share from a stream of the region's own."""
+    V, F = np.asarray(seg.V, float), np.asarray(seg.F, np.int64)
+    C = V[np.unique(F[T].ravel())]
+    U = np.einsum("kj,tjd->tkd", _LOOK_BARY, V[F[T]]).reshape(-1, 3)
+    g = np.random.default_rng(int(key[:12], 16))
+    n = (len(C), len(U))
+    if len(C) > LOOK_POINTS:
+        C = C[g.choice(len(C), LOOK_POINTS, replace=False)]
+    if len(U) > LOOK_POINTS:
+        U = U[g.choice(len(U), LOOK_POINTS, replace=False)]
+    return C, U, n
+
+
+def _look_measure(seg, asm, labels, T, C, U, mesh, density, key, which, against=None):
+    """(DESIGN_NEAR_LOOK) One of rule A's three figures for a region's triangles T in one build. ``which``: "corners",
+    the largest distance of its corners C, or "under", of the points U under its triangles, to the faces of the regions
+    that hold T and their neighbours (exact, BRepExtrema); "worst", the largest distance to the WHOLE mesh of points drawn
+    on the faces that hold T (an extent fault, a face over mesh that isn't its own, shows only there). None when a face
+    that holds T is missing. ``against`` (EFF_LOOK_STOP, speed only; _look_against): the figure is wanted only as rule A
+    compares it."""
+    from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.BRepTools import BRepTools
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    from OCP.TopoDS import TopoDS_Compound
+    from OCP.gp import gp_Pnt
+
+    lab = np.asarray(labels)
+    F = np.asarray(seg.F, np.int64)
+    own = {int(r) for r in np.unique(lab[T])}
+    if any(asm.region_faces.get(r) is None for r in own):
+        return None
+    if which in ("corners", "under", "corner_array"):
+        vs = np.unique(F[T].ravel())
+        near_t = np.nonzero(np.isin(F, vs).any(axis=1))[0]
+        around = own | {int(r) for r in np.unique(lab[near_t]) if r >= 0}
+        whole = _LOOK_SEEDED and _LOOK_STOP and which != "corner_array" and against is None
+        if _LOOK_CORES and (which == "corner_array" or whole):
+            there = [r for r in (sorted(around) if whole else around) if asm.region_faces.get(r) is not None]
+            footed = [i for i, r in enumerate(there) if _FOOT_ANY or _TURNED_FOOT and _foot_held(getattr(asm, "regions", None), r)]
+            it = [asm.region_faces[r] for r in there]
+            return (roundcores.nearest_max(it, footed, [i for i, r in enumerate(there) if r in own], U if which == "under" else C) if whole
+                    else roundcores.corners(it, footed, C))
+        b = BRep_Builder()
+        comp = TopoDS_Compound()
+        b.MakeCompound(comp)
+        for r in around:
+            f = asm.region_faces.get(r)
+            if f is not None:
+                b.Add(comp, f)
+        P = U if which == "under" else C
+        # (DESIGN_FOOT_ANY, (c2'): each point's distance is also measured as its foot on each face, and the least is
+        # taken, as round 0 does (_measure_on_own_face). 12-19, the known-answer ring: BRepExtrema read a turned half's
+        # corners 2.58 mm off where their feet stand 1.9e-05 mm (0.62 limits), and the trial's freeform cells, 629 limits
+        # off at the same corners, won rule A on it)
+        feet = ([_FootOnFace(asm.region_faces[r]) for r in sorted(around) if asm.region_faces.get(r) is not None]
+                if _FOOT_ANY else
+                [_FootOnFace(asm.region_faces[r], True) for r in sorted(around)
+                 if asm.region_faces.get(r) is not None and _foot_held(getattr(asm, "regions", None), r)] or None
+                if _TURNED_FOOT else None)
+        if _LOOK_SEEDED and which != "corner_array":
+            there = [r for r in sorted(around) if asm.region_faces.get(r) is not None]
+            return _look_nearest_max([asm.region_faces[r] for r in there], P,
+                                     [i for i, r in enumerate(there) if r in own] if _LOOK_STOP else None, against, feet)
+        out = np.empty(len(P))
+        for i, p in enumerate(P):
+            x = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex(), comp)
+            out[i] = x.Value() if x.IsDone() else np.inf
+            if feet:
+                out[i] = _least_foot(feet, p, out[i])
+        if which == "corner_array":
+            return out
+        return float(out.max()) if len(out) else 0.0
+    worst = 0.0
+    g = np.random.default_rng(int(key[:12], 16) + 1)
+    for r in sorted(own):
+        f = asm.region_faces[r]
+        SV, SF, _ = _tessellated_cached([f], seg.tol * 0.25)
+        if not len(SF):
+            return None
+        A = 0.5 * np.linalg.norm(np.cross(SV[SF[:, 1]] - SV[SF[:, 0]], SV[SF[:, 2]] - SV[SF[:, 0]]), axis=1)
+        k = int(min(max(A.sum() * density, 3 * len(SF)), 20 * LOOK_POINTS))
+        t = g.choice(len(SF), k, p=A / A.sum())
+        w = g.dirichlet((1.0, 1.0, 1.0), k)
+        P = np.einsum("kj,kjd->kd", w, SV[SF[t]])
+        pr = GeomAPI_ProjectPointOnSurf()
+        pr.Init(BRep_Tool.Surface_s(f), *BRepTools.UVBounds_s(f))
+        todo = range(k)
+        if _LOOK_SEEDED:
+            todo = _look_lay_on(f, seg.tol * 0.25, SV, SF, t, w, P)
+        for i in todo:
+            pr.Perform(gp_Pnt(*P[i]))
+            if pr.IsDone() and pr.NbPoints():
+                P[i] = pr.NearestPoint().Coord()
+        d, _ = mesh.nearest(P, exact_above=0.0)
+        worst = max(worst, float(d.max()))
+        if against is not None and worst > against[1]:
+            break
+    return worst
+
+
+def _least_foot(feet, p, d):
+    """(DESIGN_FOOT_ANY) The least of d and p's foot distance on each face that has one on it."""
+    for ft in feet:
+        q = ft.distance(p)
+        if q is not None and q < d:
+            d = q
+    return d
+
+
+def _corners_from(faces, footed, P):
+    """(EFF_LOOK_CORES) Each point's distance to the nearest of the faces, as _look_measure's loop has it: to their compound, or to the point's foot on one of those ``footed`` (their places
+    in ``faces``) where that is nearer. No point's answer depends on another's, so any share of them can be worked out anywhere."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.gp import gp_Pnt
+
+    comp, out = make_compound(faces), np.empty(len(P))
+    feet = [_FootOnFace(faces[i], True) for i in footed]
+    for i, p in enumerate(P):
+        x = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex(), comp)
+        out[i] = _least_foot(feet, p, x.Value() if x.IsDone() else np.inf)
+    return out
+
+
+def _look_against(b, prec):
+    """(EFF_LOOK_STOP, speed only) What a trial's figure is compared with in _look_wins once the first build's is b: (the
+    largest number below b - prec, b + prec). A figure past the second loses, whatever the other points say; one below
+    b - prec is closer, however far below. So a point no farther than the first number needn't be told from another, and
+    the first point past the second ends the measure: the same decision, from the same two comparisons. 12-24, the
+    known-answer ring: two trials were measured at every corner, 21 minutes, and refused at their corners."""
+    return max(0.0, float(np.nextafter(b - prec, -np.inf))), b + prec
+
+
+def _look_nearest_max(faces, P, own=None, against=None, feet=None):
+    """(EFF_LOOK_SEEDED, speed only) The largest of the points' distances to the nearest of the faces, as one
+    BRepExtrema_DistShapeShape against their compound gives it, worked out face by face in order of the faces' boxes (of
+    their geometry, not their triangles, so no face can be nearer than its box): a face whose box is no nearer than the
+    best so far can't be strictly nearer, and is skipped (fidelity.exact_distances' order). The compound's answer is the
+    least over its faces, so the same numbers, from far fewer faces a point.
+
+    ``own`` (EFF_LOOK_STOP, speed only): the places in ``faces`` of the faces that hold the points' own triangles, asked
+    first; and a point is left as soon as one face lies no farther from it than the worst point so far. Its least distance
+    is then no more than that worst, so it can't be the largest, whatever the other faces say: the same number, bit for
+    bit. 12-24, the known-answer ring: a region whose 83 neighbours' boxes all hold its points took 60 ms a point on every
+    one of 3,213 corners, of which a handful decide the answer. ``against`` (with ``own``; _look_against): the worst starts at its
+    first number, and the measure ends at the first point past its second."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+    from OCP.gp import gp_Pnt
+
+    if not len(P):
+        return 0.0
+    lo, hi = [], []
+    for f in faces:
+        box = Bnd_Box()
+        BRepBndLib.Add_s(f, box, False)
+        if box.IsVoid():
+            lo.append((-np.inf,) * 3)
+            hi.append((np.inf,) * 3)
+        else:
+            lo.append(box.CornerMin().Coord())
+            hi.append(box.CornerMax().Coord())
+    lo, hi = np.array(lo, float).reshape(-1, 3), np.array(hi, float).reshape(-1, 3)
+    worst, limit = (0.0, np.inf) if own is None or against is None else against
+    # (DESIGN_TURNED_FOOT, DESIGN_FOOT_ANY) each point's foot on a face counts as its distance to it. With ``own``: the feet
+    # on the points' own faces are asked before anything else, and for a whole figure the points then go farthest foot
+    # first, so the measure ends where the next one's foot is no farther than the worst: its least distance, over the
+    # same feet and faces, is no more than that.
+    mine = [] if own is None else [ft for ft in feet or [] if any(ft.face is faces[i] for i in own)]
+    theirs = [ft for ft in feet or [] if not any(ft is q for q in mine)]
+    first, order = bool(mine) and against is None, range(len(P))
+    if first:
+        near = [_least_foot(mine, np.asarray(p, float), np.inf) for p in P]
+        order = np.argsort(-np.array(near), kind="stable")
+    for k in order:
+        if first and near[k] <= worst:
+            break
+        x = np.asarray(P[k], float)
+        gap = np.linalg.norm(np.maximum(0.0, np.maximum(lo - x, x - hi)), axis=1)
+        v = BRepBuilderAPI_MakeVertex(gp_Pnt(*x)).Vertex()
+        best = np.inf
+        if own is None:
+            for i in np.argsort(gap, kind="stable"):
+                if gap[i] >= best:
+                    break
+                e = BRepExtrema_DistShapeShape(v, faces[i])
+                if e.IsDone() and e.Value() < best:
+                    best = e.Value()
+            if feet:
+                best = _least_foot(feet, x, best)
+        else:
+            best = near[k] if first else _least_foot(mine, x, best)
+            for i in sorted(own, key=lambda i: gap[i]) + [i for i in np.argsort(gap, kind="stable") if i not in own]:
+                if best <= worst:
+                    break
+                if gap[i] >= best:
+                    continue
+                e = BRepExtrema_DistShapeShape(v, faces[i])
+                if e.IsDone() and e.Value() < best:
+                    best = e.Value()
+            if theirs and best > worst:
+                best = _least_foot(theirs, x, best)
+        worst = max(worst, best)
+        if worst > limit:
+            break
+    return float(worst)
+
+
+def _look_lay_on(face, deflection, SV, SF, t, w, P):
+    """(EFF_LOOK_SEEDED, speed only) The worst measure's points, drawn on the face's triangles, laid onto its surface by a
+    local search (Extrema_GenLocateExtPS) from the (u, v) the same barycentric weights give over the triangle's own
+    corners' (u, v), in place of a global projection over the whole surface. Only where the face's tessellation with (u, v)
+    (_tessellated_uv) has the very nodes and triangles the draw used, the search ends inside the face's (u, v) bounds, and
+    its foot is no farther than the surface's point at the start (on the surface, so the true foot is no farther than it):
+    the points it can't so witness are returned, for the global projection as before."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools
+    from OCP.Extrema import Extrema_GenLocateExtPS
+    from OCP.gp import gp_Pnt
+
+    k = len(P)
+    try:
+        UV_SV, UV_SF, _, UV, _ = _tessellated_uv([face], deflection)
+    except Exception as e:
+        faults.caught(e)
+        return range(k)
+    if (len(UV_SV) != len(SV) or len(UV_SF) != len(SF) or not np.array_equal(UV_SV, SV) or not np.array_equal(UV_SF, SF)
+            or not np.isfinite(UV).all()):
+        return range(k)
+    sa = BRepAdaptor_Surface(face)
+    loc = Extrema_GenLocateExtPS(sa)
+    u0, u1, v0, v1 = BRepTools.UVBounds_s(face)
+    uv = np.einsum("kj,kjd->kd", w, UV[SF[t]])
+    left = []
+    for i in range(k):
+        q = gp_Pnt(*P[i])
+        s0 = sa.Value(float(uv[i, 0]), float(uv[i, 1]))
+        loc.Perform(q, float(uv[i, 0]), float(uv[i, 1]))
+        if not loc.IsDone():
+            left.append(i)
+            continue
+        u, v = loc.Point().Parameter()
+        if not (u0 <= u <= u1 and v0 <= v <= v1) or loc.SquareDistance() > q.SquareDistance(s0):
+            left.append(i)
+            continue
+        P[i] = loc.Point().Value().Coord()
+    return left
+
+
+LOOK_ORDER = ("corners", "under", "worst")     # (DESIGN_NEAR_LOOK) rule A's measures, cheapest first
+
+
+def _look_wins(before, after, prec):
+    """(DESIGN_NEAR_LOOK, rule A) The trial wins when it is no farther at the corners, under the triangles and at the
+    face's worst (equal within the file's precision is equal), and closer by more than that in at least one. ``before``
+    and ``after`` are functions of the measure's name, asked cheapest first and only until the first that is farther (or
+    unmeasurable): the same decision as asking all three, at less cost. Returns (won, the measure it lost on or None)."""
+    better = False
+    for m in LOOK_ORDER:
+        if m == "corners" and _LOOK_COUNT:
+            # (DESIGN_LOOK_COUNT, 12-20: at the corners the count past the file's
+            # limit decides first, the farthest corner only breaks a tie. With feet, test part 1's region 30 lost its
+            # trial on one farther corner while the trial held 29 corners within the judge's J that the first build loses)
+            nb, na = before("past"), after("past")
+            if nb is None or na is None:
+                return False, m
+            if na > nb:
+                return False, "corners past the limit"
+            if na < nb:
+                better = True
+                continue
+        b, a = before(m), after(m)
+        if b is None or a is None:
+            return False, m
+        if a > b + prec:
+            return False, m
+        better = better or a < b - prec
+    return better, (None if better else "no closer")
+
+
+def _same_surface(a, b):
+    """(DESIGN_NEAR_LOOK) Whether two regions' surfaces are the same surface: the same object, the same exact numbers of
+    a simple surface, or a freeform surface with the same frame, knots and control points."""
+    if a is b:
+        return True
+    ka, kb = _pure_prim_key(a), _pure_prim_key(b)
+    if ka is not None or kb is not None:
+        return ka == kb
+    from .freeform import FreeformSurface
+    if isinstance(a, FreeformSurface) and isinstance(b, FreeformSurface):
+        return all(np.array_equal(np.asarray(getattr(a, k)), np.asarray(getattr(b, k)))
+                   for k in ("origin", "n", "e1", "e2", "tu", "tv", "ctrl"))
+    return False
+
+
+_LOOK_REUSE = {}        # (DESIGN_NEAR_LOOK) whether the last look took the last round's check, and, verifying, whether a fresh one agreed
+
+
+def _look_witnesses(seg, labels, regions, asm, bad, tol, last_check):
+    """(DESIGN_NEAR_LOOK) The witnesses past near and the regions off, from the last round's check when no region's
+    triangles or surface changed since it (the check would measure the same shell again), else from a fresh check.
+    DESIGN_NEAR_LOOK_VERIFY=1 (tests and gates only) also checks afresh and records whether the two agree."""
+    _LOOK_REUSE.clear()
+    reuse = False
+    if last_check is not None:
+        lab_c, reg_c, wit_c, off_c = last_check
+        reuse = (len(reg_c) == len(regions) and np.array_equal(np.asarray(lab_c), np.asarray(labels))
+                 and all(_same_surface(x.prim, y.prim) for x, y in zip(reg_c, regions)))
+    if reuse:
+        wit, out = {r: w for r, w in wit_c.items() if r not in bad}, set(off_c) - set(bad)
+        _NEAR_WIT.clear()
+        _NEAR_WIT.update(wit_c)
+    _LOOK_REUSE["reused"] = reuse
+    if not reuse or keptcheck.ON or __import__("os").environ.get("DESIGN_NEAR_LOOK_VERIFY") == "1":
+        let_was = list(_FAR_LET)
+        out_f = set(_inaccurate_regions(seg, labels, asm, tol, skip=bad))
+        wit_f = {r: w for r, w in _NEAR_WIT.items() if r not in bad}
+        if reuse:
+            _LOOK_REUSE["fresh_agrees"] = (set(wit_f) == set(wit) and out_f == out)
+            _LOOK_REUSE["fresh"] = (sorted(wit_f), sorted(out_f))
+            _LOOK_REUSE["kept"] = (sorted(wit), sorted(out))
+            if keptcheck.ON:
+                keptcheck.same("the last round's check", _LOOK_REUSE["kept"], _LOOK_REUSE["fresh"])
+                _FAR_LET[:] = let_was
+            _NEAR_WIT.clear()
+            _NEAR_WIT.update(wit_c)
+        else:
+            wit, out = wit_f, out_f
+    return wit, out
+
+
+def _second_look(seg, labels, regions, asm, faces, bad, tol, build, report, kept_faces, refit, last_check=None):
+    """(DESIGN_NEAR_LOOK, 12-16) Once, after the fit rounds: every face that isn't simple and has a
+    point measured past near (the check's witnesses: the last round's, _look_witnesses) has its region fitted again in a
+    trial by the rounds' own refit (``refit``, as the next round would: a few-triangle freeform cell becomes flat faces,
+    others are split further), built once. A region the refit gives back as the same surface on the same triangles was
+    not tried ("nothing tried"), which is never a refusal. A region's trial is kept when it wins by _look_wins on its own
+    triangles; one whose cells fail in that build loses outright. The whole trial is lost if it makes a face outside those
+    regions fail, or past near where it wasn't, or the shell unsound (DESIGN_LOOK_BESIDE: only the refits that share a corner with that face, if there are any; of 10 to 13
+    faces of test part 1 past near none was ever kept, because one neighbour failed, and 7 are now). All win: the trial is kept. None: everything is put
+    back as it was. Some: one more build with the winners only, checked again; if any of them loses there, everything is
+    put back. At most two builds, no loop. What stands past near is recorded with its witnessed worst (a known miss past
+    far)."""
+    from .fidelity import mesh_surface
+    from . import faultlog as _fl
+
+    _LOOK_LAST.clear()
+    wit0, out0 = _look_witnesses(seg, labels, regions, asm, bad, tol, last_check)
+    sent_any = set()
+    if _LOOK_ANYPAST and _LOOK_COUNT and _FOOT_ANY:
+        extra = _look_anypast(seg, labels, regions, asm, bad, wit0, report)
+        sent_any = set(extra)
+        wit0 = dict(wit0)
+        wit0.update(extra)
+    if not wit0:
+        return labels, regions, asm, faces, bad
+    V, F = np.asarray(seg.V, float), np.asarray(seg.F, np.int64)
+    mesh, _, _ = mesh_surface(V, F)
+    allow = max(tol, mesh.deflection, mesh.noise)
+    near, far = Verdict_near_far(allow)
+    density = int(np.clip(20 * len(F), 20_000, 150_000)) / float(np.asarray(seg.fa).sum())
+    p = getattr(seg, "precision", None)
+    if p is None:
+        from . import precision as _prec
+        p = seg.precision = _prec.of_mesh(V, F, [], name="MMM's shell")
+    prec = float(p.floor())
+    lab0 = np.array(labels, copy=True)
+    asm0 = asm
+
+    def keyed(lab, rs):
+        return {_look_key(np.nonzero(lab == r)[0]) for r in rs if r >= 0}
+
+    trouble0 = keyed(lab0, set(out0) | set(_NEAR_WIT) | set(bad))
+    cand = {}
+    for r, w in sorted(wit0.items()):
+        T = np.nonzero(lab0 == r)[0]
+        key = _look_key(T)
+        C, U, n = _look_points(seg, T, key)
+        cand[r] = {"T": T, "key": key, "C": C, "U": U, "n": n, "witnessed": w, "before": {}, "after": {},
+                   "prim": regions[r].prim}
+    report.log(f"{len(cand)} face(s) not simple, with a point measured past near, get a second look: each is fitted again "
+               "in a trial, and the trial is kept only where it follows the mesh no worse at the region's corners, under its "
+               "triangles and at the face's worst, and better in one")
+    saved = (seg.label, seg.regions, kept_faces.chains if kept_faces is not None else None,
+             kept_faces.faces if kept_faces is not None else None)
+
+    def restore():
+        seg.label, seg.regions = saved[0], saved[1]
+        if kept_faces is not None:
+            kept_faces.chains, kept_faces.faces = saved[2], saved[3]
+
+    jlim = None
+    if _LOOK_COUNT:
+        # (DESIGN_LOOK_COUNT) the judge's J: precision.J_FLOORS times the body's floor read with its writer, as the
+        # judge reads it, which is what the user is told; no number of its own
+        from . import precision as _prec_j
+        jlim = float(_prec_j.J_FLOORS * _prec_j.of_mesh(V, F, [], writer=_prec_j.body_writer(V, F),
+                                                            name="MMM's shell (second look)").floor())
+
+    def measured(c, store, a, lab, m, against=None):
+        if _LOOK_COUNT and m in ("corners", "past"):
+            if m not in store:
+                arr = _look_measure(seg, a, lab, c["T"], c["C"], c["U"], mesh, density, c["key"], "corner_array")
+                if arr is None:
+                    store["corners"] = store["past"] = None
+                else:
+                    store["corners"] = float(arr.max()) if len(arr) else 0.0
+                    store["past"] = int((arr > jlim).sum())
+            return store[m]
+        if m not in store:
+            store[m] = _look_measure(seg, a, lab, c["T"], c["C"], c["U"], mesh, density, c["key"], m, against)
+        return store[m]
+
+    def held_by(a, lab, T):
+        # (the faces of the regions that hold triangles T, None where one is missing, and those beside them)
+        lab = np.asarray(lab)
+        own = {int(x) for x in np.unique(lab[T])}
+        beside = {int(x) for x in np.unique(lab[np.isin(F, np.unique(F[T])).any(axis=1)]) if x >= 0} - own
+        return [a.region_faces.get(x) for x in sorted(own)] + [f for f in (a.region_faces.get(x) for x in sorted(beside)) if f is not None]
+
+    def trial(rs):
+        lt, rt = refit(np.array(lab0, copy=True), list(regions), set(rs))
+        lt_, rt_ = np.asarray(lt), list(rt)
+        untried = set()
+        for r in rs:
+            c = cand[r]
+            cells = {int(x) for x in np.unique(lt_[c["T"]])}
+            if len(cells) == 1:
+                q = next(iter(cells))
+                if (q >= 0 and np.array_equal(np.sort(np.asarray(rt_[q].faces, dtype=np.int64)), np.sort(c["T"]))
+                        and _same_surface(c["prim"], rt_[q].prim)):
+                    untried.add(r)
+        lt, rt, at, ft, bt = build(np.array(lt, copy=True), list(rt))
+        lt_ = np.asarray(lt)
+        won, lost = set(), {}
+        cells_all = set()
+        for r in rs:
+            c = cand[r]
+            cells = {int(x) for x in np.unique(lt_[c["T"]])}
+            cells_all |= cells
+            if r in untried:
+                lost[r] = "nothing tried: the rounds' refit gives back the same surface on the same triangles"
+                continue
+            if cells & set(bt):
+                lost[r] = "its cells failed in the trial's build"
+                continue
+            c["after"] = {}
+            # (EFF_LOOK_STOP) _look_wins asks for the first build's figure before the trial's, so it stands in the store
+            ok, on = _look_wins(lambda m: measured(c, c["before"], asm0, lab0, m),
+                                lambda m: measured(c, c["after"], at, lt, m,
+                                                   _look_against(c["before"][m], prec)
+                                                   if _LOOK_STOP and c["before"].get(m) is not None else None), prec)
+            if ok and lookpredict.ON:
+                # (over a long chord the design stands off the mesh, so closer to the mesh isn't enough)
+                ok, at_first, at_last = lookpredict.nearer(seg, c["T"], int(c["key"][:12], 16) + 2, held_by(asm0, lab0, c["T"]), held_by(at, lt, c["T"]))
+                if at_first is not None:
+                    c["predicted"] = (at_first, at_last)
+                if not ok:
+                    lost[r] = ("closer to the mesh, but no nearer to the surface that the mesh's corners predict"
+                               + (f" (99 of 100 points within {at_first[0]:.3g} of it as it was, within {at_last[0]:.3g} cut)" if at_first is not None else ""))
+                    continue
+            if ok:
+                won.add(r)
+            else:
+                lost[r] = "no closer to the mesh (rule A)" + (f": farther {on}" if on not in (None, "no closer") else "")
+        out_t = _inaccurate_regions(seg, lt, at, tol, skip=bt)
+        there = (set(out_t) | set(_NEAR_WIT) | set(bt)) - cells_all
+        trouble_t = keyed(lt_, there)
+        new = trouble_t - trouble0
+        beside = []
+        if new and _LOOK_BESIDE:
+            # (for each face that went bad: the regions fitted again, not merely asked, that share a corner with it)
+            for q in sorted(r for r in there if r >= 0):
+                mine = np.nonzero(lt_ == q)[0]
+                if _look_key(mine) in new:
+                    corners = np.unique(F[mine])
+                    beside.append({r for r in rs if r not in untried and np.isin(F[cand[r]["T"]], corners).any()})
+        return (lt, rt, at, ft, bt), won, lost, new, untried, beside
+
+    # A trial's failures belong to a shape that may be thrown away: its phases are named "trial:...", which the
+    # fault summary leaves out, and the build that is kept is renamed below so its failures count.
+    T_ALL, T_WIN = "trial: second look, all witnesses", "trial: second look, the winners only"
+    _fl.phase(T_ALL)
+    got, won, lost, new, untried, beside = trial(set(cand))
+    kept_phase = T_ALL
+    if beside and all(beside) and won - set().union(*beside):
+        # (DESIGN_LOOK_BESIDE: they are built once more without those, and all must hold there)
+        guilty = set().union(*beside)
+        lost.update({r: "the trial made a face beside it fail or stray past near" for r in guilty & won})
+        won -= guilty
+        new = set()
+    if new:
+        won = set()
+        lost = {r: (lost[r] if r in untried else "the trial made another face fail or stray past near") for r in cand}
+    elif won and won != set(cand) - untried:
+        _fl.phase(T_WIN)
+        got, won2, lost2, new2, _, _ = trial(won)
+        kept_phase = T_WIN
+        if new2 or won2 != won:
+            lost.update({r: "lost when built with the winners only" for r in won})
+            won = set()
+    for r, c in cand.items():
+        rec = {"region": int(r), "witnessed": c["witnessed"], "witnessed_x_near": c["witnessed"] / near,
+               "past_far": c["witnessed"] > far, "kept": r in won, "tried": r not in untried,
+               "why": lost.get(r, "closer to the mesh"),
+               "before": [c["before"].get(m) for m in LOOK_ORDER], "after": [c["after"].get(m) for m in LOOK_ORDER],
+               "precision": prec, "allow": allow, "reused_check": _LOOK_REUSE.get("reused"),
+               "sent_by": "corners past J" if r in sent_any else "witness past near",
+               "past": [c["before"].get("past"), c["after"].get("past")], "past_limit": jlim,
+               **({"predicted": c["predicted"]} if "predicted" in c else {}),
+               "sampled": (f"sampled, {min(c['n'][0], LOOK_POINTS)} of {c['n'][0]} corners and "
+                           f"{min(c['n'][1], LOOK_POINTS)} of {c['n'][1]} points") if max(c["n"]) > LOOK_POINTS else None}
+        _LOOK_LAST.append(rec)
+    if won:
+        _fl.rename_phase(kept_phase, "second look: the kept trial")
+        report.log(f"Second look: {len(won)} of {len(cand)} face(s) fitted again follow the mesh more closely and are kept")
+        labels, regions, asm, faces, bad = got
+    else:
+        restore()
+    stood = [q for q in _LOOK_LAST if not q["kept"]]
+    if stood:
+        report.log(f"Second look: {len(stood)} face(s) stand as first built, each with a point past near: "
+                   + "; ".join(f"region {q['region']} {'seen' if _NEAR_CLIMB else 'worst'} {q['witnessed']:.4g}{' off' if _NEAR_CLIMB else ''} ({q['witnessed_x_near']:.2f} of near"
+                               + (", past the far limit: a known miss" if q["past_far"] else "") + f"; {q['why']})"
+                               for q in stood[:8]) + ("; ..." if len(stood) > 8 else ""))
+    return labels, regions, asm, faces, bad
+
+
+def _look_anypast(seg, labels, regions, asm, bad, wit0, report):
+    """(DESIGN_LOOK_ANYPAST, 12-20) The faces that aren't simple, aren't witnessed
+    past near and have a corner past the judge's J: every corner of the region measured as rule A measures its corners
+    (BRepExtrema and the feet, DESIGN_FOOT_ANY), unsampled. On the known-answer ring nearly every freeform face stood inside
+    near (1,999 J there) with corners past J, so near alone never sent them. Returns {region: its farthest corner}."""
+    import time as _t
+    from . import precision as _prec_j
+    t0 = _t.perf_counter()
+    V, F = np.asarray(seg.V, float), np.asarray(seg.F, np.int64)
+    jlim = float(_prec_j.J_FLOORS * _prec_j.of_mesh(V, F, [], writer=_prec_j.body_writer(V, F),
+                                                        name="MMM's shell (second look, corners past J)").floor())
+    lab = np.asarray(labels)
+    out, n_seen, n_corners = {}, 0, 0
+    for r in range(len(regions)):
+        if r in wit0 or r in bad or asm.region_faces.get(r) is None or _look_simple(asm, r):
+            continue
+        T = np.nonzero(lab == r)[0]
+        if not len(T):
+            continue
+        C = V[np.unique(F[T].ravel())]
+        arr = _look_measure(seg, asm, lab, T, C, C, None, 0.0, _look_key(T), "corner_array")
+        n_seen += 1
+        n_corners += len(C)
+        if arr is not None and len(arr) and float(arr.max()) > jlim:
+            out[int(r)] = float(arr.max())
+    report.log(f"Second look, corners past J (measuring arm): {n_seen} face(s) not simple and not witnessed past near, "
+               f"{n_corners} corners measured, {len(out)} with a corner past J ({jlim:.4g}) also get a second look "
+               f"({_t.perf_counter() - t0:.1f} s)")
+    return out
+
+
+def Verdict_near_far(allow):
+    """(DESIGN_NEAR_LOOK) The check's near and far limits for a judged tolerance (as _inaccurate_regions sets them)."""
+    from .fidelity import Verdict
+    return Verdict.P99_K * allow, Verdict.P999_K * allow
 
 
 def _far_on_own_face(faces, reg_of, d, near, rng):
@@ -10773,7 +15406,9 @@ def _far_on_own_face(faces, reg_of, d, near, rng):
         if r < 0 or face is None:
             continue
         mine = far[reg_of[far] == r]
-        yield face, mine, mine if len(mine) <= TRUE_FACE_POINTS else rng.choice(mine, TRUE_FACE_POINTS, replace=False)
+        # (DESIGN_FAR_OWN: ``rng`` is region -> seed, each region's share drawn from its own stream)
+        g = np.random.default_rng(rng.get(int(r), 0)) if isinstance(rng, dict) else rng
+        yield face, mine, mine if len(mine) <= TRUE_FACE_POINTS else g.choice(mine, TRUE_FACE_POINTS, replace=False), g
 
 
 def _stand_for_rest(d, mine, asked, rng):
@@ -10782,15 +15417,20 @@ def _stand_for_rest(d, mine, asked, rng):
         d[rest] = rng.choice(d[asked], len(rest))
 
 
-def _measure_on_own_face(faces, reg_of, P, d, near, rng):
+def _measure_on_own_face(faces, reg_of, P, d, near, rng, regions=None):
     """Points of a region's triangles found far from the tessellated shape are measured again against
     the region's own true face: OpenCascade's mesher can leave out part of a face that holds them, and the
-    gap then is the mesher's, not the face's. Alters d in place."""
+    gap then is the mesher's, not the face's. Alters d in place. (DESIGN_TURNED_FOOT: ``regions`` says which faces' surfaces
+    are held, _foot_held.)"""
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
-    for face, mine, asked in _far_on_own_face(faces, reg_of, d, near, rng):
-        foot = _FootOnFace(face) if _SPAN_SINGLE else None
+    for face, mine, asked, g in _far_on_own_face(faces, reg_of, d, near, rng):
+        look = screwlook.thread(face)
+        if look is not None:
+            d[mine] = look.distance(P[mine])[0]     # (every one of them, not a few to stand for the rest)
+            continue
+        foot = _FootOnFace(face, _FOOT_ANY or _foot_held(regions, reg_of[mine[0]])) if _SPAN_SINGLE else None
         for i in asked:
             ds = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(_pnt(P[i])).Vertex(), face)
             if ds.IsDone():
@@ -10799,7 +15439,7 @@ def _measure_on_own_face(faces, reg_of, P, d, near, rng):
                 own = foot.distance(P[i])
                 if own is not None and own < d[i]:
                     d[i] = own
-        _stand_for_rest(d, mine, asked, rng)
+        _stand_for_rest(d, mine, asked, g)
 
 
 class _FootOnFace:
@@ -10810,7 +15450,7 @@ class _FootOnFace:
     the surface's own foot points were lost, and the distance to the face's border came back instead. Measured
     against the surface sampled on a grid, the foot point's distance is the right one."""
 
-    def __init__(self, face):
+    def __init__(self, face, any_surface=None):
         from OCP.BRep import BRep_Tool
         from OCP.GeomAdaptor import GeomAdaptor_Surface
         from OCP.ShapeAnalysis import ShapeAnalysis_Surface
@@ -10818,16 +15458,28 @@ class _FootOnFace:
         self.face = face
         self.surf = BRep_Tool.Surface_s(face)
         self.sas = None
+        self.cls = None
         try:
             if int(GeomAdaptor_Surface(self.surf).GetType()) <= 4:      # plane, cylinder, cone, sphere, torus
                 self.sas = ShapeAnalysis_Surface(self.surf)
                 self.pu = self.surf.UPeriod() if self.surf.IsUPeriodic() else 0.0
                 self.pv = self.surf.VPeriod() if self.surf.IsVPeriodic() else 0.0
+            elif _FOOT_ANY if any_surface is None else any_surface:
+                # (DESIGN_FOOT_ANY; DESIGN_TURNED_FOOT for a held surface's face) any other surface: the feet by projection, each classified on the face. 12-19, the
+                # known-answer ring's turned half faces (B-splines of 602 x 44 poles): BRepExtrema gave 2.87 mm for a
+                # point 0.063 mm from the face, inside it by IntTools_FClass2d and BRepClass and 0.057 mm from the
+                # face's own triangulation (the distance to the face's border came back), and the build gave both
+                # halves up as off.
+                from OCP.IntTools import IntTools_FClass2d
+                self.cls = IntTools_FClass2d(face, 1e-7)
         except Exception as fault:
             faults.caught(fault)
             self.sas = None
+            self.cls = None
 
     def distance(self, p):
+        if self.cls is not None:
+            return self._projected(p)
         if self.sas is None:
             return None
         from OCP.BRepClass import BRepClass_FaceClassifier
@@ -10842,6 +15494,26 @@ class _FootOnFace:
                     u, v = uv.X() + ku * self.pu, uv.Y() + kv * self.pv
                     if BRepClass_FaceClassifier(self.face, gp_Pnt2d(u, v), 1e-7).State() in (TopAbs_IN, TopAbs_ON):
                         return float(self.surf.Value(u, v).Distance(pnt))
+        except Exception as fault:
+            faults.caught(fault)
+        return None
+
+    def _projected(self, p):
+        """(DESIGN_FOOT_ANY) The nearest foot of p on the surface that lies on the face, or None."""
+        from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+        from OCP.gp import gp_Pnt2d
+        from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+
+        try:
+            pnt = _pnt(p)
+            pr = GeomAPI_ProjectPointOnSurf(pnt, self.surf)
+            feet = []
+            for k in range(1, pr.NbPoints() + 1):
+                u, v = pr.Parameters(k)
+                feet.append((float(pr.Distance(k)), u, v))
+            for dk, u, v in sorted(feet):
+                if self.cls.Perform(gp_Pnt2d(u, v)) in (TopAbs_IN, TopAbs_ON):
+                    return dk
         except Exception as fault:
             faults.caught(fault)
         return None
@@ -10886,7 +15558,7 @@ def _chord_strip(seg, prim, tris, bound=False):
         if starts[g + 1] - starts[g] <= 1:
             continue                # (one triangle is no strip: its answer is no chord, nothing to keep)
         key = key0 + (int(g),)
-        if key not in memo:
+        if key not in memo or keptcheck.ON:
             f = order[starts[g]:starts[g + 1]]
             hit, cap = False, 0.0
             if len(f) > 1:
@@ -10951,7 +15623,10 @@ def _chord_strip(seg, prim, tris, bound=False):
                             print(f"CHORDSTRIP {prim.kind} {len(f)} tris, span {np.degrees(hi - lo):.0f} deg, ring {ring}, "
                                   f"reach {reach:.3g} mm, strip width {float(np.ptp(seg.V[own] @ np.cross(n, d))):.3g} mm", flush=True)
                         break
-            memo[key] = (hit, cap)
+            if key in memo:
+                keptcheck.same("flat strips as chords", memo[key], (hit, cap), f"{prim.kind}, a strip of {len(f)} triangles")
+            else:
+                memo[key] = (hit, cap)
         if memo[key][0]:
             out[sf[tris] == g] = True
             sag[sf[tris] == g] = memo[key][1]
@@ -10969,6 +15644,8 @@ def _chords_let_off(seg, regions, reg_of, tris, d, near, labels=None):
     # however far its middle stands off: a 1 mm rounded rim meshed with 80 degree chords stands 0.23 mm off them, on a
     # mesh whose tol_mid is 0.11, and the rim's torus, every corner on it to 1e-6 mm, was rebuilt as 366 freeform
     # pieces (ABC 00008354). See Segmenter.face_error.)
+    if _TURNED_CHORD:
+        _held_chords_let_off(seg, regions, reg_of, tris, d, near)
     lone = getattr(seg, "lone", None) if _SPAN_SINGLE else None
     wide = (d > seg.tol_mid) & lone[tris] if lone is not None and len(lone) == len(seg.F) else np.zeros(len(d), dtype=bool)
     if _CHORD_STRIP and lone is not None and len(lone) == len(seg.F):
@@ -11006,6 +15683,116 @@ def _chords_let_off(seg, regions, reg_of, tris, d, near, labels=None):
             ex = seg.exact_lim      # (a surface replaced since the claim, its radius brought to a round value, has lost the mark)
         lim = np.where(wide[mine], ex if ex is not None else -1.0, seg.tol)
         d[mine[off <= lim]] = 0.0
+    if _LAND_LETOFF:
+        _land_chords_let_off(seg, regions, reg_of, tris, d, near)
+
+
+_LAND_SAMPLES = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3, 1 / 3, 1 / 3],
+                          [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3], [.25, .25, .5], [.25, .5, .25],
+                          [.5, .25, .25]])     # (barycentric points over a triangle where its sag on the surface is sampled)
+
+
+def _held_chords_let_off(seg, regions, reg_of, tris, d, near):
+    """(DESIGN_TURNED_CHORD) A far point of a surface
+    a profile reading held to the file's limit (which carry it as lim: every
+    corner on its rows within it, the knot spans kept to what the rows determine) is the mesh's chord when its triangle has every
+    corner on that surface within lim and the point stands no further off than the triangle's own greatest sag on the surface
+    (found, _greatest_sag) plus lim: the allowance a simple surface gets for a mesh inscribed in the design, bounded by the mesh's
+    own chord, not a new tolerance; only lim is added, for the corners' own
+    offsets (12-21: tol was about 75 times the miss of a 13-point sample). A freeform surface in general still gets none. 12-21, test part 30: the
+    joined profile face (2,059 triangles) held all 1,138 corners within 0.1 J and stood within 0.2 J of the design STEP, yet up
+    to 0.088 mm (2,894 J) off the mesh's chords, and was refitted as a poor freeform face. Alters d in place."""
+    for r in np.unique(reg_of[d > near]):
+        if not (0 <= r < len(regions)):
+            continue
+        prim = regions[r].prim
+        h = _held_lim(prim)
+        if not h:
+            continue
+        mine = np.nonzero((reg_of == r) & (d > near))[0]
+        C = seg.V[seg.F[tris[mine]]]
+        corner_off = np.abs(np.asarray(prim.distance(C.reshape(-1, 3)), float)).reshape(-1, 3).max(axis=1)
+        ok = (corner_off <= h) & (d[mine] <= _greatest_sag(prim, C) + h)
+        d[mine[ok]] = 0.0
+
+
+SAG_FIND_ROUNDS = 12    # halvings of the search step in _greatest_sag: the step ends at 2^-12 of the triangle's sides
+
+
+def _greatest_sag(prim, C):
+    """(DESIGN_TURNED_CHORD) Each triangle's greatest distance from the surface (prim.distance) over the triangle, found, not
+    sampled: the best of the 13 land samples (_LAND_SAMPLES), then a pattern search in barycentric coordinates, all triangles
+    at once: from the best point, steps along the six directions between corners, kept inside the triangle, the step halved
+    when none is better, SAG_FIND_ROUNDS times. The sag over a triangle a mesh lays across a smooth surface has one top, so
+    the search finds it. 12-21, the known-answer ring's profile face: 13 samples alone missed the top by up to 1.1%, so a bound
+    of sampled sag + lim refused 0.7% of true chord points. C: (n, 3, 3) corners."""
+    C = np.asarray(C, float)
+    n = len(C)
+    if not n:
+        return np.zeros(0)
+    f = lambda B: np.abs(np.asarray(prim.distance(np.einsum("nk,nkd->nd", B, C)), float))
+    W = np.tile(_LAND_SAMPLES, (n, 1, 1))
+    vals = np.abs(np.asarray(prim.distance(np.einsum("nsk,nkd->nsd", W, C).reshape(-1, 3)), float)).reshape(n, -1)
+    i = np.argmax(vals, axis=1)
+    B = W[np.arange(n), i].copy()
+    best = vals[np.arange(n), i]
+    dirs = np.array([[1, -1, 0], [-1, 1, 0], [0, 1, -1], [0, -1, 1], [1, 0, -1], [-1, 0, 1]], float)
+    h = np.full(n, 1.0 / 6.0)
+    for _ in range(SAG_FIND_ROUNDS):
+        moved = np.zeros(n, dtype=bool)
+        for dv in dirs:
+            Bn = B + h[:, None] * dv
+            ok = (Bn >= 0).all(axis=1)
+            if not ok.any():
+                continue
+            Bn = np.where(ok[:, None], Bn, B)
+            v = f(Bn)
+            up = ok & (v > best)
+            B[up], best[up] = Bn[up], v[up]
+            moved |= up
+        h = np.where(moved, h, 0.5 * h)
+    return best
+
+
+def _land_chords_let_off(seg, regions, reg_of, tris, d, near):
+    """(DESIGN_LAND_LETOFF) A far point of a thread's land (the cylinder or cone merged._thread_flat makes of a crest or root flat,
+    marked thread_land) is the mesh's chord when its own triangle has every corner on that surface within seg.tol, and the point
+    stands no further off than the triangle's own sag on the surface (sampled over it) plus seg.tol. The land's triangles run
+    along the helix, longer than any other on the part, so their chords stand past tol_mid, where the general let-off stops, and no
+    widening rule takes a helical strip (its corners lie on two helices, not on rings round the axis). On one nut the root
+    land's strips failed the fit check on chords 0.015 to 0.036 mm off and became freeform cells. Counted before it was built (2026-12-01): over the quick thread set, two gate parts and the nut it excused 4,109 points, every one within its
+    triangle's sag plus seg.tol with its corners on the cylinder, and refused all 812 real misses (0.06 to 0.74 mm). Alters d in
+    place."""
+    for r in np.unique(reg_of[d > near]):
+        if not (0 <= r < len(regions)) or not getattr(regions[r].prim, "thread_land", False):
+            continue
+        prim = regions[r].prim
+        mine = np.nonzero((reg_of == r) & (d > near))[0]
+        if not len(mine):
+            continue
+        C = seg.V[seg.F[tris[mine]]]
+        corner_off = np.abs(prim.distance(C.reshape(-1, 3))).reshape(-1, 3).max(axis=1)
+        S = np.einsum("kj,njd->nkd", _LAND_SAMPLES, C)
+        sag = np.abs(prim.distance(S.reshape(-1, 3))).reshape(len(mine), -1).max(axis=1)
+        ok = (corner_off <= seg.tol) & (d[mine] <= sag + seg.tol)
+        d[mine[ok]] = 0.0
+
+
+def _ring_said(seg, prim, faces, P, was, three):
+    """(MM_S2C_KEPT_CHECK) One question to the three-rings memory: the kept answer against the fresh one;
+    and whether chance could have answered it. Without DESIGN_RING_HELD a round can be given the answer of an earlier one with
+    as many triangles that is gone. Where the address comes back changes from run to run, and with this check on, so a run
+    that shows no wrong answer proves little. But it can only go wrong where such an earlier round had the other answer:
+    those spots are written down, and a file whose conversion has none owes nothing to this fault (read them with
+    DESIGN_RING_HELD=1, where every answer is the right one)."""
+    at = f"{prim.kind}, {len(faces)} triangles" + ("" if P is None else " round (%.4g, %.4g, %.4g)" % tuple(P.mean(0)))
+    if was is not None:
+        keptcheck.same("three rings of a round", was, three, at)
+    seen = seg.__dict__.setdefault("_ring_seen", {})
+    other = seen.get((len(faces), not three))
+    if other is not None:
+        keptcheck.could("three rings of a round", at, f"its answer is {three}; {not three} was that of the {other}")
+    seen.setdefault((len(faces), three), at)
 
 
 def _simple_sag_let_off(seg, reg, tris, d):
@@ -11024,18 +15811,28 @@ def _simple_sag_let_off(seg, reg, tris, d):
     faces = getattr(reg, "faces", None)
     if faces is None:
         return np.zeros(len(d), dtype=bool)     # (a region given without its triangles: nothing to determine it by)
-    key = (id(reg), id(prim), len(faces))
+    # (DESIGN_RING_HELD, and a region let go gives its address back: a
+    # new region of as many triangles made there got the old one's answer, by the chance of where memory was free, so a
+    # coarse round's face could be let off in one run and not in the next. Held, their addresses stay theirs; the
+    # triangles are in the key as a region's own can be changed in place)
+    key = (id(reg), id(prim), np.asarray(faces, dtype=np.int64).tobytes() if _RING_HELD else len(faces))
     memo = getattr(seg, "_ring_memo", None)
     if memo is None:
         memo = seg._ring_memo = {}
-    if key not in memo:
+    if key not in memo or keptcheck.ON:
         try:
             P = seg.V[np.unique(seg.F[np.asarray(reg.faces, dtype=np.int64)])]
             ax = _axis_of(prim, P)
-            memo[key] = ax is not None and _rings(ax[0], ax[1], P, prim.r if prim.kind == "torus" else None) >= 3
+            three = ax is not None and _rings(ax[0], ax[1], P, prim.r if prim.kind == "torus" else None) >= 3
         except Exception as e:  # a surface whose axis can't be read gets no let-off
             faults.caught(e)
-            memo[key] = False
+            P, three = None, False
+        if keptcheck.ON:
+            _ring_said(seg, prim, faces, P, memo.get(key), three)
+        if key not in memo:
+            memo[key] = three
+            if _RING_HELD:
+                seg.__dict__.setdefault("_ring_kept", []).append((reg, prim))
     if not memo[key]:
         return np.zeros(len(d), dtype=bool)
     ut, inv = np.unique(tris, return_inverse=True)
@@ -11073,6 +15870,10 @@ def _swept_sag_let_off(seg, surf, tris, d, labels=None):
     faults/sweep_flank_00006562). ABC 00006562:
     30 gear flanks, the designer's extrusions, refused on 0.016 to 0.019 mm against a limit of 0.0127 where the mesh's own
     midpoints sag 0.024 off the designer's surface; ours stood off by 0.85 times its corners' sag, never more.
+    DESIGN_SWEEP_TANGENT, for a profile moved along a line or round an axis: the mesh's bend is read from every triangle of the same
+    surface that shares a corner. Of the two halves of a flank's quad that lies at the end of its face one has a single neighbour
+    across a side, its own other half, and the quad's twist passed for the bend: 30 of the 34 faces that ABC 00006562 was asked about
+    again were right. Because more triangles then have a say, the surface is also held at the corners (_turns_past_mesh).
     ``tris``: each point's mesh triangle; ``d``: its distance. Returns a mask over the points."""
     ut, inv = np.unique(tris, return_inverse=True)
     T = seg.V[seg.F[ut]]
@@ -11093,7 +15894,16 @@ def _swept_sag_let_off(seg, surf, tris, d, labels=None):
         bend = np.zeros(n)
         most = np.zeros(n)
         nb = getattr(seg, "nb", None)
-        if nb is not None:
+        same = labels if labels is not None and len(labels) == len(seg.F) else None
+        tangent = _SWEEP_TANGENT and surf.motion.kind in ("extrusion", "revolution")
+        if tangent:
+            round_ = _round_corners(seg.F, ut, same)
+            i, _, u, _ = round_
+            hgt = ((seg.V[seg.F[u]] - T[i, 0][:, None]) * nrm[i][:, None]).sum(2)
+            h = hgt[np.arange(len(u)), np.abs(hgt).argmax(1)]
+            first = _first_of(i, -np.abs(h), u)
+            bend[i[first]] = np.sign(h[first])
+        elif nb is not None:
             for j in range(nb.shape[1]):
                 u = nb[ut, j]
                 ok = u >= 0
@@ -11132,8 +15942,92 @@ def _swept_sag_let_off(seg, surf, tris, d, labels=None):
             curved = sag >= SWEEP_SAG_CURVED * bound
             agree &= ~curved | ((np.sign(ka) == bend) & (np.sign(kb) == bend))
         on &= agree
+        if tangent and on.any():
+            on &= ~_turns_past_mesh(seg, surf, ut, nrm, sc, tc, round_)
     bound = np.where(on & np.isfinite(bound), bound, -1.0)
     return d <= bound[inv]
+
+
+def _round_corners(F, tris, labels=None):
+    """The triangles round each corner of ``tris`` (of the same surface, by ``labels``), without the triangle itself, as four arrays: which of
+    ``tris``, which of its corners (0 to 2), the other triangle, and which corner that is of the other."""
+    want = np.zeros(int(F.max()) + 1, dtype=bool)
+    want[F[tris]] = True
+    u, j = np.nonzero(want[F])
+    order = np.argsort(F[u, j], kind="stable")
+    u, j = u[order], j[order]
+    at, q = F[u, j], F[tris].ravel()
+    lo = np.searchsorted(at, q)
+    many = np.searchsorted(at, q, side="right") - lo
+    k = np.repeat(np.arange(len(q)), many)
+    m = np.arange(len(k)) - np.repeat(np.cumsum(many) - many, many) + np.repeat(lo, many)
+    i, u, j = k // 3, u[m], j[m]
+    ok = u != tris[i]
+    if labels is not None:
+        ok &= labels[u] == labels[tris[i]]
+    return i[ok], (k % 3)[ok], u[ok], j[ok]
+
+
+def _first_of(key, *by):
+    """The row of each key that comes first by ``by`` (the first of them weighs most)."""
+    order = np.lexsort((*by[::-1], key))
+    k = key[order]
+    return order[np.r_[True, k[1:] != k[:-1]]] if len(k) else order
+
+
+def _turns_past_mesh(seg, surf, ut, nrm, sc, tc, round_):
+    """(DESIGN_SWEEP_TANGENT; "way T") Whether a swept surface turns away from one of
+    the triangles ``ut`` further than the mesh does, or the other way. The tangent of a curve at a corner lies between the two chords that
+    meet there. So for each side of the triangle, and each end of it where the same surface goes on in another triangle, the surface's turn
+    from the triangle to its own tangent there is held against the mesh's turn into that triangle, both in the plane of the side and the
+    triangle's normal: no more than it, and the same way round. Where the side goes on into several triangles, the one that turns least
+    vouches: a wall known to bulge (test part 9, 0.13 over a straight side of 5) ends at narrow triangles turned by 3 to 8 degrees. Nothing is
+    allowed for the corners' rounding: a right face refused by chance is asked again, which costs time and never the face. A side along which
+    the surface hardly bends (SWEEP_SAG_CURVED of the largest sag) says nothing, as in the bend test. test part 1's wall: two long strips meet at a
+    crease of 0.25 degrees, and ours left them by 0.03 to either side, bending the mesh's way.
+    ``nrm``: the triangles' normals; ``sc``, ``tc``: the surface's parameters at their corners; ``round_``: _round_corners of them."""
+    V, F = seg.V, seg.F
+    n = len(ut)
+    T = V[F[ut]]
+    long = np.linalg.norm(T - T[:, [1, 2, 0]], axis=2).max(1)
+    s, t = sc.ravel(), tc.ravel()
+    ht = np.full(3 * n, 1e-4) if surf.motion.kind == "revolution" else np.repeat(long, 3)      # (along a line any step gives the direction)
+    N = np.cross(surf.X(s + 1e-4, t) - surf.X(s - 1e-4, t), surf.X(s, t + ht) - surf.X(s, t - ht)).reshape(n, 3, 3)
+    N /= np.maximum(np.linalg.norm(N, axis=2), 1e-300)[:, :, None]
+    side = np.einsum("nij,nj->ni", N, nrm)
+    N *= np.sign(side)[:, :, None]
+    past = ~(np.isfinite(side) & (side != 0)).all(1)        # (no tangent to ask: the point stays marked)
+    i, k, u, j = round_
+    if not len(i):
+        return past
+    # the sides that end at corner k of the triangle, from either of its other corners, and the triangle into which each goes on
+    i, k, u, j = (np.r_[x, x] for x in (i, k, u, j))
+    a = (k + np.repeat([1, 2], len(i) // 2)) % 3
+    e = T[i, k] - T[i, a]
+    c = np.linalg.norm(e, axis=1)
+    e /= np.maximum(c, 1e-300)[:, None]
+    U = V[F[u]]
+    m = np.cross(U[:, 1] - U[:, 0], U[:, 2] - U[:, 0])
+    area = np.linalg.norm(m, axis=1)
+    m /= np.maximum(area, 1e-300)[:, None]
+    row = np.arange(len(u))
+    b1, b2 = U[row, (j + 1) % 3] - T[i, k], U[row, (j + 2) % 3] - T[i, k]
+    g = e - (e * m).sum(1)[:, None] * m                     # (the side's direction, laid into the other triangle's plane)
+    room = -1e-9 * c * np.maximum(np.linalg.norm(b1, axis=1), np.linalg.norm(b2, axis=1))       # (arithmetic's rounding alone)
+    into = (area > 0) & ((np.cross(b1, g) * m).sum(1) >= room) & ((np.cross(g, b2) * m).sum(1) >= room) & (((b1 + b2) * g).sum(1) > 0)
+    i, k, u, a, e, c, m = (x[into] for x in (i, k, u, a, e, c, m))
+    if not len(i):
+        return past
+    mesh = np.arctan2((m * e).sum(1), (m * nrm[i]).sum(1))
+    f = _first_of(9 * i + 3 * k + a, np.abs(mesh), u)       # (a side that runs along an edge goes on into two triangles: the one that turns least)
+    i, k, e, c, mesh = (x[f] for x in (i, k, e, c, mesh))
+    ours = np.arctan2((N[i, k] * e).sum(1), (N[i, k] * nrm[i]).sum(1))
+    sag = c * np.abs(ours) / 8.0
+    most = np.zeros(n)
+    np.maximum.at(most, i, sag)
+    asked = (sag > 0) & (sag >= SWEEP_SAG_CURVED * most[i])
+    past[i[asked & ((mesh * ours < 0) | (np.abs(ours) > np.maximum(np.abs(mesh), 1e-12)))]] = True
+    return past
 
 
 def _neighbours_chords_let_off(seg, regions, labels, reg_of, tris, d, near, Q):
@@ -11175,23 +16069,26 @@ def _face_points_on_true_face(faces, reg_of, Q, d, near, mesh, exact, rng, tris=
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
     from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
-    for face, mine, asked in _far_on_own_face(faces, reg_of, d, near, rng):
+    for face, mine, asked, g in _far_on_own_face(faces, reg_of, d, near, rng):
         at, on = [], []
+        look = screwlook.thread(face)
+        if look is not None:
+            at, on, asked = mine, look.distance(Q[mine])[1], ()
         for i in asked:
             ds = BRepExtrema_DistShapeShape(BRepBuilderAPI_MakeVertex(_pnt(Q[i])).Vertex(), face)
             if ds.IsDone() and ds.NbSolution() > 0:
                 p = ds.PointOnShape2(1)
                 at.append(i)
                 on.append((p.X(), p.Y(), p.Z()))
-        if on:
+        if len(on):
             got, tri = mesh.nearest(np.array(on), exact_above=exact)
             d[at] = got
             if tris is not None:
                 tris[at] = tri
-        _stand_for_rest(d, mine, asked, rng)
+        _stand_for_rest(d, mine, asked if look is None else mine, g)
 
 
-def _inaccurate_regions(seg, labels, asm, tol, share=0.05, count=3, far_count=None, skip=()):
+def _inaccurate_regions(seg, labels, asm, tol, share=0.05, count=3, far_count=None, skip=(), afresh=False):
     """Regions whose built face strays from the mesh triangles it stands
     for, found by measuring both ways (see fidelity.py): points of the face
     far from the mesh (bulges, flaps, torn edges) and points of the region's
@@ -11207,18 +16104,21 @@ def _inaccurate_regions(seg, labels, asm, tol, share=0.05, count=3, far_count=No
     spread thinly over many faces), the faces holding most of them count
     too, until it would pass: fixing those beats losing the whole CAD
     result, and the rest stay as they are."""
-    from .fidelity import Surface, Verdict, mesh_surface, sample
+    from .fidelity import Surface, Verdict, mesh_surface, sample, memo_round
+    memo_round()
 
     # (faces already known to be broken are replaced anyway; meshing them
     # can fail)
     # (a designer's surface snapped over a coarse export stands off its chords by design)
     items = [(r, f) for r, f in asm.region_faces.items() if r not in skip
              and not (r < len(asm.regions) and getattr(asm.regions[r].prim, "designed", False))]
+    _NEAR_WIT.clear()
     if not items:
         return set()
     rng = np.random.default_rng(0)
     V, F = seg.V, seg.F
     keys = _round_keys(asm) if _CHECK_KEEP else None
+    fkeys = keys if keys is not None or not _FAR_OWN else _round_keys(asm)
     UV = meshed_from = None
     if _BUILD_SURFACE:
         # (DESIGN_BUILD_SURFACE: the triangulation's (u, v) kept, so the face points can be drawn on the surface. 00000817:
@@ -11231,68 +16131,170 @@ def _inaccurate_regions(seg, labels, asm, tol, share=0.05, count=3, far_count=No
     if len(SF) == 0:
         return set()
     own_region = np.array([r for r, _ in items], dtype=np.int64)[owner]
+    # (DESIGN_ROUND_FACES: a region measured before with this face among these neighbours, and found to follow the mesh, isn't
+    # measured again: its counts then are taken into the shell's totals below. ``afresh``: all are, for the check of kept answers)
+    judged = None
+    if _ROUND_FACES and _FAR_OWN and _CHECK_KEEP and not threadkept.KEPT:
+        from .roundfaces import Judged
+        judged = Judged({} if afresh else _cache["judged"], labels, F, keys, [r for r, _ in items], (float(tol), share, count, far_count))
     mesh, _, spacing = mesh_surface(V, F)
     # (the tolerance the result is judged by: see fidelity.mesh_kind)
     allow = max(tol, mesh.deflection, mesh.noise)
-    shape = Surface(SV, SF, max(spacing, tol * 0.5), rng)
+    # (DESIGN_FAR_OWN: the index's sample points steer only which triangles are tried first; the distances that decide are
+    # exact. Its own stream all the same, so nothing below shares one)
+    shape = Surface(SV, SF, max(spacing, tol * 0.5), np.random.default_rng(0) if _FAR_OWN else rng)
+    if judged is not None and judged.known:
+        # (the shape stays whole, for the mesh's points to be measured to: only what is asked about is sampled and searched)
+        items, SF, owner, own_region, meshed_from = judged.asked_only(items, SF, owner, own_region, meshed_from)
+        _cache["n"]["regions kept as measured"] += len(judged.known)
     n = int(np.clip(20 * len(F), 20_000, 150_000))
     # face -> mesh
     placed = floor = None
-    if UV is not None and len(UV) == len(SV):
+    far_seeds = face_seeds = None
+    if _FAR_OWN:
+        # (each face and each region judged on its own points, drawn from a stream of its own: the face's key, the region's
+        # own facets. One stream over the whole shell re-dealt every region's points whenever a face changed anywhere, and
+        # a region of a few points flipped on the deal: 8 of 15,434 checks flipped on the seed alone over 20 parts, among
+        # them test part 11's region 1 (10 mesh points, off at 3 of 11 seeds). The density is the mesh's, which is fixed:
+        # n points over the mesh's area. A face or region gets at least count / share points, the fewest that let its own
+        # rules decide (three far points; a share past near); those extra points and the mesh corners count for far
+        # points, not in shares, as the surface draw's floor does)
+        from .fidelity import own_seed, sample_owned, FACE_MIN_POINTS
+        from .fidelity import _tri_normals as _tn
+        density = n / max(float(_tn(V, F)[1].sum()), 1e-300)
+        least = int(np.ceil(count / share))
+        regions_of = [r for r, _ in items]
+        face_seeds = {i: own_seed(fkeys[r][0], np.int64(fkeys[r][1])) for i, r in enumerate(regions_of)}
+        surf = UV is not None and len(UV) == len(SV)
+        from .fidelity import surface_areas
+        # (dealt by the surface's own area over each triangle's (u, v), where the points are put: a triangle's flat area
+        # can be thousands of times the surface it stands for where its nodes sit on an edge that stands off the surface;
+        # test part 6's thread face piled every point dealt to such triangles onto one spot at its run-out)
+        SN, SAG = [], []
+        if surf and _SAREA_KEEP:
+            sarea = _surface_areas_kept(SV, SF, UV, owner, meshed_from, [(fkeys[r], float(tol * 0.25)) for r in regions_of],
+                                        SN, SAG)
+        else:
+            sarea = surface_areas(SV, SF, UV, owner, meshed_from, nodes_out=SN, sag_out=SAG) if surf else _tn(SV, SF)[1]
+        SN = SN[0] if SN else SV
+        SAG = SAG[0] if SAG else np.zeros(len(SF))
+        floor_face = max(least, FACE_MIN_POINTS if surf else 0)
+        Q, qt, placed, floor = sample_owned(SV, SF, density, owner, face_seeds, floor_face, UV if surf else None,
+                                            meshed_from, area=sarea)
+        if not surf:
+            placed = None
+        face_seeds = {r: face_seeds[i] for i, r in enumerate(regions_of)}
+    elif UV is not None and len(UV) == len(SV):
         from .fidelity import sample_on_faces
         fl = []
         Q, qt, placed = sample_on_faces(SV, SF, n, rng, UV, owner, meshed_from, floor_out=fl)
         floor = fl[0] if fl else None     # (the extra points a small face gets to reach its floor: see below)
     else:
         Q, qt = sample(SV, SF, n, rng)
-    dq, dq_tri = mesh.nearest(Q, exact_above=0.5 * allow)
+    # (DESIGN_ROUND_FACES: the points on a face taken over are the very ones asked in the round before)
+    dq, dq_tri = mesh.nearest(Q, exact_above=0.5 * allow, memo=_ROUND_FACES)
     # mesh -> shape (by the region the triangle belongs to)
-    P, pt = sample(V, F, n, rng)
+    extra_p = None
+    if _FAR_OWN:
+        lab = np.asarray(labels, dtype=np.int64)
+        regs = np.unique(own_region)
+        order = np.argsort(lab, kind="stable")
+        sl = lab[order]
+        far_seeds, Cs, Ct = {}, [], []
+        for r in regs:
+            f = order[np.searchsorted(sl, r):np.searchsorted(sl, r, side="right")]
+            if not len(f):
+                continue
+            far_seeds[int(r)] = own_seed(b"mesh", f.astype(np.int64))
+            # (the region's own corners, every one: measured exactly below, so a far corner is found by geometry, not by
+            # the deal)
+            vs, first = np.unique(F[f].reshape(-1), return_index=True)
+            Cs.append(vs)
+            Ct.append(f[first // 3])
+        Pa, pa, _, xa = sample_owned(V, F, density, lab, far_seeds, least)
+        cv = np.concatenate(Cs) if Cs else np.zeros(0, dtype=np.int64)
+        P = np.vstack([Pa, V[cv]])
+        pt = np.concatenate([pa, np.concatenate(Ct) if Ct else np.zeros(0, dtype=np.int64)])
+        extra_p = np.concatenate([xa, np.ones(len(cv), dtype=bool)])
+    else:
+        P, pt = sample(V, F, n, rng)
     dp, dp_tri = shape.nearest(P, exact_above=0.5 * allow)
-    if _JUDGE_HAND:
+    if _JUDGE_HAND and not _FAR_OWN:
+        # (DESIGN_FAR_OWN: its corners and floors aren't the judge's even draw; the judge measures for itself)
         # (the measurement as it stands now, before the let-offs below change it: for the judge, fidelity.compare)
         _HANDED.clear()
         if len(items) == len(asm.region_faces):
             _HANDED.update(keys=[_face_key(f) for _, f in items], tol=float(tol), V=V, F=F, SV=SV, SF=SF, owner=owner,
                            S=shape, P=P.copy(), pt=pt, dp=dp.copy(), dp_tri=dp_tri, Q=Q.copy(), qt=qt, dq=dq.copy(), dq_tri=dq_tri.copy())
     near, far = Verdict.P99_K * allow, Verdict.P999_K * allow
-    _measure_on_own_face(dict(items), labels[pt], P, dp, near, rng)
+    _measure_on_own_face(dict(items), labels[pt], P, dp, near, far_seeds if _FAR_OWN else rng, asm.regions)
     if placed is None:
-        _face_points_on_true_face(dict(items), own_region[qt], Q, dq, near, mesh, 0.5 * allow, rng, dq_tri)
+        _face_points_on_true_face(dict(items), own_region[qt], Q, dq, near, mesh, 0.5 * allow,
+                                  face_seeds if _FAR_OWN else rng, dq_tri)
     elif not placed.all():
         # (only the points the surface draw couldn't place are laid on: a placed point is on its face already)
         u = np.nonzero(~placed)[0]
         dq_u, tri_u = dq[u], dq_tri[u]
-        _face_points_on_true_face(dict(items), own_region[qt[u]], Q[u], dq_u, near, mesh, 0.5 * allow, rng, tri_u)
+        _face_points_on_true_face(dict(items), own_region[qt[u]], Q[u], dq_u, near, mesh, 0.5 * allow,
+                                  face_seeds if _FAR_OWN else rng, tri_u)
         dq[u], dq_tri[u] = dq_u, tri_u
     _chords_let_off(seg, asm.regions, own_region[qt], dq_tri, dq, near, labels)
     if _CHORD_NEIGHBOUR:
         _neighbours_chords_let_off(seg, asm.regions, labels, own_region[qt], dq_tri, dq, near, Q)
     _chords_let_off(seg, asm.regions, labels[pt], pt, dp, near, labels)
+    climbed = set()
+    if _NEAR_CLIMB and UV is not None and len(UV) == len(SV):
+        climbed = _climbed_witnesses(seg, labels, asm, items, SV, SF, UV, owner, own_region, meshed_from, sarea if _FAR_OWN else None, Q, qt, dq, mesh, spacing, allow, near)
     out = set()
     from . import faultlog as _fl
-    for reg_of, d, _pts, _dirn, extra in ((own_region[qt], dq, Q, "points on the face, measured to the mesh", floor),
-                                          (labels[pt], dp, P, "points on the mesh, measured to the face", None)):
+    sides = None
+    if _FAR_OWN:
+        sides = _far_areas(seg, labels, asm, items, mesh, shape, allow, near, far, density, count, least, floor_face,
+                           SV, SF, UV if surf else None, owner, meshed_from, own_region, sarea, SN, SAG, Q, qt, dq,
+                           lab, regs, P, pt, dp, len(Pa), cv, face_seeds, far_seeds)
+    for side, (reg_of, d, _pts, _dirn, extra) in enumerate(((own_region[qt], dq, Q, "points on the face, measured to the mesh", floor),
+                                          (labels[pt], dp, P, "points on the mesh, measured to the face", extra_p))):
         # (a surface left out of the shape above has nothing to be measured against: its triangles aren't far from it)
         ok = np.isin(reg_of, own_region)
         reg_of, d = reg_of[ok], d[ok]
         _pts = _pts[ok] if _fl.active() else None
-        if not len(d):
+        if not len(d) and judged is None:
             continue
         # (DESIGN_BUILD_SURFACE: the points a small face gets past its share of the area, to reach the sampler's floor,
         # count for its far points, the rule that catches a small bad face (el-box-cover_r4's torus: 119 of 200 far),
         # and not in shares, the face's own or the shell's, which the floor would weigh by face count, not by area;
         # as fidelity.compare does with them)
         w, cnt, n_near, n_far, n_far_w = _point_counts(reg_of, d, near, far, extra[ok] if extra is not None and len(extra) == len(ok) else None)
-        _own = (n_far >= (far_count or count)) | (n_near > np.maximum(share * cnt, count))
+        if sides is not None:
+            # (DESIGN_FAR_OWN: far by the measured area past the far limit, against the spot the rule refits)
+            fa, spot = sides[side]["area"], sides[side]["spot"]
+            far_hit = np.zeros(len(n_far), dtype=bool)
+            k = min(len(n_far), len(fa))
+            far_hit[:k] = (fa[:k] > 0) & (fa[:k] >= spot[:k])
+        else:
+            far_hit = n_far >= (far_count or count)
+        near_hit = n_near > np.maximum(share * cnt, count)
+        if _NEAR_LOOK:
+            # (DESIGN_NEAR_LOOK, rule A: a non-simple face isn't refitted by a count of its points past near, which a draw
+            # decides; one measured point past near is a witness, and the second look after the rounds decides by the result)
+            simple = np.array([_look_simple(asm, r) for r in range(len(n_near))], dtype=bool)
+            for r in np.nonzero((n_near > 0) & ~simple)[0]:
+                if side == 0 and int(r) in climbed:
+                    continue
+                _NEAR_WIT[int(r)] = max(_NEAR_WIT.get(int(r), 0.0), float(d[reg_of == r].max()))
+            near_hit &= simple
+        _own = far_hit | near_hit
         out |= {int(r) for r in np.nonzero(_own)[0]}
         if _fl.active():
             for _r in np.nonzero(_own)[0]:
                 _fl.off_region(_r, _dirn, reg_of, d, _pts, cnt, n_far, n_near, far, near,
-                               "its own far points" if n_far[_r] >= (far_count or count) else "its own near points")
+                               ("its far area" if sides is not None else "its own far points") if far_hit[_r] else "its own near points")
         # the whole shell: at most 1% of the points beyond P99_K, 0.1%
         # beyond P999_K (with a little margin)
-        for nk, limit in ((n_near, 0.008 * float(w.sum())), (n_far_w, 0.0008 * float(w.sum()))):
+        whole = float(w.sum())
+        if judged is not None:
+            n_near, n_far_w, whole = judged.whole(side, reg_of, w, n_near, n_far_w)
+        for nk, limit in ((n_near, 0.008 * whole), (n_far_w, 0.0008 * whole)):
             left = nk.sum() - sum(nk[r] for r in out if r < len(nk))
             for r in np.argsort(-nk):
                 if left <= limit or nk[r] <= 0:
@@ -11302,7 +16304,666 @@ def _inaccurate_regions(seg, labels, asm, tol, share=0.05, count=3, far_count=No
                     left -= nk[r]
                     if _fl.active():
                         _fl.off_region(r, _dirn, reg_of, d, _pts, cnt, n_far, n_near, far, near, "the whole shell's share")
+    if sides is not None:
+        # (a part past the far limit smaller than the spot is let through, never silently: the record and the log say where,
+        # how far and how big, so the judge and a reader see it)
+        _FAR_LET.clear()
+        for (r, side), rec in sorted(_FAR_LAST.items()):
+            rec["off"] = int(r) in out
+            if int(r) in out:
+                continue
+            _FAR_LET.append(rec)
+            _fl.far_let_through(r, ("face to mesh", "mesh to face")[side], rec["worst"], rec["at"], rec["area"],
+                                rec["spot"], far, rec.get("reach"))
+    if judged is not None:
+        judged.keep(out, _NEAR_WIT, _FAR_LET)
+        for rec in judged.let_through(out):
+            _FAR_LET.append(rec)
+            _fl.far_let_through(rec["region"], rec["side"], rec["worst"], rec["at"], rec["area"], rec["spot"], far, rec.get("reach"))
+        _NEAR_WIT.update(judged.witnesses())
+        if judged.known and keptcheck.ON:
+            mine = sorted(out), dict(_NEAR_WIT), list(_FAR_LET), dict(_FAR_LAST)
+            again = _inaccurate_regions(seg, labels, asm, tol, share, count, far_count, skip, afresh=True)
+            keptcheck.same("regions measured against the mesh", mine[:2], (sorted(again), dict(_NEAR_WIT)))
+            _NEAR_WIT.clear()
+            _NEAR_WIT.update(mine[1])
+            _FAR_LET[:] = mine[2]
+            _FAR_LAST.clear()
+            _FAR_LAST.update(mine[3])
+    if threadkept.KEPT:
+        worst = {}
+        for reg_of, d in ((own_region[qt], dq), (labels[pt], dp)):
+            for r in {int(r) for r in out | set(_NEAR_WIT)}:
+                worst[r] = max(worst.get(r, 0.0), float(d[reg_of == r].max(initial=0.0)))
+        stay = threadkept.off_as_read(seg, labels, asm.regions, set(worst), worst, allow)
+        if stay & out:
+            seg.report.log(f"{len(stay & out)} thread surface(s) stand off the mesh as far as the thread's reading does "
+                           f"(at most {max(worst[r] for r in stay & out):.3g}) and stay as they are")
+        out -= stay
+        for r in stay:
+            _NEAR_WIT.pop(r, None)
     return out
+
+
+def _climbed_witnesses(seg, labels, asm, items, SV, SF, UV, owner, own_region, meshed_from, area, Q, qt, dq, mesh, spacing, allow, near):
+    """(DESIGN_NEAR_CLIMB) The witnesses past near (_NEAR_WIT) of the freeform faces, by the worst spot of each instead of by the points Q drawn on it,
+    held to the same let-offs as they are. Returns the regions so answered: their drawn points are witnesses no more, for some lie on triangles that spill over
+    the face's outline (a face of one part was called 0.154 off there and reaches 0.105). A face with a start past near needs no climb: its witness is then the highest of
+    its starts, not its worst spot."""
+    from . import roundcores, worstspot
+    region_of = {i: int(r) for i, (r, _) in enumerate(items)}
+    ask = {i: (meshed_from or {}).get(i, f) for i, (r, f) in enumerate(items) if not _look_simple(asm, r)}
+    done = {region_of[i] for i in ask}
+    if not ask:
+        return done
+
+    def let_off(of, X, d, tri):
+        reg, d = np.array([region_of[int(i)] for i in of], dtype=np.int64), np.array(d, float)
+        _chords_let_off(seg, asm.regions, reg, tri, d, near, labels)
+        if _CHORD_NEIGHBOUR:
+            _neighbours_chords_let_off(seg, asm.regions, labels, reg, tri, d, near, X)
+        return reg, d
+    of, X, d, tri = worstspot.climb(ask, SV, SF, UV, owner, area, Q, qt, dq, lambda Y: mesh.nearest(Y, exact_above=0.5 * allow), allow,
+                                    settled=lambda *k: let_off(*k)[1] > near, share=lambda *k: roundcores.climbs(*k, mesh, spacing, allow))
+    if not len(of):
+        return done
+    for r, w in zip(*(x.tolist() for x in let_off(of, X, d, tri))):
+        if w > near:
+            _NEAR_WIT[r] = max(_NEAR_WIT.get(r, 0.0), w)
+    return done
+
+
+_FAR_SPARED = [0]   # (EFF_FAR_FAST) points not measured on their own face, over the process: for tests and measurements
+_FAR_LET = []       # (DESIGN_FAR_OWN) the last check's regions let through with a part past the far limit (see _inaccurate_regions)
+
+
+def _far_spot_area(area, density, floor, count):
+    """(DESIGN_FAR_OWN) The least area past the far limit that makes a region's face a stray to refit, per region of the
+    given areas: what ``count`` points of the draw stand for (count / density), or on a region too small for its share of
+    the draw to reach ``floor`` points, the same share of its floor (count / floor of its area). It is the area form of
+    the rule the check inherited with MMM's engine: ``count`` = 3 far points among points dealt at 20 a mesh
+    triangle (clipped to 20,000..150,000 over the mesh), with no reason given; one named quantity here, so it can be
+    replaced by one that comes from the region and the limit."""
+    area = np.asarray(area, float)
+    return count * np.minimum(1.0 / density, area / max(float(floor), 1.0))
+
+
+
+def _settled_on_surface(V, F, face):
+    """(DESIGN_FAR_OWN) For mesh triangles (corners V[F]) and a face on a plane, cylinder, cone, sphere or torus: a bound
+    on every point's distance to the face's untrimmed surface, by arithmetic (12-16). A plane: distance to
+    it is affine on a flat triangle, so the corners' greatest. A sphere: the triangle's points lie in the plane through
+    its corners, whose cut of the sphere is a circle of the triangle's circumradius rc, so none is deeper than the cap,
+    R - sqrt(R^2 - rc^2), beyond the corners' own offset, and where the centre's foot on that plane falls outside the
+    triangle its nearest point to the centre is on a side, no deeper than the longest side's sagitta (outward, distance
+    from the centre is convex: the corners').
+    A cylinder: seen along its axis the corners sit on its circle, and with every side shorter than R the centre lies
+    outside the triangle's shadow, so the deepest point is on a side: its chord's sagitta, R - sqrt(R^2 - (l/2)^2), l the
+    longest side's shadow. A cone: as the cylinder, with the radius of curvature its least over the triangle, (the corners' least
+    distance to the axis less the longest side) / cos(half angle). A torus: as the sphere, with its least radius of
+    curvature, min(r, R - r). To first order in the corners' offsets. Infinite where the bound doesn't hold (a side as long
+    as the radius, a cone's apex, a spindle torus), and for any other surface."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus
+
+    T = np.asarray(V, float)[np.asarray(F, dtype=np.int64)]
+    n = len(T)
+    if not n:
+        return np.zeros(0)
+    S = BRepAdaptor_Surface(face)
+    k = S.GetType()
+    E = np.linalg.norm(T - np.roll(T, -1, axis=1), axis=2)
+    l = E.max(axis=1)
+    ar = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rc = np.where(ar > 0, E.prod(axis=1) / (4.0 * ar), np.inf)
+
+    def ax(g):
+        pos = g.Position()
+        o, d = pos.Location(), pos.Direction()
+        O, D = np.array([o.X(), o.Y(), o.Z()]), np.array([d.X(), d.Y(), d.Z()])
+        Q = T - O
+        z = Q @ D
+        rho = np.linalg.norm(Q - z[..., None] * D, axis=2)
+        return O, z, rho
+
+    def cap(Rk, h):
+        ok = (Rk > 0) & (h < Rk)
+        return np.where(ok, Rk - np.sqrt(np.maximum(Rk * Rk - h * h, 0.0)), np.inf)
+
+    if k == GeomAbs_Plane:
+        _, z, _ = ax(S.Plane())
+        return np.abs(z).max(axis=1)
+    if k == GeomAbs_Sphere:
+        g = S.Sphere()
+        c = g.Location()
+        R = g.Radius()
+        C = np.array([c.X(), c.Y(), c.Z()])
+        off = np.abs(np.linalg.norm(T - C, axis=2) - R).max(axis=1)
+        # (the deepest point is the triangle's nearest to the centre: inside it, where the centre's foot on its plane
+        # falls inside, the cap; else on a side, that side's chord's sagitta, at most the longest side's)
+        v0, v1, v2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0], C - T[:, 0]
+        d00, d01, d11 = (v0 * v0).sum(1), (v0 * v1).sum(1), (v1 * v1).sum(1)
+        d20, d21 = (v2 * v0).sum(1), (v2 * v1).sum(1)
+        den = d00 * d11 - d01 * d01
+        with np.errstate(divide="ignore", invalid="ignore"):
+            bv = (d11 * d20 - d01 * d21) / den
+            bw = (d00 * d21 - d01 * d20) / den
+        inside = ~((den > 0) & ((bv < 0) | (bw < 0) | (bv + bw > 1)))
+        return off + np.where(inside, cap(R, rc), cap(R, 0.5 * l))
+    if k == GeomAbs_Cylinder:
+        g = S.Cylinder()
+        R = g.Radius()
+        pos = g.Position().Direction()
+        D = np.array([pos.X(), pos.Y(), pos.Z()])
+        _, _, rho = ax(g)
+        Tp = T - (T @ D)[..., None] * D
+        lp = np.linalg.norm(Tp - np.roll(Tp, -1, axis=1), axis=2).max(axis=1)
+        return np.abs(rho - R).max(axis=1) + np.where(lp < R, cap(R, 0.5 * lp), np.inf)
+    if k == GeomAbs_Cone:
+        g = S.Cone()
+        a, r0 = g.SemiAngle(), g.RefRadius()
+        _, z, rho = ax(g)
+        off = np.abs((rho - r0 - z * np.tan(a)) * np.cos(a)).max(axis=1)
+        Rk = (rho.min(axis=1) - l) / max(np.cos(a), 1e-12)
+        return off + np.where(l < Rk, cap(Rk, 0.5 * l), np.inf)
+    if k == GeomAbs_Torus:
+        g = S.Torus()
+        R, r = g.MajorRadius(), g.MinorRadius()
+        if not R > r:
+            return np.full(n, np.inf)
+        _, z, rho = ax(g)
+        off = np.abs(np.sqrt((rho - R) ** 2 + z ** 2) - r).max(axis=1)
+        return off + cap(min(r, R - r), rc)
+    return np.full(n, np.inf)
+
+
+def _far_search(X, FF, tris, sag, dist, far, fine, target, levels=FAR_LEVELS, decide=None, res=None):
+    """(DESIGN_FAR_OWN) Where these triangles (corners X[FF]) can hold a point past ``far`` from ``target`` (a triangle
+    surface, (points, triangles)), found by halving. Two bounds on a flat piece's farthest point, the smaller taken:
+    distance moves no faster than the point, and every point of a piece lies within its longest side / sqrt 3 of a
+    corner, so its corners' greatest distance plus that; and distance to one triangle is convex, so over the piece it is
+    no more than at its corners: for the nearest triangle of the target to the farthest corner, the corners' greatest
+    distance to it (exact where the corners share their nearest triangle, as on a face over finely meshed part). Plus
+    FAR_SAG_K times the triangle's sag off its surface. A piece whose bound stays within far holds no point past far and
+    is dropped; one whose corners' least distance less its reach is past far is past far all over and kept whole; the rest
+    are cut in two across their longest side, until every point of a piece lies within ``fine`` of its centroid. Only the
+    longest side sets the first bound, so a long thin triangle is cut along its length alone: pieces about area / fine^2, where
+    cutting in four made (length / fine)^2 (test part 20's coarse thread mesh, long triangles: 1.8M points measured, none
+    past 0.36 of far, 24 s; longest-edge halving keeps the pieces' shapes bounded, Rivara 1984). ``dist`` gives (distance, nearest
+    triangle of the target) of points, exact past ``far``'s neighbourhood. Nothing past far is missed. ``far`` is one
+    limit or one per triangle of FF.
+
+    ``res`` (one per triangle of FF, the target's own doubt there: its sag off the true face it stands for): a piece is not
+    cut once every point of it lies within that of its centroid. Below it the doubt is the target's, not the piece's, and
+    cutting settles nothing: test part 1's swept region 4, 6 mesh triangles standing about the far limit off their face, was cut
+    into 1.22M pieces against the shape's tessellation (12-16).
+
+    ``decide`` (a dict: reg, wt, spot, may, past by region, ok; it is filled with proved, by region, and decided): a piece
+    of a region that ``may`` whose corners' least distance less its reach is past the region's ``past`` (past far however
+    measured after, and past what any let-off clears), and that ``ok`` (corners, longest sides) passes, is proved past far;
+    its weight (share times wt) adds to the region's proved area, the lower end of its interval (_far_interval). Such a
+    region's pieces past far by the search's limit but not by ``past`` are cut on. A region whose proved area reaches its
+    spot is decided: its search ends there (test part 1's region 4 on the face side: 949k pieces to 18k).
+
+    Returns (triangle, barycentric corners (k, 3, 3), share of its triangle, reach of its centroid, whether proved past
+    far (with decide) or wholly past far (without), an upper bound on its distance)."""
+    from .fidelity import point_triangle_distance
+
+    tris = np.asarray(tris, dtype=np.int64)
+    empty = (np.zeros(0, dtype=np.int64), np.zeros((0, 3, 3)), np.zeros(0), np.zeros(0), np.zeros(0, dtype=bool), np.zeros(0))
+    if not len(tris):
+        return empty
+    TV, TF = target
+    farr = np.ndim(far) > 0
+    nodes = np.unique(FF[tris])
+    dn = np.zeros(len(X))
+    tn = np.zeros(len(X), dtype=np.int64)
+    dn[nodes], tn[nodes] = dist(X[nodes])
+    t, B = tris, np.broadcast_to(np.eye(3), (len(tris), 3, 3)).copy()
+    D, N = dn[FF[tris]], tn[FF[tris]]
+    share = np.ones(len(tris))
+    out = []
+    s3 = np.sqrt(3.0)
+    L0 = None
+    if decide is not None:
+        d_reg, d_wt, d_spot, d_may, d_past, d_ok = (decide[k] for k in ("reg", "wt", "spot", "may", "past", "ok"))
+        acc = decide.setdefault("proved", np.zeros(len(d_spot)))
+        d_out = decide.setdefault("decided", {})
+    for level in range(4 * levels + 1):
+        P3 = np.einsum("mij,mjk->mik", B, X[FF[t]])
+        E = np.linalg.norm(P3 - np.roll(P3, -1, axis=1), axis=2)            # side j: corner j to corner j+1
+        L = E.max(axis=1)
+        if L0 is None:
+            L0 = L.copy()
+        sg = FAR_SAG_K * sag[t]
+        thr = far[t] if farr else far
+        up = D.max(axis=1) + L / s3
+        # (the convex bound only where the first can't clear the piece, against one triangle: the nearest of the corner
+        # farthest from the target; all three cost 9 distances a piece and, over a flat stretch where each corner's
+        # nearest triangle covers little of the piece, cleared nothing: test part 7, 14 of the search's 23 s)
+        q = np.nonzero(up + sg > thr)[0]
+        if len(q):
+            T = TF[N[q, D[q].argmax(axis=1)]]
+            dq = np.max([point_triangle_distance(P3[q, i], TV[T[:, 0]], TV[T[:, 1]], TV[T[:, 2]])[0] for i in range(3)], axis=0)
+            up[q] = np.minimum(up[q], dq)
+        live = up + sg > thr
+        t, B, D, N, share, L, sg, L0, E, P3, up = (t[live], B[live], D[live], N[live], share[live], L[live], sg[live], L0[live],
+                                                   E[live], P3[live], up[live])
+        if not len(t):
+            break
+        thr = far[t] if farr else far
+        low = D.min(axis=1) - L / s3 - sg
+        if decide is not None:
+            mine = d_may[d_reg[t]]
+            hi = np.where(mine, d_past[d_reg[t]], thr)
+        else:
+            mine = np.zeros(len(t), dtype=bool)
+            hi = thr
+        whole = low > hi
+        small = (L / s3 <= fine) | ((L / s3 <= res[t]) if res is not None else False)
+        done = whole | small | (L <= L0 * 0.5 ** levels) | (level == 4 * levels)
+        proved = whole & mine
+        if decide is not None and d_ok is not None and proved.any():
+            proved[proved] = d_ok(P3[proved], L[proved])
+        nd = ~done
+        if decide is not None and proved.any():
+            np.add.at(acc, d_reg[t[proved]], share[proved] * d_wt[t[proved]])
+            stop = d_may & (acc > 0) & (acc >= d_spot)
+            if stop.any():
+                d_out.update({int(r): float(acc[r]) for r in np.nonzero(stop)[0]})
+                nd &= ~stop[d_reg[t]]
+        if done.any():
+            # (a piece's centroid is within 2/3 of its longest median, at most 2/3 of its longest side, of any point of it)
+            out.append((t[done], B[done], share[done], (2.0 / 3.0) * L[done] + sg[done],
+                        (proved if decide is not None else whole)[done], (up + sg)[done]))
+        t, B, D, N, share, L0, E = t[nd], B[nd], D[nd], N[nd], share[nd], L0[nd], E[nd]
+        if not len(t):
+            break
+        # cut across the longest side j (corner j to j+1) at its midpoint: kids (j, mid, j+2) and (mid, j+1, j+2)
+        j = E.argmax(axis=1)
+        r = np.arange(len(t))
+        c0, c1, c2 = j, (j + 1) % 3, (j + 2) % 3
+        Mb = 0.5 * (B[r, c0] + B[r, c1])
+        dm, nm = dist(np.einsum("mj,mjk->mk", Mb, X[FF[t]]))
+        nm = np.asarray(nm, dtype=np.int64)
+        B = np.stack([np.stack([B[r, c0], Mb, B[r, c2]], axis=1), np.stack([Mb, B[r, c1], B[r, c2]], axis=1)], axis=1).reshape(-1, 3, 3)
+        D = np.stack([np.stack([D[r, c0], dm, D[r, c2]], axis=1), np.stack([dm, D[r, c1], D[r, c2]], axis=1)], axis=1).reshape(-1, 3)
+        N = np.stack([np.stack([N[r, c0], nm, N[r, c2]], axis=1), np.stack([nm, N[r, c1], N[r, c2]], axis=1)], axis=1).reshape(-1, 3)
+        t = np.repeat(t, 2)
+        share = np.repeat(share / 2.0, 2)
+        L0 = np.repeat(L0, 2)
+    if not out:
+        return empty
+    return tuple(np.concatenate([o[i] for o in out]) for i in range(6))
+
+
+def _far_areas(seg, labels, asm, items, mesh, shape, allow, near, far, density, count, least, floor_face, SV, SF, UV, owner,
+               meshed_from, own_region, sarea, SN, SAG, Q, qt, dq, lab, regs, P, pt, dp, n_drawn, cv, face_seeds, far_seeds):
+    """(DESIGN_FAR_OWN) Each region's area past the far limit, both ways, measured where it is, found by a search that
+    misses no point past far (_far_search: every triangle of the faces and of the regions' mesh). Each piece it keeps is
+    measured at its centroid, exactly, with the same lay-ons and let-offs as the drawn points, and stands for its share of
+    its triangle's area; the area past far is the sum of the pieces measured past far. The triangles where drawn points
+    stood past near are searched to the finest piece too (a point the true face moves far from the mesh where the shape is
+    near). A region's verdict then follows its face and its triangles, not which points a stream dealt: test part 6's
+    run-out spot, 0.02 by 0.01 at 8.9 L, was 0 to 3 drawn points by the deal against a rule of 3, where its measured area
+    is 0.04 points' worth. A plane face isn't searched (12-16): over a flat face the search's pieces shrink
+    to the far limit along every border of the mesh's flat patches (test part 7, a clean CAD export with many slots:
+    about 40 m of border, 1.86M pieces, 29 s against the base's 12 for the whole check; a bound by flat patches settled
+    10k of them). A plane face in its region's plane leaves the mesh only where its outline runs
+    past the mesh's border or over a gap in it, so its tessellation's corners and points along its outline, one at least
+    every far limit, are measured exactly, and those past near have their triangles searched as the drawn points past
+    near do; an inside spot no point comes near is not seen, and the record says so (_FAR_HOW). So is a simple surface
+    (cylinder, cone, sphere, torus) whose region's corners, measured exactly on the mesh side, all stand on it within
+    near: the mesh is inscribed in it there, so inside its outline the face stands off the chords by their sag, which is
+    the mesh's error, not the face's (12-16; test part 7's holes and slots: 20k such triangles, 18 s of
+    search, none near far). Returns, per side (face to mesh, mesh to face), arrays by region: the area past far, the spot
+    (_far_spot_area)."""
+    from .fidelity import _tri_normals as _tn, Surface
+    m = int(max(own_region.max(initial=0), lab.max(initial=0))) + 1
+    fine = FAR_FINE * allow
+    out = []
+    # face to mesh, on the triangles of the nodes on their surface; own_region is each triangle's region
+    fdist = lambda X: mesh.nearest(X, exact_above=0.5 * allow, memo=True)
+    sag = np.asarray(SAG, float)
+    extra = np.unique(qt[dq > near])
+    tgt = (mesh.V, mesh.F)
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Plane, GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus
+    kinds = [BRepAdaptor_Surface(f).GetType() for _, f in items]
+    plane = np.array([k == GeomAbs_Plane for k in kinds], dtype=bool)
+    # (a region's corners: the mesh side's last points, measured exactly to their own face)
+    cmax = np.full(m, np.inf)
+    if len(cv):
+        cr, cd = lab[pt[n_drawn:]], dp[n_drawn:]
+        seen = np.zeros(m, dtype=bool)
+        seen[cr] = True
+        cmax[seen] = 0.0
+        np.maximum.at(cmax, cr, cd)
+    simple = np.array([k in (GeomAbs_Cylinder, GeomAbs_Cone, GeomAbs_Sphere, GeomAbs_Torus) and cmax[int(r)] <= near
+                       for k, (r, _) in zip(kinds, items)], dtype=bool)
+    on_plane = (plane | simple)[owner]
+    _FAR_HOW.clear()
+    _FAR_HOW.update({int(r): (_FAR_PLANE if plane[i] else _FAR_SIMPLE if simple[i] else _FAR_SEARCHED)
+                     for i, (r, _) in enumerate(items)})
+    pf = np.nonzero(on_plane)[0]
+    if len(pf):
+        # (a plane or bounded simple face's own corners, and points along its outline (edges of one triangle of that face), one at least
+        # every far limit: measured exactly; those past near mark their triangle for the search below)
+        vs, first = np.unique(SF[pf].reshape(-1), return_index=True)
+        xt = [pf[first // 3]]
+        xd = [fdist(SN[vs])[0]]
+        e = np.sort(np.concatenate([SF[pf][:, [0, 1]], SF[pf][:, [1, 2]], SF[pf][:, [2, 0]]]), axis=1)
+        et = np.tile(pf, 3)
+        key = (owner[et].astype(np.int64) * (len(SN) + 1) + e[:, 0]) * (len(SN) + 1) + e[:, 1]
+        _, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+        b = np.nonzero(cnt[inv] == 1)[0]
+        if len(b):
+            A, Bq = SN[e[b, 0]], SN[e[b, 1]]
+            k = np.ceil(np.linalg.norm(Bq - A, axis=1) / far).astype(np.int64) + 1
+            w = (np.arange(k.sum()) - np.repeat(np.cumsum(k) - k, k)) / np.repeat(np.maximum(k - 1, 1), k)
+            xt.append(np.repeat(et[b], k))
+            xd.append(fdist(np.repeat(A, k, axis=0) + w[:, None] * np.repeat(Bq - A, k, axis=0))[0])
+        xt, xd = np.concatenate(xt), np.concatenate(xd)
+        extra = np.union1d(extra, xt[xd > near])
+    # (the regions whose proved area counts: those no let-off can clear past a known distance, _let_off_reach)
+    may = np.zeros(m, dtype=bool)
+    lift = np.zeros(m)          # (how far past the far limit a let-off may still clear a point of the region)
+    for r in regs:
+        if 0 <= r < len(asm.regions):
+            lt = _let_off_reach(asm.regions[int(r)], seg.tol_mid)
+            may[int(r)] = lt is not None
+            lift[int(r)] = max(lt or 0.0, far) - far
+    area_f = np.bincount(own_region, weights=sarea, minlength=m)
+    dec_f = {"reg": own_region, "wt": sarea, "spot": _far_spot_area(area_f, density, floor_face, count), "may": may,
+             "past": far + lift, "ok": None}
+    res_f = FAR_SAG_K * sag     # (a face piece's doubt: its own sag off the true face)
+    t, B, sh, rf, pr, ub = _far_search(SN, SF, np.nonzero(~on_plane)[0], sag, fdist, far, fine, tgt, decide=dec_f, res=res_f)
+    # (points past near on a face that isn't searched (a plane or a bounded simple face): their triangles searched for a
+    # spot past far. A searched face's triangles were searched already, the piece's sag off its surface in the bound:
+    # searching them again at near kept 1.3M pieces on test part 1 and 16k on shaft for nothing past far)
+    extra = extra[on_plane[extra]]
+    if len(extra):
+        t2, B2, sh2, rf2, _w2, ub2 = _far_search(SN, SF, extra, sag, fdist, far, fine, tgt, res=res_f)
+        keep = ~np.isin(t2, t)
+        t, B, sh, rf, pr, ub = (np.r_[t, t2[keep]], np.concatenate([B, B2[keep]]), np.r_[sh, sh2[keep]], np.r_[rf, rf2[keep]],
+                                np.r_[pr, np.zeros(keep.sum(), dtype=bool)], np.r_[ub, ub2[keep]])
+    rl = own_region[t]
+    wt = sh * sarea[t]
+    lower, upper, done_r = _far_interval(rl, wt, dec_f, m)
+    c = B.mean(axis=1)
+    L = np.einsum("ij,ijk->ik", c, SV[SF[t]]) if len(t) else np.zeros((0, 3))
+    # (only the pieces of a region whose interval holds its spot are measured, each at its centroid)
+    meas = ~done_r[rl] if len(t) else np.zeros(0, dtype=bool)
+    dl = np.full(len(t), np.nan)
+    sampled = {}
+    k = np.nonzero(meas)[0]
+    if len(k):
+        Lk = L[k]
+        placed = np.zeros(len(k), dtype=bool)
+        if UV is not None:
+            uv = np.einsum("ij,ijk->ik", c[k], UV[SF[t[k]]])
+            from .fidelity import place_on_faces
+            placed = place_on_faces(Lk, uv, owner[t[k]], meshed_from)
+        dk, tk = mesh.nearest(Lk, exact_above=0.5 * allow, memo=True)
+        rk = rl[k]
+        if (~placed).any():
+            u = np.nonzero(~placed)[0]
+            sampled = _far_sampled(rk[u], dk[u], near)
+            d_u, t_u = dk[u], tk[u]
+            _face_points_on_true_face(dict(items), rk[u], Lk[u], d_u, near, mesh, 0.5 * allow, face_seeds, t_u)
+            dk[u], tk[u] = d_u, t_u
+        _chords_let_off(seg, asm.regions, rk, tk, dk, near, labels)
+        if _CHORD_NEIGHBOUR:
+            _neighbours_chords_let_off(seg, asm.regions, labels, rk, tk, dk, near, Lk)
+        dl[k] = dk
+    area_r = np.bincount(own_region, weights=sarea, minlength=m)
+    out.append(_far_side(0, rl, dl, wt, rf, L, ub, far, area_r, density, floor_face, count, m, dec_f, lower, upper, sampled))
+    # mesh to face, over every triangle of the regions measured
+    _, marea = _tn(seg.V, seg.F)
+    mine = np.isin(lab, regs)
+    sdist = lambda X: shape.nearest(X, exact_above=0.5 * allow)
+    z = np.zeros(len(seg.F))
+    # (a region's triangles on a plane, cylinder, cone, sphere or torus face are settled by arithmetic where their corners
+    # plus the sag stay within far of the untrimmed surface; the rest are searched; drawn points past near still have
+    # their triangles searched below)
+    cand = np.nonzero(mine)[0]
+    settled = np.zeros(len(seg.F), dtype=bool)
+    _FAR_MESH_HOW.clear()
+    oc = np.argsort(lab[cand], kind="stable")
+    lc = lab[cand][oc]
+    for r, f in items:
+        tr = cand[oc[np.searchsorted(lc, r):np.searchsorted(lc, r, side="right")]]
+        if not len(tr):
+            continue
+        ok = _settled_on_surface(seg.V, seg.F[tr], f) <= far
+        settled[tr[ok]] = True
+        _FAR_MESH_HOW[int(r)] = (_FAR_MESH_SETTLED if ok.all() else _FAR_SEARCHED if not ok.any() else
+                                 f"{int(ok.sum())} of {len(tr)} triangles settled by arithmetic, the rest searched; a gap "
+                                 f"or hole in the trimmed face narrower than a settled triangle is not seen")
+    # (each region's triangles are searched against its own face's tessellation: a mesh point past near is measured to its
+    # own face, which can stand farther from it than the shape's other faces do, so a search against the whole shape could
+    # drop a point its own face leaves far (the gap). The tessellation is within FAR_SAG_K times its
+    # sag of the true face: the search runs at far less that face's own sag, no piece is cut finer than it, and a piece
+    # is proved past far only past far plus it, and past near from the whole shape, where its points are measured to
+    # their own face at all)
+    own_sag = np.zeros(m)
+    np.maximum.at(own_sag, own_region, sag)
+    lab_m = np.where(mine, lab, 0).astype(np.int64)
+    area_m = np.bincount(lab[mine], weights=marea[mine], minlength=m)
+    s3 = np.sqrt(3.0)
+
+    def reached(P3, Lp):
+        d3 = sdist(P3.reshape(-1, 3))[0].reshape(-1, 3)
+        return d3.min(axis=1) - Lp / s3 > near
+    # (a piece within near of the whole shape is measured to the shape, never to its own face, so is never past far; the
+    # own-face search keeps such pieces too, in the interval's upper end, and their measure settles them. Dropping them in
+    # the search cost test part 1's first check 145 s against 49, with three distances a piece at every level, and dropped none)
+    dec_m = {"reg": lab_m, "wt": marea, "spot": _far_spot_area(area_m, density, least, count), "may": may,
+             "past": far + lift + FAR_SAG_K * own_sag, "ok": reached}
+    # (drawn points past near on settled triangles: those triangles searched too, for a gap in the trimmed face)
+    extra = np.unique(pt[dp > near])
+    extra = extra[mine[extra] & settled[extra]]
+    tris = np.union1d(cand[~settled[cand]], extra)
+    thr_m = far - FAR_SAG_K * own_sag[lab_m]
+    res_m = FAR_SAG_K * own_sag[lab_m]
+    so = np.argsort(own_region, kind="stable")
+    sr = own_region[so]
+    tl_ = lab_m[tris]
+    tro = np.argsort(tl_, kind="stable")
+    parts = []
+    for r in np.unique(tl_):
+        tr = tris[tro[np.searchsorted(tl_[tro], r):np.searchsorted(tl_[tro], r, side="right")]]
+        fsel = so[np.searchsorted(sr, r):np.searchsorted(sr, r, side="right")]
+        if not len(fsel):
+            continue
+        vs, inv = np.unique(SF[fsel].reshape(-1), return_inverse=True)
+        TV, TF = SV[vs], inv.reshape(-1, 3)
+        own = Surface(TV, TF, shape.spacing, np.random.default_rng(0))
+        parts.append(_far_search(seg.V, seg.F, tr, z, lambda X, s=own: s.nearest(X, exact_above=0.5 * allow, memo=True), thr_m, fine,
+                                 (TV, TF), decide=dec_m, res=res_m))
+    if parts:
+        t, B, sh, rf, pr, ub = (np.concatenate([p_[i] for p_ in parts]) for i in range(6))
+    else:
+        t, B, sh, rf, pr, ub = (np.zeros(0, dtype=np.int64), np.zeros((0, 3, 3)), np.zeros(0), np.zeros(0),
+                                np.zeros(0, dtype=bool), np.zeros(0))
+    rl = lab[t]
+    wt = sh * marea[t]
+    lower, upper, done_r = _far_interval(rl, wt, dec_m, m)
+    c = B.mean(axis=1)
+    L = np.einsum("ij,ijk->ik", c, seg.V[seg.F[t]]) if len(t) else np.zeros((0, 3))
+    meas = ~done_r[rl] if len(t) else np.zeros(0, dtype=bool)
+    dl = np.full(len(t), np.nan)
+    sampled = {}
+    k = np.nonzero(meas)[0]
+    if len(k):
+        dk = sdist(L[k])[0]
+        rk = rl[k]
+        sampled = _far_sampled(rk, dk, near)
+        if _FAR_FAST or _ROUND_LOG:
+            # (a point's distance to its own face is at most its bound to that face's triangles, and what those stand off
+            # the face, and past its outline by what the mesher allows)
+            stand = _off_its_triangles(own_region, owner, SV, SN, SF, UV, meshed_from, own_sag)
+            free = _cleared_anyway(seg, asm.regions, rk, t[k], dk, ub[k] + stand[rk] + FAR_RIM_K * seg.tol, far - rf[k], near)
+            if _ROUND_LOG:      # (at most TRUE_FACE_POINTS a region are measured; counted with the switch off too, to see how often it would act)
+                for what, some in (("measurements on the face itself", dk > near), ("of them ones the let-off clears anyway", free)):
+                    _cache["n"][what] += int(np.minimum(np.bincount(rk[some], minlength=1), TRUE_FACE_POINTS).sum())
+            if _FAR_FAST:
+                _FAR_SPARED[0] += int(free.sum())
+                dk[free] = 0.0
+        _measure_on_own_face(dict(items), rk, L[k], dk, near, far_seeds, asm.regions)
+        _chords_let_off(seg, asm.regions, rk, t[k], dk, near, labels)
+        dl[k] = dk
+    area_r = np.bincount(lab[mine], weights=marea[mine], minlength=m)
+    out.append(_far_side(1, rl, dl, wt, rf, L, ub, far, area_r, density, least, count, m, dec_m, lower, upper, sampled))
+    return out
+
+
+def _far_interval(rl, wt, dec, m):
+    """(DESIGN_FAR_OWN) Each region's interval of area past far from the search alone (12-16): the proved
+    area (pieces proved past far, _far_search's decide) below, and that plus every piece the search kept above. A region
+    is settled where its spot lies outside: proved at least the spot (and some), or all it kept less than the spot. Only
+    the others' pieces are measured. Returns (lower, upper, settled) by region."""
+    lower = np.asarray(dec.get("proved", np.zeros(m)), float)[:m]
+    lower = np.r_[lower, np.zeros(m - len(lower))]
+    upper = np.bincount(rl, weights=wt, minlength=m)[:m] if len(rl) else np.zeros(m)
+    upper = np.maximum(upper, lower)
+    spot = np.asarray(dec["spot"], float)[:m]
+    hit = (lower > 0) & (lower >= spot)
+    for r in dec.get("decided", {}):
+        if r < m:
+            hit[r] = True
+    return lower, upper, hit | (upper < spot)
+
+
+_FAR_FAST = _os.environ.get("EFF_FAR_FAST", "0") == "1"     # speed only (2026-12-28, off): see _cleared_anyway
+
+
+def _off_its_triangles(own_region, owner, SV, SN, SF, UV, meshed_from, own_sag):
+    """(EFF_FAR_FAST) By region, the most its face can stand off the triangles it was meshed into: their sag, measured between
+    the nodes laid on the surface (SN), and how far the nodes themselves (SV) stand off it. Along an edge that doesn't lie on
+    its surface they do, since a node there is the edge's own point in space: on a made cylinder with one edge a tolerance off,
+    71 of 551 points lay past a bound without it (reading the first version, 2026-12-28).
+    Infinite where a triangle has no (u, v) on a known face: nothing is known there of either."""
+    stand = np.zeros(len(own_sag))
+    off = np.full(len(SF), np.inf)
+    if UV is not None and meshed_from is not None:
+        known = np.isfinite(UV).all(axis=1)[SF].all(axis=1) & np.isin(owner, [int(f) for f in meshed_from])
+        off[known] = np.linalg.norm(SV - SN, axis=1)[SF[known]].max(axis=1)
+    np.maximum.at(stand, own_region, off)
+    return stand + FAR_SAG_K * own_sag
+
+
+def _cleared_anyway(seg, regions, reg_of, tris, d, most, least, near):
+    """(EFF_FAR_FAST, speed only) The points past ``near`` whose measure on their own face can't change what the search for
+    places past the far limit says of their region: a mask over the points.
+
+    _chords_let_off clears a far point of a plane, cylinder, cone, sphere or torus as the mesh's chord when its mesh triangle has
+    its corners on that surface and it stands no further off than a limit of its triangle: seg.tol_mid with the corners within
+    seg.tol; or, with the corners within the exact limit, past tol_mid too, on a triangle flat with no neighbour (seg.lone)
+    however far, and on a coarse band of a round up to that band's own sag (_simple_sag_let_off). None of that depends on the
+    point but its distance, and a nearer point is cleared wherever a farther one is. So where a point would be cleared at
+    ``most``, a bound on what the measure can give, it ends at 0, or, measured within near, stays there; either way it is no
+    part of the area past far, nor the region's worst, both of which start at ``least`` (far less the point's own reach). It is
+    asked by region, and only where every point past near of the region passes: past TRUE_FACE_POINTS a random share is
+    measured and stands for the rest, so one point left out would deal the others anew. (_chord_strip is not asked: it looks
+    at the triangles it is given together.)"""
+    out = np.zeros(len(d), dtype=bool)
+    past = d > near
+    for r in np.unique(reg_of[past]):
+        if not 0 <= r < len(regions):
+            continue
+        prim = regions[r].prim
+        if regions[r].kind not in CHORD_KINDS or hasattr(prim, "geom") or _held_lim(prim):
+            continue
+        if not (least[reg_of == r] >= near).all():
+            continue
+        mine = np.nonzero(past & (reg_of == r))[0]
+        T, at = np.unique(tris[mine], return_inverse=True)
+        off = prim.distance(seg.V[seg.F[T]].reshape(-1, 3)).reshape(-1, 3).max(axis=1)[at]
+        ok = (off <= seg.tol) & (most[mine] <= seg.tol_mid)
+        ex = getattr(prim, "exact", None)
+        if ex is None and getattr(seg, "tiers", False):
+            ex = seg.exact_lim      # (as _chords_let_off)
+        if not ok.all() and ex is not None:
+            lone = getattr(seg, "lone", None) if _SPAN_SINGLE else None
+            wide = lone[tris[mine]] if lone is not None and len(lone) == len(seg.F) else np.zeros(len(mine), dtype=bool)
+            if _SIMPLE_SAG and regions[r].kind != "plane":
+                wide = wide | _simple_sag_let_off(seg, regions[r], tris[mine], most[mine])
+            ok |= wide & (off <= min(ex, seg.tol))
+        if ok.all():
+            out[mine] = True
+    return out
+
+
+def _far_sampled(rk, dk, near):
+    """(DESIGN_FAR_OWN) The regions whose pieces past near are more than TRUE_FACE_POINTS, so that _far_on_own_face
+    measures a share and stands it for the rest: region -> (measured, of)."""
+    out = {}
+    if not len(rk):
+        return out
+    u, c = np.unique(rk[dk > near], return_counts=True)
+    for r, n in zip(u, c):
+        if n > TRUE_FACE_POINTS:
+            out[int(r)] = (TRUE_FACE_POINTS, int(n))
+    return out
+
+
+def _let_off_reach(region, tol_mid):
+    """(DESIGN_FAR_OWN) The greatest distance at which a far point of this region may still be let off after it is
+    measured (_chords_let_off, _neighbours_chords_let_off), or None where it has no bound: 0 for a freeform surface (no
+    let-off), tol_mid for a swept surface with a motion (its sag let-off takes no point past tol_mid), None for a simple
+    surface (a lone chord, a chord strip or the round's own sag lets a point off however far)."""
+    prim = region.prim
+    if region.kind in CHORD_KINDS and not hasattr(prim, "geom"):
+        return None
+    if _held_lim(prim):
+        return None     # (DESIGN_TURNED_CHORD: a held profile is let off its chords however far, as a simple surface)
+    if _SWEEP_SAG and _is_swept(prim) and getattr(prim, "motion", None) is not None:
+        return float(tol_mid)
+    return 0.0
+
+
+def _far_side(side, rl, dl, wt, rf, L, ub, far, area_r, density, floor, count, m, dec, lower, upper, sampled):
+    """One side's far areas by region (see _far_areas). A region settled by its interval (_far_interval) takes its proved
+    area; one measured takes the area of its pieces measured past far, never less than it proved. Each region the search
+    kept a piece of is recorded in _FAR_LAST: the area past far, the spot, the interval, the worst point (measured, or the
+    search's bound where nothing was measured) and the lattice's reach there; sampled measures say so (n of N)."""
+    if side == 0:
+        _FAR_LAST.clear()
+    meas = ~np.isnan(dl)
+    hit = meas & (np.nan_to_num(dl, nan=-np.inf) > far)
+    fa = np.bincount(rl[hit], weights=wt[hit], minlength=m)[:m] if hit.any() else np.zeros(m)
+    fa = np.maximum(fa, lower[:m])
+    spot = _far_spot_area(area_r, density, floor, count)
+    decided = dec.get("decided", {})
+    if len(rl):
+        order = np.argsort(rl, kind="stable")
+        srl = rl[order]
+    for r in (np.unique(rl) if len(rl) else []):
+        k = order[np.searchsorted(srl, r):np.searchsorted(srl, r, side="right")]
+        km = k[meas[k]]
+        if len(km):
+            if not (dl[km] > far - rf[km]).any():
+                continue        # (measured, and no piece may reach past far)
+            w = km[np.argmax(dl[km])]
+            worst, reach, bound = float(dl[w]), float(rf[w]), False
+        else:
+            w = k[np.argmax(ub[k])]
+            worst, reach, bound = float(ub[w]), 0.0, True
+        rec = {"region": int(r), "side": ("face to mesh", "mesh to face")[side], "area": float(fa[r]),
+               "spot": float(spot[r]), "region_area": float(area_r[r]), "worst": worst, "reach": reach,
+               "at": [float(x) for x in L[w]], "far": float(far),
+               "settled": (_FAR_HOW if side == 0 else _FAR_MESH_HOW).get(int(r), _FAR_SEARCHED),
+               "interval": [float(lower[r]), float(upper[r])], "measured": bool(len(km))}
+        if bound:
+            rec["worst_is"] = _FAR_BOUND
+        if int(r) in decided:
+            rec["early"] = _FAR_EARLY
+        if int(r) in sampled:
+            rec["sampled"] = f"sampled, {sampled[int(r)][0]} of {sampled[int(r)][1]}"
+        _FAR_LAST[(int(r), side)] = rec
+    return {"area": fa, "spot": spot}
 
 
 def _point_counts(reg_of, d, near, far, extra=None):
@@ -11318,10 +16979,45 @@ def _point_counts(reg_of, d, near, far, extra=None):
     return w, cnt, n_near, n_far, n_far_w
 
 
-_cache = {"tess": {}, "tess_uv": {}, "box": {}, "pcurve": {}, "clean": set(), "sound": set(), "cross": {}, "corner": {}, "meet": {},
+_NO_STRIP_TRIAL = _os.environ.get("DESIGN_NO_STRIP_TRIAL", "0") == "1"   # (12-30, off) no whole shell is built only to see whether border strips given to a neighbour uncross an outline. Most trials are refused, but a kept one can matter: a part of 175 faces got 183 without it, a face of 4,157 triangles cut into freeform pieces. With DESIGN_ROUND_FACES a trial builds only what the strips touch: 5 to 15 s where it was 27 to 72
+_ROUND_FACES = _os.environ.get("DESIGN_ROUND_FACES", "0") == "1"     # (12-30, standing on) a round takes over the faces the round before didn't change, with their verdicts (roundfaces.py)
+_cache = {"saved": {}, "judged": {}, "tess": {}, "tess_uv": {}, "tess_shape": {}, "sarea": {}, "box": {}, "pcurve": {}, "clean": set(), "sound": set(), "cross": {}, "corner": {}, "meet": {},
           "n": collections.Counter()}   # face key -> what a pure function of the face gave, kept across build rounds
 _PCURVE_KEEP = _os.environ.get("EFF_PCURVE_KEEP", "1") == "1"    # speed only (efficiency review group C): pcurve work kept across rounds
+_PCURVE_POOL = _os.environ.get("EFF_PCURVE_POOL", "0") == "1"   # speed only (2026-12-28, standing on): the curves of swept faces' edges drawn in the workers before a round's faces, see _pcurves_in_workers
+PCURVE_POOL_EDGES = 8       # edges: with fewer than this to draw in a round, each is drawn at its face's turn
+_UNMOVED = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)     # the placement of an edge that has none, as _curve_key gives it
+PCURVE_SHARE = 4            # edges of one surface in a job, at most (one takes up to 0.1 s)
+_TESS_SHAPE = _os.environ.get("EFF_TESS_SHAPE", "0") == "1"      # speed only (2026-12-30, standing on): a face's triangles are kept by its shape too, without its stated tolerances (_kept_by_shape)
 _CHECK_KEEP = _os.environ.get("EFF_CHECK_KEEP", "1") == "1"      # speed only (efficiency review group C): face checks kept across rounds
+_LOOK_SEEDED = _os.environ.get("EFF_LOOK_SEEDED", "0") == "1"    # speed only: the second look measures face by face, nearest box first, and lays its face points on by a local search from their own (u, v)
+_LOOK_STOP = _os.environ.get("EFF_LOOK_STOP", "0") == "1"        # speed only: the second look leaves a point once a face is no farther from it than the worst point so far, its own faces asked first, and measures a trial only as far as rule A needs (_look_nearest_max, _look_against; the records\' "after" is then only that far)
+_LOOK_ANYPAST = _os.environ.get("DESIGN_LOOK_ANYPAST", "0") == "1"   # (12-20, off; only with LOOK_COUNT and FOOT_ANY) the second look also takes every non-simple face with a corner past J
+_LOOK_COUNT = _os.environ.get("DESIGN_LOOK_COUNT", "0") == "1"   # (12-20, off) rule A at the corners: the count past the judge's J first, the farthest corner as the tie-break
+_ROUNDED_TESTS = _os.environ.get("DESIGN_ROUNDED_TESTS", "0") == "1"   # (12-28, off) on a file shown to be rounded: what the corners state, and what a surface may take, at TEST_FLOORS (_stated_accuracy); two rows of corners by the file's floor
+FEW_FLAT = _os.environ.get("DESIGN_FEW_FLAT", "1") == "1"      # (a trial of the known answers: small flats, with DESIGN_ROUNDED_TESTS alone)
+TEST_FLOORS = 2.0       # the file's floors a corner may stand off a surface it states. Rounding never put one more than 0.98 off the best surface through its corners (1,000 made
+#                         planes and cylinders with 3 decimals, 12-28); as much again for a surface that isn't quite the best
+_POOL_STATED = _os.environ.get("DESIGN_POOL_STATED", "0") == "1"     # (2026-12-28, off; only beside DESIGN_PLANES_SOLVED) pieces of a plane that are each stated keep that mark when they are pooled (_pool_pieces)
+_PLANES_SOLVED = _os.environ.get("DESIGN_PLANES_SOLVED", "0") == "1"   # (12-28, standing on) on a file shown to be rounded a plane is solved on the corners it holds: as it grows, as on a scan (refit_planes), and
+#                         once more where equal pieces are merged. A drawn flat starts exact in a 32-bit file; with 3 decimals its first triangles are tilted by the rounding, nothing put that
+#                         right, and 14 of 164 planes stood up to 10 floors off corners that the best plane through them holds within 0.8
+_DRAW_HALF = _os.environ.get("DESIGN_DRAW_HALF", "0") == "1"   # (12-28, off) on a file shown to be rounded a curve is drawn at half a floor, not at exact_lim, and the sketch step asks at test_lim
+DRAW_FLOORS = 0.5       # (DESIGN_DRAW_HALF) the rms miss a drawn curve is smoothed to, in the file's floors. Rounding alone puts a corner a third of
+#                         a floor off across the curve (a step over root 12, on a floor of root 3 / 2 steps), so a closer curve follows the rounding: on six
+#                         walls of known curves, 500 corners, 0.02 floors took 458 to 489 poles and half a floor 117 to 186, as near to the designed curve.
+#                         Looser, corners leave: none of 1,000 past E at 1 floor, 2 to 4 at 1.5, 184 to 206 at 4
+_TURNED_PIECES = _os.environ.get("DESIGN_TURNED_PIECES", "0") == "1"   # (12-20, off) a taken turned profile takes the locked simple pieces beside it that miss their own corners (_turned_takes_pieces)
+_TURNED_JOIN = _os.environ.get("DESIGN_TURNED_JOIN", "0") == "1"   # (12-20, off) a region joins the neighbour holding the same turned surface (_join_same_turned)
+_TURNED_AXES = _os.environ.get("DESIGN_TURNED_AXES", "0") == "1"   # (12-20, off) a declined revolution candidate is read again about the body's held turned axes
+_TURNED_ROWS = __import__("os").environ.get("DESIGN_TURNED_ROWS", "0") == "1"   # (12-20, off; with TURNED_PIECES) a piece on no more rows than its freedoms about the axis is offered to the profile unless the rows break at its ends (_turned_rows, _tangent_break)
+_TURNED_PIECES_FREE = __import__("os").environ.get("DESIGN_TURNED_PIECES_FREE", "0") == "1"   # (12-20, off; with TURNED_PIECES) a taken profile also takes unlocked simple pieces beside it by the same test (_turned_takes_pieces)
+_TURNED_GUARD = __import__("os").environ.get("DESIGN_TURNED_GUARD", "0") == "1"   # (12-20, off) a region on a profile held to the limit gives a triangle away in _absorb_slivers only where its corners stay within it (_held_limit)
+_TURNED_FREEFORM = _os.environ.get("DESIGN_TURNED_FREEFORM", "0") == "1"   # (12-24, off; with TURNED_PIECES and TURNED_PROFILE) a taken profile is also offered the freeform and held turned faces beside it (_turned_takes_pieces)
+_TURNED_NOFALL = _os.environ.get("DESIGN_TURNED_NOFALL", "0") == "1"   # (12-20, off) a revolution candidate declined past the limit gets no fit_swept surface
+_TURNED_ASK = _os.environ.get("EFF_TURNED_ASK", "0") == "1"   # speed only (2026-12-30, off): a piece with a corner plainly off a turned profile is told by a few corners (_some_far)
+_TURNED_JOIN_LOG = _os.environ.get("DESIGN_TURNED_JOIN_LOG", "0") == "1"   # (measurement switch) each pair of turned neighbours, and why they join or stay apart
+_SAREA_KEEP = _os.environ.get("EFF_SAREA_KEEP", "0") == "1"      # speed only: each face's surface areas, nodes and sags kept across rounds
 _CORNER_KEEP = _os.environ.get("EFF_CORNER_KEEP", "1") == "1"    # speed only (efficiency review group C): corner work kept across rounds
 _KEYS_ONCE = _os.environ.get("EFF_KEYS_ONCE") == "1"        # speed only (review 3, finding 10): keys made after a resettle kept
 _TOL_PROJECT = _os.environ.get("EFF_TOL_PROJECT", "1") == "1"    # speed only (review 3, finding 4): one projector per face
@@ -11524,23 +17220,65 @@ def _pure_prim_key(p):
     return (type(p).__name__,) + _prim_key(p)
 
 
-def _meet_kept(x0, prims, reach):
+def _meet_kept(x0, prims, reach, touching=None):
     """_meet, kept from one build round to the next by its exact inputs (EFF_CORNER_KEEP): the point, its surfaces'
     numbers (simple surfaces only: _pure_prim_key) and the reach."""
     if not _CORNER_KEEP:
-        return _meet(x0, prims, reach)
+        return _meet(x0, prims, reach, touching=touching)
     pk = [_pure_prim_key(q) for q in prims]
     if any(k is None for k in pk):
-        return _meet(x0, prims, reach)
+        return _meet(x0, prims, reach, touching=touching)
     key = (np.asarray(x0, dtype=np.float64).tobytes(), tuple(pk), reach)
     got = _cache["meet"].get(key)
     if got is None:
-        x = _meet(x0, prims, reach)
+        x = _meet(x0, prims, reach, touching=touching)
         got = _cache["meet"][key] = (None if x is None else x.copy(),)
         _cache["n"]["corners solved"] += 1
     else:
         _cache["n"]["corners kept as solved"] += 1
+        if keptcheck.ON:
+            keptcheck.same("corners solved", got[0], _meet(x0, prims, reach, touching=touching))
     return None if got[0] is None else got[0].copy()
+
+
+def _surface_areas_kept(SV, SF, UV, owner, meshed_from, tkeys, nodes_out, sag_out):
+    """(EFF_SAREA_KEEP, speed only) fidelity.surface_areas face by face, each face's answer kept by its tessellation's key
+    while the rounds keep that tessellation (_cache["tess_uv"]): the answer is a pure function of the face's own nodes,
+    (u, v) and surface (each face is meshed apart, so no node or edge is shared between faces), and a face met again
+    gives the same numbers without evaluating its surface again (test part 11: 3.5 s a check, 13 s of its 56)."""
+    from .fidelity import surface_areas
+
+    owner = np.asarray(owner, dtype=np.int64)
+    SF = np.asarray(SF, dtype=np.int64)
+    area = np.empty(len(SF))
+    sag = np.zeros(len(SF))
+    S = SV.astype(float).copy()
+    store, tess = _cache["sarea"], _cache["tess_uv"]
+    order = np.argsort(owner, kind="stable")
+    so = owner[order]
+    for k in np.unique(owner):
+        tri = order[np.searchsorted(so, k):np.searchsorted(so, k, side="right")]
+        lo, hi = int(SF[tri].min()), int(SF[tri].max()) + 1
+        key = tkeys[int(k)]
+        got = store.get(key) if key in tess else None
+        if got is not None and got[3] != (hi - lo, len(tri)):
+            got = None
+        if got is None or keptcheck.ON:
+            face = meshed_from.get(int(k)) if meshed_from is not None else None
+            n_, g_ = [], []
+            a_ = surface_areas(SV[lo:hi], SF[tri] - lo, UV[lo:hi], np.zeros(len(tri), dtype=np.int64),
+                               None if meshed_from is None else ({0: face} if face is not None else {}), nodes_out=n_, sag_out=g_)
+            new = (a_, g_[0], n_[0], (hi - lo, len(tri)))
+            if got is not None:
+                keptcheck.same("face areas", got, new, f"face {int(k)}, {len(tri)} triangles")
+            else:
+                got = new
+                if key in tess:
+                    store[key] = got
+        area[tri], sag[tri], S[lo:hi] = got[0], got[1], got[2]
+    nodes_out.append(S)
+    sag_out.append(sag)
+    return area
 
 
 def _cache_clear():
@@ -11572,28 +17310,176 @@ def _curve_key(edge):
             tuple(t.Value(i, j) for i in (1, 2, 3) for j in (1, 2, 3, 4)))
 
 
-def _swept_pcurve(swept, e):
-    """swept.pcurve(e), kept from one build round to the next by what it is a function of: the swept surface (the same
-    object, with the same tolerance and ranges) and the edge's 3D curve over its range (_curve_key). The rounds build most
-    swept faces again from the same curves (obj_2_REAR: 950 of 1,294 asked again, 16 of 21 s). A copy is handed out, so
-    no edge shares a curve with another round's."""
-    if not _PCURVE_KEEP:
-        return swept.pcurve(e)
+def _pcurve_key(swept, e):
+    """What an edge's curve on a swept surface is a function of: the surface (the same object, with the same tolerance and
+    ranges) and the edge's 3D curve over its range (_curve_key). None where the edge has no 3D curve of its own."""
     try:
         ck = _curve_key(e)
     except Exception as fault:
         faults.caught(fault)
-        ck = None
-    if ck is None:
+        return None
+    return None if ck is None else (id(swept), swept.tol, tuple(swept.s_range), tuple(swept.t_range)) + ck
+
+
+def _swept_pcurve(swept, e):
+    """swept.pcurve(e), kept from one build round to the next by what it is a function of (_pcurve_key). The rounds build most
+    swept faces again from the same curves (obj_2_REAR: 950 of 1,294 asked again, 16 of 21 s). A copy is handed out, so
+    no edge shares a curve with another round's."""
+    if not _PCURVE_KEEP:
         return swept.pcurve(e)
-    key = (id(swept), swept.tol, tuple(swept.s_range), tuple(swept.t_range)) + ck
+    key = _pcurve_key(swept, e)
+    if key is None:
+        return swept.pcurve(e)
     got = _cache["pcurve"].get(key)
     if got is not None and got[0] is swept:
         _cache["n"]["swept face edge curves kept"] += 1
+        if keptcheck.ON:
+            keptcheck.same("curves on swept faces", got[1], swept.pcurve(e))
     else:
-        got = _cache["pcurve"][key] = (swept, swept.pcurve(e))
-        _cache["n"]["swept face edge curves drawn"] += 1
+        there = roundcores.drawn_ahead(key, swept)
+        got = _cache["pcurve"][key] = (swept, swept.pcurve(e)) if there is None else there
+        _cache["n"]["swept face edge curves drawn" + (" in the workers" if there is not None else "")] += 1
     return None if got[1] is None else got[1].Copy()
+
+
+def _binary(shape):
+    """A shape in OpenCASCADE's binary form, its triangles left out."""
+    import io
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
+
+    s = io.BytesIO()
+    BinTools.Write_s(shape, s, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+    return s.getvalue()
+
+
+def _from_binary(data):
+    """The shape _binary wrote, or None where it isn't that shape to the last bit: a B-spline keeps its numbers, but a
+    line's or a circle's directions are made unit length anew as they are read, which moves some by a few ulps."""
+    import io
+    from OCP.BinTools import BinTools
+    from OCP.TopoDS import TopoDS_Shape
+
+    out = TopoDS_Shape()
+    BinTools.Read_s(out, io.BytesIO(data))
+    return None if out.IsNull() or _binary(out) != data else out
+
+
+def _pcurve_job(cls, state, surf, edges):
+    """In a worker process: the curves of these edges on one swept surface, as SweptSurface.pcurve draws them. The surface comes
+    as its class, its pickled state and the face it is built as, an edge as a bare edge on its 3D curve. For each edge
+    (its curve's numbers), a curve of None where there is none, or None where the edge or the surface didn't come through
+    to the last bit, its curve couldn't be drawn, or it isn't a plain B-spline: those are drawn in the process that asked."""
+    import pickle
+    from OCP.Geom2d import Geom2d_BSplineCurve
+    from OCP.TopoDS import TopoDS
+
+    face = _from_binary(surf)
+    if face is None:
+        return [None] * len(edges)
+    swept = object.__new__(cls)
+    swept.__dict__.update(pickle.loads(state))
+    swept._geom = BRep_Tool.Surface_s(TopoDS.Face(face))
+    out = []
+    for data in edges:
+        e = _from_binary(data) if isinstance(data, bytes) else data
+        if e is None:
+            out.append(None)
+            continue
+        try:
+            pc = swept.pcurve(TopoDS.Edge(e)) if isinstance(data, bytes) else roundcores.drawn_from(swept, data)
+        except Exception as fault:      # (it fails again at its face's turn, and that face alone with it, as before)
+            faults.caught(fault)
+            out.append(None)
+            continue
+        if pc is None:
+            out.append((None,))
+        elif not isinstance(pc, Geom2d_BSplineCurve) or pc.IsRational() or pc.IsPeriodic():
+            out.append(None)
+        else:
+            out.append((([pc.Pole(i + 1).Coord() for i in range(pc.NbPoles())],
+                         [(pc.Knot(i + 1), pc.Multiplicity(i + 1)) for i in range(pc.NbKnots())], pc.Degree()),))
+    return out
+
+
+def _curve2d_of(numbers):
+    """The 2D B-spline a worker drew (_pcurve_job), from its poles, knots and degree."""
+    from OCP.Geom2d import Geom2d_BSplineCurve
+    from OCP.collections import Array1_double, Array1_gp_Pnt2d, Array1_int
+
+    poles, knots, degree = numbers
+    P, K, M = Array1_gp_Pnt2d(1, len(poles)), Array1_double(1, len(knots)), Array1_int(1, len(knots))
+    for i, (u, v) in enumerate(poles):
+        P.SetValue(i + 1, gp_Pnt2d(u, v))
+    for i, (k, m) in enumerate(knots):
+        K.SetValue(i + 1, k)
+        M.SetValue(i + 1, m)
+    return Geom2d_BSplineCurve(P, K, M, degree)
+
+
+def _pcurves_in_workers(want):
+    """(EFF_PCURVE_POOL) The curves of ``want`` {key: (swept surface, edge)} drawn in the worker processes and kept under
+    their keys. Which are drawn there, and in what order, changes the time only: each is what SweptSurface.pcurve gives for the
+    same surface and edge, and what doesn't come back is drawn at its face's turn, as before. This process takes its share: at
+    a job's turn, if no worker has begun it, its edges are drawn here. 2026-12-28, ABC 00001187: these curves, one after
+    another, took 28 of the 69 s in which its faces were built, with EFF_WALK_ONCE on."""
+    import pickle
+    from OCP.BRep import BRep_Builder
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+
+    from mms2c import workers
+
+    pool = workers.get(wait=False)
+    if pool is None or not workers.same_numbers(pool):
+        return
+    B = BRep_Builder()
+    by = {}
+    for key, (swept, e) in want.items():
+        by.setdefault(id(swept), (swept, []))[1].append((key, e))
+    jobs = []
+    for swept, mine in by.values():
+        try:
+            face = TopoDS_Face()
+            B.MakeFace(face, swept.geom(), 1e-7)
+            # (without what a worker can't be sent or doesn't need: OpenCASCADE's objects, and the other half of a cut round)
+            state = pickle.dumps({k: v for k, v in swept.__dict__.items()
+                                  if k != "twin" and not type(v).__module__.startswith("OCP")}, pickle.HIGHEST_PROTOCOL)
+            surf, edges = _binary(face), []
+            for _, e in mine:
+                c = BRepAdaptor_Curve(e)
+                bare = TopoDS_Edge()        # (its 3D curve and range alone: all that pcurve reads of an edge)
+                B.MakeEdge(bare, c.Curve().Curve(), 1e-7)
+                B.Range(bare, c.FirstParameter(), c.LastParameter())
+                data = _binary(bare)
+                # (EFF_ROUND_CORES: a line or a circle that wouldn't come through to the last bit goes as its points)
+                if roundcores.on("pcurves") and _from_binary(data) is None and roundcores.by_points(swept):
+                    data = roundcores.sampled(e)
+                edges.append(data)
+        except Exception as fault:      # (drawn at their faces' turns)
+            faults.caught(fault)
+            continue
+        if roundcores.on("pcurves"):
+            if not roundcores.draw_ahead(_pcurve_job, swept, mine, state, surf, edges, pool):
+                break
+            continue
+        try:
+            for i in range(0, len(mine), PCURVE_SHARE):
+                jobs.append((swept, mine[i:i + PCURVE_SHARE], pool.submit(_pcurve_job, type(swept), state, surf, edges[i:i + PCURVE_SHARE])))
+        except Exception as fault:      # (the workers broke down: what they haven't got is drawn at its face's turn)
+            faults.caught(fault)
+            workers.broken()
+            break
+    for swept, part, job in jobs:
+        if job.cancel():
+            for _, e in part:
+                try:
+                    _swept_pcurve(swept, e)
+                except Exception as fault:      # (its own face's failure, said at that face's turn: never the whole build's)
+                    faults.caught(fault)
+        elif faults.clean(job):
+            for (key, _), got in zip(part, job.result()):
+                if got is not None:
+                    _cache["pcurve"][key] = (swept, None if got[0] is None else _curve2d_of(got[0]))
+                    _cache["n"]["swept face edge curves drawn in the workers"] += 1
 
 
 def _face_key(face):
@@ -11757,7 +17643,34 @@ def _face_box_cached(face, key=None):
     got = _cache["box"].get(key)
     if got is None:
         got = _cache["box"][key] = _face_box(face)
+    elif keptcheck.ON:
+        keptcheck.same("face boxes", got, _face_box(face))
     return got
+
+
+def _triangles_again(store, faces, was, deflection, uv=False):
+    """(MM_S2C_KEPT_CHECK) These faces meshed afresh against what was kept of them: (points, triangles), with uv the
+    points' (u, v) too. One the mesher now finishes only roughly is left out: it wouldn't have been kept."""
+    from .fidelity import tessellate_faces
+
+    if not faces:
+        return
+    notes = {"want_uv": True} if uv else {}
+    Vm, Fm, im = tessellate_faces(faces, deflection, notes=notes)
+    bad = set(notes.get("coarse", {})) | set(notes.get("unmeshed", [])) | notes.get("retried", set()) | notes.get("touched", set())
+    base = 0
+    for m, old in enumerate(was):
+        n = notes.get("nodes", {}).get(m)
+        if n is None:
+            keptcheck.same(store, old[:3], None, f"face {m} at {deflection:.4g}")
+            continue
+        new = [Vm[base:base + n], Fm[im == m] - base]
+        if uv:
+            UVm = notes.get("uv")
+            new.append(UVm[base:base + n] if UVm is not None and len(UVm) == len(Vm) else np.full((n, 2), np.nan))
+        base += n
+        if m not in bad:
+            keptcheck.same(store, old[:3], new, f"face {m} at {deflection:.4g}")
 
 
 def _tessellated_cached(faces, deflection, fkeys=None):
@@ -11769,6 +17682,9 @@ def _tessellated_cached(faces, deflection, fkeys=None):
     keys = [(k or _face_key(f), float(deflection)) for f, k in zip(faces, fkeys or [None] * len(faces))]
     tess = _cache["tess"]
     miss = [k for k, key in enumerate(keys) if key not in tess]
+    if keptcheck.ON:
+        hits = [k for k, key in enumerate(keys) if key in tess]
+        _triangles_again("face triangles", [faces[k] for k in hits], [tess[keys[k]] for k in hits], deflection)
     got = {}
     if miss and _TESS_POOL:
         # (G4: the faces to mesh shared among the worker processes; what they don't bring back as the call here would
@@ -11814,6 +17730,35 @@ def _tessellated_cached(faces, deflection, fkeys=None):
     return np.vstack(Vs), np.vstack(Fs), np.concatenate(ids)
 
 
+def _shape_key(face):
+    """What a face is to the mesher: _face_key's digest with every tolerance at 1e-7, where fidelity.tessellate puts them all before it meshes."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+
+    c = BRepBuilderAPI_Copy(face, True, False).Shape()
+    ShapeFix_ShapeTolerance().SetTolerance(c, 1e-7)
+    return _face_key(c)
+
+
+def _kept_by_shape(faces, shapes, deflection):
+    """(EFF_TESS_SHAPE, speed only) {k: its triangles as _cache["tess_uv"] keeps them} for each of ``faces`` (a dict) whose shape was meshed before in this build,
+    and that gets the very same triangles (fidelity.same_triangles). A round that loosens a corner, or tightens one again, changes the stated tolerance of the faces
+    round it and nothing else, and they were all meshed again: 270 of the 525 faces asked for after the first round on a case front of 1,432 faces, among them twice a strip of 58.7 by
+    0.6 that OpenCascade cuts into 334,000 triangles, which everybody waited 16 s for. The face the (u, v) belong to is this one, read back as the workers' are."""
+    from .fidelity import _edge_gaps, face_blown_up, same_triangles
+
+    store = _cache["tess_shape"]
+    known = [k for k in faces if shapes[k] in store and same_triangles(store[shapes[k]][1], _edge_gaps(make_compound([faces[k]]))[0]) and not face_blown_up(faces[k])]
+    comp = _brep_from_text(_brep_text(make_compound([faces[k] for k in known]))) if known else None
+    read = roundcores._faces_in(comp) if comp is not None else []
+    if len(read) != len(known):
+        return {}
+    if keptcheck.ON:
+        _triangles_again("face triangles by shape", [faces[k] for k in known], [store[shapes[k]][0] for k in known], deflection, uv=True)
+    _cache["n"]["faces' triangles kept by shape"] += len(known)
+    return {k: store[shapes[k]][0] + (f,) for k, f in zip(known, read)}
+
+
 def _tessellated_uv(faces, deflection, fkeys=None):
     """(DESIGN_BUILD_SURFACE) _tessellated_cached's triangles, each face meshed as a copy of its own, with each node's
     (u, v) on the face it was meshed from and that face: (points, triangles, index into ``faces`` of each triangle,
@@ -11825,7 +17770,27 @@ def _tessellated_uv(faces, deflection, fkeys=None):
     keys = [(k or _face_key(f), float(deflection)) for f, k in zip(faces, fkeys or [None] * len(faces))]
     tess = _cache["tess_uv"]
     miss = [k for k, key in enumerate(keys) if key not in tess]
+    if keptcheck.ON:
+        hits = [k for k, key in enumerate(keys) if key in tess]
+        _triangles_again("face triangles with (u, v)", [faces[k] for k in hits], [tess[keys[k]] for k in hits], deflection, uv=True)
     got = {}
+    shapes, held = {}, {}       # (what the faces are to the mesher, and what held the new triangles to them)
+    if miss and _TESS_SHAPE:
+        shapes = {k: (_shape_key(faces[k]), float(deflection)) for k in miss}
+        got = _kept_by_shape({k: faces[k] for k in miss}, shapes, deflection)
+        for k, x in got.items():
+            tess[keys[k]] = x
+        miss = [k for k in miss if k not in got]
+    if miss and roundcores.on("triangles"):
+        why = {}
+        there, left = roundcores.triangles([faces[k] for k in miss], deflection, why), []
+        held = {miss[i]: h for i, h in why.items()}
+        for k, x in zip(miss, there or [None] * len(miss)):
+            if x is None:
+                left.append(k)
+            else:
+                got[k] = tess[keys[k]] = x
+        miss = left
     if miss:
         notes = {"want_uv": True}
         Vm, Fm, im = tessellate_faces([faces[k] for k in miss], deflection, notes=notes)
@@ -11844,6 +17809,11 @@ def _tessellated_uv(faces, deflection, fkeys=None):
             base += n
             if m not in bad:
                 tess[keys[k]] = got[k]
+                if m in notes.get("held", {}):
+                    held[k] = notes["held"][m]
+    for k in shapes:
+        if k in held and got.get(k) is not None:
+            _cache["tess_shape"][shapes[k]] = got[k][:3], held[k]
     Vs, Fs, UVs, ids, frm, base = [], [], [], [], {}, 0
     for k, key in enumerate(keys):
         pt = tess[key] if k not in got else got[k]
@@ -11909,7 +17879,7 @@ def _heal_faces(asm, faces, bad_faces, tol, report, mesh_area=None):
             if not grown:
                 break
             left = [f for f in heal if not any(_share_edge(f, faces[i]) for i in grown)]
-            report.log(f"Repairing {len(heal) - len(left)} face(s) turned {len(grown)} neighbour(s) inside out, "
+            report.log(f"Repairing {len(heal) - len(left)} face(s) turned {len(grown)} neighbor(s) inside out, "
                        "so those are left as they were")
             if len(left) == len(heal):
                 return faces
@@ -12192,6 +18162,35 @@ TURN_AREA_SHARE = 0.25  # of a full turn's area: the cut avoids leaving a piece 
 
 
 CURVED_KINDS = ("cylinder", "cone", "sphere", "torus")
+
+
+def _cut_goes_round_as(prim, path, P):
+    """(DESIGN_CUT_WAY) Whether the curve through P (from the border's first corner to its last) goes round each of the
+    surface's closed directions as the mesh's border path does, within half a turn: round the axis of a cylinder, cone
+    or torus, and round a torus's tube. The two travel the same way round or differ by whole turns; a difference of a
+    turn means the curve runs the other way round from the same corners."""
+    if prim.kind not in ("cylinder", "cone", "torus"):
+        return True
+    o, d = _axis_of(prim)
+    u, v = perp_basis(d)
+
+    def travel(Q, f):
+        a = np.unwrap(f(np.asarray(Q, dtype=np.float64)))
+        return float(a[-1] - a[0])
+
+    def round_axis(Q):
+        rel = Q - o
+        return np.arctan2(rel @ v, rel @ u)
+
+    ways = [round_axis]
+    if prim.kind == "torus":
+        def round_tube(Q):
+            rel = Q - o
+            h = rel @ d
+            rho = np.linalg.norm(rel - np.outer(h, d), axis=1)
+            return np.arctan2(h, rho - prim.R)
+        ways.append(round_tube)
+    return all(abs(travel(path, f) - travel(P, f)) <= np.pi for f in ways)
 
 
 def _axis_of(prim):
@@ -12490,9 +18489,9 @@ _PCURVE_CHECK = _os.environ.get("DESIGN_PCURVE_CHECK") == "1"
 PCURVE_CHECK_POINTS = 101   # points along an edge at which its curve on a face is checked against its 3D curve
 
 
-def _pcurve_stray(e, face, n=PCURVE_CHECK_POINTS):
+def _pcurve_stray(e, face, n=PCURVE_CHECK_POINTS, enough=float("inf")):
     """The largest distance between an edge's 3D curve and the surface at its curve on ``face``, at n points (each
-    curve's own range mapped onto the other's)."""
+    curve's own range mapped onto the other's). ``enough`` (EFF_SMOOTH_ARRAYS): past this the caller doesn't ask how far."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
 
     c3, c2 = BRepAdaptor_Curve(e), BRepAdaptor_Curve2d(e, face)
@@ -12504,10 +18503,12 @@ def _pcurve_stray(e, face, n=PCURVE_CHECK_POINTS):
         t = k / (n - 1)
         q = c2.Value(a2 + t * (b2 - a2))
         worst = max(worst, c3.Value(a + t * (b - a)).Distance(S.Value(q.X(), q.Y())))
+        if worst > enough:
+            break
     return worst
 
 
-def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None):
+def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None, sound=None):
     """Draws an edge's curve on ``face`` again where it strays from the 3D curve beyond the edge's tolerance: the 3D
     curve's points projected onto the surface one after another, then interpolated on the edge's own parameters (see
     probes/patch_pcurvecheck90.py). True if the new curve was kept."""
@@ -12516,7 +18517,8 @@ def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None):
     # edges' curves strayed 0.0925 and 0.0911 mm at 101 points, under tolerances of 0.111 and 0.137 that the face's
     # builder had raised to cover them, and 0.116 and 0.120 between, over them: never redrawn, and the faces failed
     # BRepCheck; freeform/profile/EDGE_STRAYS.md)
-    st0 = _pcurve_stray(e, face, 4 * (n - 1) + 1 if _PCURVE_GATE else n)
+    quick = {"enough": lim} if _SMOOTH_ARRAYS and not _os.environ.get("DESIGN_PCURVE_DEBUG") else {}
+    st0 = _pcurve_stray(e, face, 4 * (n - 1) + 1 if _PCURVE_GATE else n, **quick)
     if st0 <= lim:
         return False
     if strayed is not None:
@@ -12525,7 +18527,7 @@ def _redraw_pcurve(B, e, face, n=PCURVE_CHECK_POINTS, strayed=None):
     dbg = _os.environ.get("DESIGN_PCURVE_DEBUG") and st0 > 0.02
     tries = []
     for _ in range(PCURVE_MORE_ROUNDS + 1 if _PCURVE_MORE else 1):
-        kept = _redraw_through(B, e, face, m, lim)
+        kept = _redraw_through(B, e, face, m, lim, sound)
         tries.append((m, kept))
         if kept is not None:
             if dbg:
@@ -12544,9 +18546,11 @@ PCURVE_GAP_COVER = 2.0      # edge tolerances: a 3D curve this far off the surfa
 PCURVE_MORE_ROUNDS = 2      # times a refused redraw is drawn again through four times as many points (101 -> 401 -> 1601)
 
 
-def _redraw_through(B, e, face, n, lim):
+def _redraw_through(B, e, face, n, lim, sound=None):
     """One redraw of an edge's curve on ``face`` through n points of the edge (see _redraw_pcurve): True if kept,
-    False if refused for good, None if refused only because it strays between its points."""
+    False if refused for good, None if refused only because it strays between its points.
+    sound (EFF_SMOOTH_ARRAYS): a list with the face's soundness as the last redraw left it, or empty. Checking the whole face
+    is the dearest step here, and before this edge the face is what it was after the last one."""
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
     from OCP.BRepCheck import BRepCheck_Analyzer
     from OCP.collections import HArray1_double, HArray1_gp_Pnt2d
@@ -12558,7 +18562,9 @@ def _redraw_through(B, e, face, n, lim):
     # construction, and an interpolant can swing between them; third form, ref 140: with the check at the drawing
     # points a 260 mm2 freeform face no longer followed the mesh and was split, 24 -> 34 freeform patches)
     check = 4 * (n - 1) + 1
-    before = _pcurve_stray(e, face, check)
+    # (EFF_SMOOTH_ARRAYS: _redraw_pcurve found the old curve off by more than lim at a part of these very points. A new one within
+    # lim is then nearer, whatever the old one measures; only where lim is raised below is that number needed.)
+    before = None if _SMOOTH_ARRAYS else _pcurve_stray(e, face, check)
     c3, c2 = BRepAdaptor_Curve(e), BRepAdaptor_Curve2d(e, face)
     a, b = c3.FirstParameter(), c3.LastParameter()
     a2, b2 = c2.FirstParameter(), c2.LastParameter()
@@ -12586,6 +18592,8 @@ def _redraw_through(B, e, face, n, lim):
         # with their 3D curves 0.0045-0.0064 mm off against a tolerance of 0.0043, every redraw refused here
         # (freeform/profile/EDGE_STRAYS.md).
         lim = 1.5 * gmax
+        if before is None:
+            before = _pcurve_stray(e, face, check)
     it = Geom2dAPI_Interpolate(pts, par, False, 1e-9)
     it.Perform()
     if not it.IsDone():
@@ -12602,15 +18610,23 @@ def _redraw_through(B, e, face, n, lim):
         uvtol = 10.0 * lim / max(min(du.Magnitude(), dv.Magnitude()), 1e-12)
         if abs(q_new.X() - q_old.X()) > uvtol or abs(q_new.Y() - q_old.Y()) > uvtol:
             return False
-    valid_before = BRepCheck_Analyzer(face).IsValid()
+    valid_before = sound.pop() if sound else BRepCheck_Analyzer(face).IsValid()
+    tol_before = BRep_Tool.Tolerance_s(e)
     B.UpdateEdge(e, new, face, lim)
     B.Range(e, face, a, b)
-    after = _pcurve_stray(e, face, check)
+    after = _pcurve_stray(e, face, check, **({"enough": lim} if _SMOOTH_ARRAYS else {}))
     # (and the face must be no worse for it)
-    if after <= lim and after < before and (BRepCheck_Analyzer(face).IsValid() or not valid_before):
-        return True
+    if after <= lim and (before is None or after < before):
+        valid = BRepCheck_Analyzer(face).IsValid()
+        if valid or not valid_before:
+            if sound is not None:
+                sound.append(valid)
+            return True
     B.UpdateEdge(e, old, face, lim0)
     B.Range(e, face, a2, b2)
+    # (put back, the face is as sound as before; but an edge's tolerance never comes down again, and a wider one can hide a fault)
+    if sound is not None and BRep_Tool.Tolerance_s(e) == tol_before:
+        sound.append(valid_before)
     # (refused because it strays between its points: more points can help, patch 98)
     return None if after > lim else False
 
@@ -12626,6 +18642,8 @@ def _redraw_strays(shape):
 
     B = BRep_Builder()
     done = 0
+    if roundcores.on("strays") and _PCURVE_KEEP and not _os.environ.get("DESIGN_PCURVE_DEBUG"):
+        roundcores.strays_ahead(shape)
     exf = TopExp_Explorer(shape, TopAbs_FACE)
     while exf.More():
         f = TopoDS.Face(exf.Current())
@@ -12639,9 +18657,11 @@ def _redraw_strays(shape):
             key = _face_key(f)
             if key in _cache["clean"]:
                 _cache["n"]["faces kept with no stray edge curve"] += 1
-                continue
+                if not keptcheck.ON:
+                    continue
             _cache["n"]["faces looked at for stray edge curves"] += 1
         strayed = []
+        sound = [] if _SMOOTH_ARRAYS else None
         exe = TopExp_Explorer(f, TopAbs_EDGE)
         while exe.More():
             e = TopoDS.Edge(exe.Current())
@@ -12653,13 +18673,714 @@ def _redraw_strays(shape):
                 if s401 > 0.05:
                     print(f"PCURVEDBG2 edge: stray at 401 points {s401:.4f}, at 101 {_pcurve_stray(e, f, 101):.4f}, tolerance {BRep_Tool.Tolerance_s(e):.5f}", flush=True)
             try:
-                done += _redraw_pcurve(B, e, f, strayed=strayed)
+                done += _redraw_pcurve(B, e, f, strayed=strayed, sound=sound)
             except Exception as fault:
                 faults.caught(fault)
+                sound = [] if _SMOOTH_ARRAYS else None      # (it may have stopped half way through an edge)
                 strayed.append(None)
-        if key is not None and not strayed:
+        if key is not None and key in _cache["clean"]:
+            keptcheck.same("faces with no stray edge curve", True, not strayed)
+        elif key is not None and not strayed:
             _cache["clean"].add(key)
     return done
+
+
+_EDGE_GAP = _os.environ.get("DESIGN_EDGE_GAP", "0")      # "1" an edge's tolerance is its measured gap
+_EDGE_GAP_CENSUS = _os.environ.get("DESIGN_EDGE_GAP_CENSUS", "0") == "1"   # measure and log every edge, report only
+_edge_tol_tally = {}
+_EDGE_GAP_FAIL = _os.environ.get("DESIGN_EDGE_GAP_FAIL", "0") == "1"    # a face with an edge over the limit fails itself
+_EDGE_GAP_SPARE = _os.environ.get("DESIGN_EDGE_GAP_SPARE", "0") == "1"  # no edge of a face with an edge over the limit comes down
+_EDGE_CROSS = _os.environ.get("DESIGN_EDGE_CROSS", "0") == "1"  # an edge between two right simple surfaces is their true meeting curve (see _circle_edge, _known_curve)
+CROSS_HELD = True   # (under DESIGN_EDGE_CROSS) an edge the crossing rules lay stands only where the border's own corners hold it (CADAssembler._held_by_corners)
+
+
+class _cross_off:
+    """(CROSS_HELD) The crossing rules off for one border's build, to make today's edge beside the new one: the module's
+    switch, which every rule reads, put back on leaving. The assembler builds borders one at a time, in one process."""
+
+    def __enter__(self):
+        global _EDGE_CROSS
+        self.was, _EDGE_CROSS = _EDGE_CROSS, False
+
+    def __exit__(self, *exc):
+        global _EDGE_CROSS
+        _EDGE_CROSS = self.was
+        return False
+
+
+_ETRACE = _os.environ.get("DESIGN_EDGE_TRACE", "")   # (trace only, off by default) a file path: each built border edge's route is written beside it, one line each
+_etrace_seq = [0]       # (trace) lines written by this process, in order: the last line for an edge is the one that stands
+
+
+def _route(self, name):
+    """(trace, DESIGN_EDGE_TRACE) names the step of _build_chain_edges that laid a border's edges; nothing when off."""
+    if _ETRACE:
+        self._etr_route = name
+
+
+def _etrace_off(prim, S):
+    """(trace) the farthest of the edge's sample points S from the region's surface as it stands when the edge is laid (the
+    surface's own distance); None for one whose OpenCascade surface isn't made yet, so the trace makes none early."""
+    if prim is None or not hasattr(prim, "distance") or getattr(prim, "_geom", 0) is None:
+        return None
+    return float(np.max(prim.distance(S)))
+
+
+def _etrace_tag(self, chain, route):
+    """(trace only, 12-19) one line per edge just built on a border:
+    the step that laid it, the kinds of the two regions it parts, the curve built, its distance to each surface as it
+    stands then (9 points), and its ends and middle, so a tool can
+    find it again in the saved file and measure it there. Writes to its own file (path.<pid>.jsonl), never the app's
+    log, and changes nothing the build reads."""
+    import json
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    try:
+        L = self.regions[chain.left]
+        R = self.regions[chain.right] if chain.right >= 0 else None
+        rows = []
+        for e in (chain.edges or []):
+            c = BRepAdaptor_Curve(e)
+            a, b = c.FirstParameter(), c.LastParameter()
+            pts = [c.Value(t) for t in (a, 0.5 * (a + b), b)]
+            S = np.array([[q.X(), q.Y(), q.Z()] for q in (c.Value(float(t)) for t in np.linspace(a, b, 9))])
+            _etrace_seq[0] += 1
+            rows.append({"seq": _etrace_seq[0], "route": route or "other", "held": bool(getattr(self, "_held_busy", False)),
+                         "cross": bool(_EDGE_CROSS), "left": int(chain.left), "right": int(chain.right),
+                         "lkind": L.kind, "rkind": R.kind if R is not None else None, "verts": len(chain.verts),
+                         "closed": bool(chain.closed), "curve": int(c.GetType()),
+                         "pts": [[p.X(), p.Y(), p.Z()] for p in pts],
+                         "dl": _etrace_off(L.prim, S), "dr": _etrace_off(R.prim, S) if R is not None else None,
+                         "limit": None if getattr(self, "edge_limit", None) is None else float(self.edge_limit),
+                         "tol": float(self.tol)})
+        if rows:
+            with open(f"{_ETRACE}.{_os.getpid()}.jsonl", "a", encoding="utf-8", newline="\n") as f:
+                for r in rows:
+                    f.write(json.dumps(r) + "\n")
+    except Exception as e:  # not engine work (a trace that fails must not stop or change the build)
+        print(f"EDGETRACE failed: {type(e).__name__}: {e}")
+
+
+def _held_decide(self, chain, P, key, decided, ends, snap, put, secs):
+    """(CROSS_HELD) _held_by_corners' verdict for one border, its key and seconds already set up (split out so the
+    whole condition's time is counted, whichever way it returns)."""
+    L, R = self.regions[chain.left], self.regions[chain.right]
+    if decided == "today":
+        with _cross_off():
+            self._build_chain_edges(chain)
+        return
+    before = snap()
+    laid_before = ends in self.laid_keys
+    self._build_chain_edges(chain)
+    new = list(chain.edges or [])
+    if decided == "new" or not new:
+        return
+    lim = float(self.edge_limit)
+    _t0 = _time.perf_counter()
+    dn = _corner_distances(P, new)
+    secs["measure"] += _time.perf_counter() - _t0
+    secs["measured"] += 1
+    if float(dn.max()) <= lim:
+        self.held_decided[key] = "new"
+        return
+    after, laid_now = snap(), ends in self.laid_keys
+    put(before)
+    if not laid_before:
+        self.laid_keys.discard(ends)
+    _t0 = _time.perf_counter()
+    with _cross_off():
+        self._build_chain_edges(chain)
+    old = list(chain.edges or [])
+    do = _corner_distances(P, old) if old else np.full(len(P), np.inf)
+    secs["today"] += _time.perf_counter() - _t0
+    secs["built"] += 1
+    same = bool(np.all(np.abs(dn - do) <= 1e-12 * max(self.ext, 1.0)))
+    if same or bool(np.all((dn <= lim) | (dn <= do))):
+        # (the crossing rules didn't change this border, or its corners hold the new edge as well: keep it)
+        chain.edges = new
+        put(after)
+        if laid_now:
+            self.laid_keys.add(ends)
+        self.held_decided[key] = "new"
+        if not same:
+            self.held_tally["kept"] += 1
+        return
+    self.held_decided[key] = "today"
+    self.held_tally["refused"] += 1
+    k = int(np.argmax(dn - np.maximum(do, lim)))
+    pair = "-".join(sorted(("freeform" if hasattr(q.prim, "geom") else q.kind) for q in (L, R)))
+    self.held_refused.append((pair, P[k].copy(), float(do[k]), float(dn[k]), lim,
+                              int(np.sum((do <= lim) & (dn > lim)))))
+
+
+def _surface_content(prim, P):
+    """(CROSS_HELD) What a surface is, for keeping a border's verdict: a simple surface by its parameters (_prim_key); any
+    other by its distances at the border's corners and at points a twentieth of the border's span either side of them
+    along each axis: where the two surfaces cross near the border is all the verdict depends on (a freeform surface fitted
+    again is another object, and its id can come back; `geom` is a property on some surfaces and a method on others, so
+    it isn't touched here)."""
+    k = _prim_key(prim)
+    if k[0] != "other":
+        return k
+    if getattr(prim, "kind", None) == "freeform" and getattr(prim, "ctrl", None) is not None:
+        # (a FreeformSurface is all in these: geom() is built from the control net and knots, uv() from the frame. Its
+        # own definition is exact where the sampled distances were only nearly so, and costs nothing: the distances were
+        # an exact projection each, 66 s of test part 1's 103 s in the condition)
+        return ("freeform",) + tuple(np.ascontiguousarray(getattr(prim, a), dtype=np.float64).tobytes()
+                                     for a in ("origin", "n", "e1", "e2", "tu", "tv", "ctrl"))
+    P = np.asarray(P, dtype=np.float64)
+    h = 0.05 * max(float(np.ptp(P, axis=0).max()), MIN_TOL)
+    Q = np.vstack([P] + [P + s * h * e for e in np.eye(3) for s in (-1.0, 1.0)])
+    return getattr(prim, "kind", "?"), np.asarray(prim.distance(Q), dtype=np.float64).tobytes()
+
+
+def _corner_distances(P, edges):
+    """(CROSS_HELD) Each point's distance to the nearest of the edges: the foot on each edge's 3D curve within its range,
+    or its nearer end."""
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnCurve
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+
+    out = np.full(len(P), np.inf)
+    for e in edges:
+        if BRep_Tool.Degenerated_s(e):
+            continue
+        c = BRep_Tool.Curve_s(e, 0.0, 1.0)     # (OCP 8 hands back the curve alone; the range from the adaptor)
+        if c is None:
+            continue
+        ad = BRepAdaptor_Curve(e)
+        t0, t1 = ad.FirstParameter(), ad.LastParameter()
+        a, b = _xyz(c.Value(t0)), _xyz(c.Value(t1))
+        for i, p in enumerate(P):
+            d = min(float(np.linalg.norm(p - a)), float(np.linalg.norm(p - b)))
+            pr = GeomAPI_ProjectPointOnCurve(_pnt(p), c, t0, t1)
+            if pr.NbPoints():
+                d = min(d, float(pr.LowerDistance()))
+            out[i] = min(out[i], d)
+    return out
+_edge_over_faces = set()    # the faces (by hash) with an edge measured over the limit, this build round
+_EDGE_GAP_STEP = int(_EDGE_GAP) if _EDGE_GAP.isdigit() else 0
+EDGE_GAP_SAMPLES = 21   # points along an edge where its curves are compared (a count, no unit)
+_edge_gap_state = {"round": 0}
+
+
+def _edge_gap_census(region_faces, tol, report):
+    """Report only. An edge's tolerance is raised by the settle that follows (a forced
+    BRepLib.SameParameter) to whatever its curves disagree by, and from then on every check passes its faces: on a swept
+    thread the edges reach 25 times the build tolerance, on a fine CAD export 16 file units.
+    Here each edge of the round's faces is measured before that, with the build tolerance tol as the limit (set by the file's
+    precision):
+      (a) its 3D curve stands off a face's surface by more than tol (measured by projection: where the faces meet, it must lie
+          on both);
+      (c) the curve is on the surface but the face's own curve (pcurve) runs elsewhere: its points off the 3D curve;
+      (b) both lie on the same path, but at the same parameter they are more than tol apart (a parameter mismatch);
+      (d) none of these, yet the settle leaves the edge's tolerance above tol (read after it, _edge_gap_after).
+    Returns what _edge_gap_after needs; logs a line per round and, with DESIGN_EDGE_GAP_LOG=path, each edge over half the limit
+    as a JSON line."""
+    import json as _json
+    import time as _time
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf, GeomAPI_ProjectPointOnCurve
+
+    t0 = _time.time()
+    _edge_gap_state["round"] += 1
+    owners = {}
+    for r, f in region_faces.items():
+        ex = TopExp_Explorer(f, TopAbs_EDGE)
+        while ex.More():
+            e = TopoDS.Edge(ex.Current())
+            ex.Next()
+            owners.setdefault(e.__hash__(), [e, []])[1].append((r, f))
+    kinds = {"a": 0, "b": 0, "c": 0, "ok": 0, "unmeasured": 0}
+    rows, worst = [], {"a": 0.0, "b": 0.0, "c": 0.0}
+    for h, (e, fs) in owners.items():
+        try:
+            if BRep_Tool.Degenerated_s(e):
+                continue
+            c = BRepAdaptor_Curve(e)
+            ts = np.linspace(c.FirstParameter(), c.LastParameter(), EDGE_GAP_SAMPLES)
+            C = [c.Value(float(t)) for t in ts]
+            crv = BRep_Tool.Curve_s(e, 0.0, 1.0)
+            g_s = g_l = g_p = 0.0
+            per = []
+            for r, f in fs:
+                surf = BRep_Tool.Surface_s(f)
+                gs = 0.0
+                for p in C:
+                    pr = GeomAPI_ProjectPointOnSurf(p, surf)
+                    gs = max(gs, pr.LowerDistance() if pr.NbPoints() else float("inf"))
+                c2 = BRepAdaptor_Curve2d(e, f)
+                sa = BRepAdaptor_Surface(f, False)
+                t2 = np.linspace(c2.FirstParameter(), c2.LastParameter(), EDGE_GAP_SAMPLES)
+                gl = gp = 0.0
+                for k, t in enumerate(t2):
+                    uv = c2.Value(float(t))
+                    q = sa.Value(uv.X(), uv.Y())
+                    same = q.Distance(C[k])
+                    gp = max(gp, same)
+                    # the nearest point of the 3D curve: the projection, which on a B-spline can settle on a far local
+                    # minimum (test part 6: 1.07 off where the same parameter is 0.009 off), so never more than the samples say
+                    near = min(same, min(q.Distance(x) for x in C))
+                    if crv is not None:
+                        pc = GeomAPI_ProjectPointOnCurve(q, crv)
+                        if pc.NbPoints():
+                            near = min(near, pc.LowerDistance())
+                    gl = max(gl, near)
+                per.append((r, gs, gl, gp))
+                g_s, g_l, g_p = max(g_s, gs), max(g_l, gl), max(g_p, gp)
+        except Exception as fault:
+            faults.caught(fault)
+            kinds["unmeasured"] += 1
+            continue
+        k = "a" if g_s > tol else ("c" if g_l > tol else ("b" if g_p > tol else "ok"))
+        kinds[k] += 1
+        if k in worst:
+            worst[k] = max(worst[k], {"a": g_s, "c": g_l, "b": g_p}[k])
+        if max(g_s, g_l, g_p) > 0.5 * tol:
+            p = C[len(C) // 2]
+            rows.append({"round": _edge_gap_state["round"], "kind": k, "tol": tol, "built": BRep_Tool.Tolerance_s(e),
+                         "curve_off_surface": g_s, "pcurve_off_curve": g_l, "same_parameter": g_p,
+                         "regions": [x[0] for x in per], "per_face": [[x[0], x[1], x[2], x[3]] for x in per],
+                         "mid": [round(p.X(), 4), round(p.Y(), 4), round(p.Z(), 4)]})
+    secs = _time.time() - t0
+    report.log(f"EDGEGAP round {_edge_gap_state['round']}: {len(owners)} edges, limit {tol:.4g} (the build tolerance); "
+               f"(a) curve off a surface {kinds['a']} (worst {worst['a']:.4g}), (b) parameter only {kinds['b']} "
+               f"(worst {worst['b']:.4g}), (c) pcurve elsewhere {kinds['c']} (worst {worst['c']:.4g}), "
+               f"within {kinds['ok']}, unmeasured {kinds['unmeasured']}")
+    # (the time to the trace output, not the app's log, which is compared between runs)
+    print(f"EDGEGAP round {_edge_gap_state['round']}: {secs:.1f} s", flush=True)
+    path = _os.environ.get("DESIGN_EDGE_GAP_LOG")
+    if path:
+        with open(path, "a", newline="\n") as fo:
+            fo.write(_json.dumps({"round": _edge_gap_state["round"], "edges": len(owners), "tol": tol, "kinds": kinds,
+                                  "worst": worst, "seconds": round(secs, 2)}) + "\n")
+            for row in rows:
+                fo.write(_json.dumps(row) + "\n")
+    return owners
+
+
+def _edge_gap_after(owners, tol, report):
+    """Step 0, report only: each edge's tolerance once the settle has run. (d): the edge was within the limit on every
+    measure, yet its tolerance now stands above it."""
+    import json as _json
+    over, worst = 0, 0.0
+    for h, (e, fs) in owners.items():
+        t = BRep_Tool.Tolerance_s(e)
+        if t > tol:
+            over += 1
+            worst = max(worst, t)
+    report.log(f"EDGEGAP round {_edge_gap_state['round']} after the settle: {over} edges over the limit {tol:.4g}, "
+               f"the largest {worst:.4g} ({worst / tol if tol else 0:.1f}x)")
+    path = _os.environ.get("DESIGN_EDGE_GAP_LOG")
+    if path:
+        rows = []
+        for h, (e, fs) in owners.items():
+            t = BRep_Tool.Tolerance_s(e)
+            if t > tol:
+                c = BRepAdaptor_Curve_mid(e)
+                rows.append({"round": _edge_gap_state["round"], "after_settle": t, "mid": c})
+        with open(path, "a", newline="\n") as fo:
+            fo.write(_json.dumps({"round": _edge_gap_state["round"], "after": {"over": over, "worst": worst}}) + "\n")
+            for row in rows:
+                fo.write(_json.dumps(row) + "\n")
+
+
+def BRepAdaptor_Curve_mid(e):
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    c = BRepAdaptor_Curve(e)
+    p = c.Value(0.5 * (c.FirstParameter() + c.LastParameter()))
+    return [round(p.X(), 4), round(p.Y(), 4), round(p.Z(), 4)]
+
+
+def _measured_tolerances(shape, tol):
+    """The forced SameParameter in _settle_tolerances states an edge's tolerance from its own
+    reparametrisation, and on fine CAD exports states it far above what the curves show (kind (d): test part 2 obj_1 and
+    obj_4, the mount); once stated, every check of the edge's faces passes within it, and the corners take it over.
+    Here each edge's tolerance becomes what is measured: the largest distance, at the same parameter, between its 3D
+    curve and each face's curve of it on that face's surface (both curves of a seam), measured as BRepCheck measures
+    it (BRepLib_ValidateEdge; a figure a hair under its own is refused: test part 6, 23 of 24 edges), and
+    never below the tolerance of a face it bounds (faces are built at the build tolerance, and BRepCheck refuses an edge
+    stated below its face: test part 36, 16 faces lost to that before the floor);
+    then each corner takes what its edges' ends need, on the 3D curves and on every face. An edge measured over the
+    build tolerance keeps its measure too (honest, so a face no longer passes on a stated figure); step 1 fails
+    nothing for it, it is counted (_edge_tol_tally) and logged by the build round."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
+    from OCP.Adaptor3d import Adaptor3d_CurveOnSurface
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepLib import BRepLib_ValidateEdge
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_VERTEX
+
+    edges = {}      # hash -> [edge, measured, measured at all]
+    ends = {}       # vertex hash -> [vertex, need, degenerate edge there, the edges there]
+    face_edges = [] # (face, the hashes of its edges)
+    fx = TopExp_Explorer(shape, TopAbs_FACE)
+    while fx.More():
+        face = TopoDS.Face(fx.Current())
+        fx.Next()
+        sa = None
+        ftol = BRep_Tool.Tolerance_s(face)
+        face_edges.append((face, own := []))
+        ex = TopExp_Explorer(face, TopAbs_EDGE)
+        while ex.More():
+            e = TopoDS.Edge(ex.Current())
+            ex.Next()
+            rec = edges.setdefault(e.__hash__(), [e, 0.0, True, []])
+            own.append(e.__hash__())
+            # OpenCASCADE refuses an edge stated below a face it bounds (faces are built at the build tolerance)
+            rec[1] = max(rec[1], ftol)
+            # the corners at the curve's first and last parameter
+            vlist = [ends.setdefault(v.__hash__(), [v, 1e-7, False, set()])
+                     for v in (TopExp.FirstVertex_s(e), TopExp.LastVertex_s(e)) if not v.IsNull()]
+            for vr in vlist:
+                vr[3].add(e.__hash__())
+            if BRep_Tool.Degenerated_s(e):
+                for vr in vlist:
+                    vr[2] = True
+                rec[2] = False
+                continue
+            try:
+                if sa is None:
+                    sa = BRepAdaptor_Surface(face, False)
+                c = BRepAdaptor_Curve(e)
+                c2 = BRepAdaptor_Curve2d(e, face)
+                a, b = c.FirstParameter(), c.LastParameter()
+                a2, b2 = c2.FirstParameter(), c2.LastParameter()
+                gap = 0.0
+                if BRep_Tool.Tolerance_s(e) > tol:
+                    # measured the way BRepCheck measures it (BRepLib_ValidateEdge), so the figure set is one it accepts
+                    check = BRepLib_ValidateEdge(BRepAdaptor_Curve(e), Adaptor3d_CurveOnSurface(
+                        BRepAdaptor_Curve2d(e, face), BRepAdaptor_Surface(face, False)), BRep_Tool.SameParameter_s(e))
+                    check.Process()
+                    if not check.IsDone():
+                        raise RuntimeError("the edge's curves could not be compared")
+                    gap = check.GetMaxDistance()
+                    rec[3].append((face, check))
+                    rec[1] = max(rec[1], gap)
+                # the corners: the 3D curve's ends and this face's curve's ends
+                if len(vlist) == 2:
+                    for vr, t, t2 in ((vlist[0], a, a2), (vlist[1], b, b2)):
+                        uv = c2.Value(t2)
+                        pv = BRep_Tool.Pnt_s(vr[0])
+                        vr[1] = max(vr[1], pv.Distance(c.Value(t)), pv.Distance(sa.Value(uv.X(), uv.Y())), gap)
+                else:
+                    rec[2] = False
+            except Exception as fault:
+                faults.caught(fault)
+                rec[2] = False
+            if not rec[2]:
+                for vr in vlist:
+                    vr[2] = True    # (its corners stay as settled, and so does it)
+    setter = ShapeFix_ShapeTolerance()
+    tally = _edge_tol_tally
+    stated = {h: BRep_Tool.Tolerance_s(r[0]) for h, r in edges.items()}
+    vstated = {h: BRep_Tool.Tolerance_s(r[0]) for h, r in ends.items()}
+    # Only an edge stated over the limit changes: one within it needs nothing, and lowering it below what is stated
+    # gains nothing while BRepCheck, which measures in its own way, can read it a hair over our samples (test part 2
+    # obj_3: a plane's edges stated 2.5e-06, measured 1.6e-06, refused at that).
+    changed = set()
+    # the faces step 1 may touch, and whether they pass before it: a face already refused is not put down to it
+    touched = [(face, own, BRepCheck_Analyzer(face).IsValid()) for face, own in face_edges
+               if any(stated[h] > tol and edges[h][2] for h in own)]
+    from OCP.BRep import BRep_Builder
+    repaired = []       # (edge hash, face, its former curve on the face) for the put-back
+    if _EDGE_GAP_STEP >= 2:
+        repaired = _reprojected_pcurves(edges, ends, tol)
+    # the faces with an edge measured over the limit on them (after step 2's repairs): step 4 fails them; with
+    # DESIGN_EDGE_GAP_SPARE none of their edges comes down, so step 1 can't make a face with a real gap pass
+    over_faces = set()
+    for h, (e, gap, ok, checks) in edges.items():
+        for face, k in checks:
+            if ok and k.GetMaxDistance() > tol:
+                over_faces.add(face.__hash__())
+    _edge_over_faces.update(over_faces)
+    for h, (e, gap, ok, checks) in edges.items():
+        if not ok:
+            continue
+        tally["edges"] = tally.get("edges", 0) + 1
+        if stated[h] <= tol:
+            continue
+        if _EDGE_GAP_SPARE and any(face.__hash__() in over_faces for face, _ in checks):
+            tally["spared"] = tally.get("spared", 0) + 1
+            continue
+        new = max(gap, 1e-7)
+        # the check compares in its own arithmetic: the smallest figure every face's check accepts, a part in a
+        # million at a time (it is a hair over the distance it reports)
+        for _ in range(60):
+            if all(k.CheckTolerance(new) for _, k in checks):
+                break
+            new *= 1.0 + 1e-6
+        tally["stated over"] = tally.get("stated over", 0) + 1
+        tally["stated worst"] = max(tally.get("stated worst", 0.0), stated[h])
+        if new <= tol:
+            tally["d"] = tally.get("d", 0) + 1
+        else:
+            tally["measured over"] = tally.get("measured over", 0) + 1
+            tally["measured worst"] = max(tally.get("measured worst", 0.0), new)
+            tally.setdefault("rows", []).append((stated[h], new, e))
+        tally["lowered" if new < stated[h] else "raised"] = tally.get("lowered" if new < stated[h] else "raised", 0) + 1
+        setter.SetTolerance(e, new, TopAbs_EDGE)
+        changed.add(h)
+    if not changed:
+        return
+
+    def corners(hs):
+        # each corner of the given edges: what its edges' ends need, and never below an edge's tolerance there
+        for vh, (v, need, degenerate, at) in ends.items():
+            if degenerate or not (at & hs):
+                continue
+            need = max([need] + [BRep_Tool.Tolerance_s(edges[x][0]) for x in at])
+            setter.SetTolerance(v, max(need, 1e-7), TopAbs_VERTEX)
+
+    corners(changed)
+    # a face BRepCheck now refuses gets its changed edges and their corners back as the settle stated them: those
+    # edges are counted, so what our measure misses is seen
+    back = set()
+    for face, own, was in touched:
+        if was and changed.intersection(own) and not BRepCheck_Analyzer(face).IsValid():
+            back.update(changed.intersection(own))
+    builder = BRep_Builder()
+    for h, face, former in repaired:
+        if h in back:
+            builder.UpdateEdge(edges[h][0], former, face, stated[h])
+            tally["repaired, put back"] = tally.get("repaired, put back", 0) + 1
+    for h in back:
+        setter.SetTolerance(edges[h][0], stated[h], TopAbs_EDGE)
+    for vh, (v, need, degenerate, at) in ends.items():
+        if at & back:
+            setter.SetTolerance(v, vstated[vh], TopAbs_VERTEX)
+    if back:
+        tally["refused, put back"] = tally.get("refused, put back", 0) + len(back)
+
+
+def _reprojected_pcurves(edges, ends, tol):
+    """Kinds (b) and (c): an edge whose 3D curve lies on a face's surface (within tol, measured by
+    projection, and on every other face's too) while its curve on that face stands more than tol off it at the same
+    parameter: either the same path at
+    another parameter (b) or another path (c). Both are repairs, not failures: the face's curve becomes the projection of
+    the 3D curve onto the surface (GeomProjLib), which carries the 3D curve's own parameter, moved by whole periods to where
+    the former one lay. It is kept only where the edge's gap on that face comes down; the check and the corners' needs follow
+    it. Returns (edge hash, face, former curve) for each kept one, so a face BRepCheck then refuses can have it back."""
+    from OCP.Adaptor3d import Adaptor3d_CurveOnSurface
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
+    from OCP.BRepLib import BRepLib_ValidateEdge
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf, GeomAPI_ProjectPointOnCurve
+    from OCP.BRep import BRep_Builder
+    from OCP.GeomProjLib import GeomProjLib
+    from OCP.gp import gp_Vec2d
+
+    tally = _edge_tol_tally
+    builder = BRep_Builder()
+    kept = []
+    for h, rec in edges.items():
+        e, gap, ok, checks = rec
+        if not ok or not checks or gap <= tol:
+            continue
+        # (a) on any of its faces: the 3D curve is not where the faces meet, and moving another face's curve onto it would
+        # only carry that face off too (a circle lifted off a cylinder's top still lies on the side's endless surface): step 3
+        try:
+            c = BRepAdaptor_Curve(e)
+            a, b = c.FirstParameter(), c.LastParameter()
+            pts = [c.Value(float(t)) for t in np.linspace(a, b, 21)]
+            off = 0.0
+            for face, _ in checks:
+                surf = BRep_Tool.Surface_s(face)
+                for q in pts:
+                    pr = GeomAPI_ProjectPointOnSurf(q, surf)
+                    off = max(off, pr.LowerDistance() if pr.NbPoints() else np.inf)
+        except Exception as fault:
+            faults.caught(fault)
+            continue
+        if off > tol:
+            continue
+        for i, (face, check) in enumerate(checks):
+            if check.GetMaxDistance() <= tol or BRep_Tool.IsClosed_s(e, face):
+                continue        # (within; or a seam, whose two curves go together)
+            try:
+                surf = BRep_Tool.Surface_s(face)
+                crv = BRep_Tool.Curve_s(e, 0.0, 1.0)
+                former = BRep_Tool.CurveOnSurface_s(e, face, 0.0, 1.0)
+                old2 = BRepAdaptor_Curve2d(e, face)
+                # (b) or (c): does the face's curve run along the 3D curve's path at all?
+                sa = BRepAdaptor_Surface(face, False)
+                locus = 0.0
+                for t in np.linspace(old2.FirstParameter(), old2.LastParameter(), 21):
+                    uv = old2.Value(float(t))
+                    q = sa.Value(uv.X(), uv.Y())
+                    pc = GeomAPI_ProjectPointOnCurve(q, crv)
+                    locus = max(locus, pc.LowerDistance() if pc.NbPoints() else np.inf)
+                kind = "c" if locus > tol else "b"
+                # (approximated as closely as the settle asks of SameParameter: a part in a hundred of the limit)
+                new = GeomProjLib.Curve2d_s(crv, a, b, surf, max(tol * 0.01, 1e-7))
+                if new is None:
+                    tally[f"({kind}) not projected"] = tally.get(f"({kind}) not projected", 0) + 1
+                    continue
+                # moved by whole periods to where the former curve lay (a closed surface's parameters repeat)
+                m_old = old2.Value(0.5 * (old2.FirstParameter() + old2.LastParameter()))
+                m_new = new.Value(0.5 * (a + b))
+                du = dv = 0.0
+                if surf.IsUPeriodic():
+                    du = round((m_old.X() - m_new.X()) / surf.UPeriod()) * surf.UPeriod()
+                if surf.IsVPeriodic():
+                    dv = round((m_old.Y() - m_new.Y()) / surf.VPeriod()) * surf.VPeriod()
+                if du or dv:
+                    new.Translate(gp_Vec2d(du, dv))
+                before = check.GetMaxDistance()
+                builder.UpdateEdge(e, new, face, BRep_Tool.Tolerance_s(e))
+                builder.Range(e, face, a, b)
+                again = BRepLib_ValidateEdge(BRepAdaptor_Curve(e), Adaptor3d_CurveOnSurface(
+                    BRepAdaptor_Curve2d(e, face), BRepAdaptor_Surface(face, False)), True)
+                again.Process()
+                tally.setdefault("step2 rows", []).append(
+                    {"kind": kind, "before": before, "after": again.GetMaxDistance() if again.IsDone() else None,
+                     "off_surface": off, "locus": locus, "surface": surf.DynamicType().Name(),
+                     "mid": BRepAdaptor_Curve_mid(e)})
+                if not again.IsDone() or again.GetMaxDistance() >= before:
+                    builder.UpdateEdge(e, former, face, BRep_Tool.Tolerance_s(e))
+                    builder.Range(e, face, old2.FirstParameter(), old2.LastParameter())
+                    tally[f"({kind}) not better"] = tally.get(f"({kind}) not better", 0) + 1
+                    continue
+                checks[i] = (face, again)
+                kept.append((h, face, former))
+                done = f"({kind}) repaired" if again.GetMaxDistance() <= tol else f"({kind}) improved, still over"
+                tally[done] = tally.get(done, 0) + 1
+                # the corners: the new curve's ends on the surface
+                n2 = BRepAdaptor_Curve2d(e, face)
+                for v, t2 in ((TopExp.FirstVertex_s(e), n2.FirstParameter()), (TopExp.LastVertex_s(e), n2.LastParameter())):
+                    vr = ends.get(v.__hash__())
+                    if vr is not None:
+                        uv = n2.Value(t2)
+                        vr[1] = max(vr[1], BRep_Tool.Pnt_s(v).Distance(sa.Value(uv.X(), uv.Y())))
+            except Exception as fault:
+                faults.caught(fault)
+        rec[1] = max([BRep_Tool.Tolerance_s(f) for f, _ in checks] + [k.GetMaxDistance() for _, k in checks])
+    return kept
+
+
+def _edge_tol_log(report, what):
+    """Logs and clears _edge_tol_tally; with DESIGN_EDGE_GAP_LOG=path each edge over the
+    limit as a JSON line."""
+    import json as _json
+    t = dict(_edge_tol_tally)
+    _edge_tol_tally.clear()
+    if not t:
+        return
+    fixes = ", ".join(f"{k} {v}" for k, v in t.items() if k.startswith("("))
+    if fixes or t.get("repaired, put back"):
+        report.log(f"EDGEGAP {what}, step 2: {fixes}; repaired but put back {t.get('repaired, put back', 0)}")
+    report.log(f"EDGEGAP {what}: {t.get('edges', 0)} edges measured; stated over the limit {t.get('stated over', 0)} "
+               f"(largest {t.get('stated worst', 0.0):.4g}), measured over it {t.get('measured over', 0)} "
+               f"(largest {t.get('measured worst', 0.0):.4g}), (d) stated over but measured within {t.get('d', 0)}; "
+               f"lowered {t.get('lowered', 0)}, raised {t.get('raised', 0)}; refused by BRepCheck and put back {t.get('refused, put back', 0)}")
+    # (the time to the trace output, not the app's log, which is compared between runs)
+    print(f"EDGEGAP {what}: {t.get('seconds', 0.0):.1f} s", flush=True)
+    path = _os.environ.get("DESIGN_EDGE_GAP_LOG")
+    if path:
+        with open(path, "a", newline="\n") as fo:
+            fo.write(_json.dumps({"step1": what, **{k: v for k, v in t.items() if k not in ("rows", "step2 rows")}}) + "\n")
+            for row in t.get("step2 rows", []):
+                fo.write(_json.dumps({"step2": what, **row}) + "\n")
+            for stated, new, e in t.get("rows", []):
+                fo.write(_json.dumps({"step1": what, "over": True, "stated": stated, "measured": new,
+                                      "mid": BRepAdaptor_Curve_mid(e)}) + "\n")
+
+
+REDRAW_SAMPLES = 41     # points along an edge at which its curve on a face is compared with its 3D curve (redraw_after)
+
+
+def _redraw_gap(e, face, n=REDRAW_SAMPLES):
+    """(redraw_after) how far the edge's curve on the face stands from its 3D curve at the same parameter, the farthest of
+    n points."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
+    c3, c2, sa = BRepAdaptor_Curve(e), BRepAdaptor_Curve2d(e, face), BRepAdaptor_Surface(face, False)
+    gap = 0.0
+    for t in np.linspace(c3.FirstParameter(), c3.LastParameter(), n):
+        q, uv = c3.Value(float(t)), c2.Value(float(t))
+        gap = max(gap, q.Distance(sa.Value(uv.X(), uv.Y())))
+    return gap
+
+
+def _curve_off_past(e, face, lim, n=REDRAW_SAMPLES):
+    """(redraw_after) whether the edge's 3D curve stands off the face's surface by more than lim at any of n points
+    (projection), stopping at the first such point: the off ones are most of test part 1's and cost 38 s measured whole."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAPI import GeomAPI_ProjectPointOnSurf
+    c3, S = BRepAdaptor_Curve(e), BRep_Tool.Surface_s(face)
+    for t in np.linspace(c3.FirstParameter(), c3.LastParameter(), n):
+        pr = GeomAPI_ProjectPointOnSurf(c3.Value(float(t)), S)
+        if not pr.NbPoints() or pr.LowerDistance() > lim:
+            return True
+    return False
+
+
+def redraw_after(shape, prec, lim, report=NULL):
+    """(DESIGN_PCURVE_AFTER, 12-19) Once the build has decided which faces
+    stand (drawn loosely, as ever: a tighter drawing during the build changed which faces passed, and on test part 1 let in a face
+    whose edges stood 0.167 off), the curves on those faces are drawn again: every edge on a face whose curve there stands
+    more than prec from its 3D curve, while the 3D curve itself lies on the face's surface within the file's limit lim and
+    the edge is no seam, gets its curve on that face drawn anew by the build's own call (ShapeFix_Edge.FixAddPCurve) to
+    prec. A new curve is kept only where its gap comes down and the face stays valid; else the former one goes back.
+    All of it on a copy (BRepBuilderAPI_Copy): the shape handed in, whose outline edges its faces share, is never mended
+    in place. The copy is returned only if it is valid where the shape was; else the shape itself."""
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.ShapeBuild import ShapeBuild_Edge
+    from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+    from OCP.BRep import BRep_Builder
+    t0 = _time.perf_counter()
+    cp = BRepBuilderAPI_Copy(shape).Shape()
+    sfe, sbe, B = ShapeFix_Edge(), ShapeBuild_Edge(), BRep_Builder()
+    tally = {"asked": 0, "kept": 0, "back": 0, "off": 0, "worst_before": 0.0, "worst_after": 0.0}
+    from OCP.TopAbs import TopAbs_FACE
+    fx = TopExp_Explorer(cp, TopAbs_FACE)
+    while fx.More():
+        face = TopoDS.Face(fx.Current())
+        fx.Next()
+        ex = TopExp_Explorer(face, TopAbs_EDGE)
+        while ex.More():
+            e = TopoDS.Edge(ex.Current())
+            ex.Next()
+            if BRep_Tool.Degenerated_s(e) or BRep_Tool.IsClosed_s(e, face):
+                continue
+            try:
+                gap = _redraw_gap(e, face)
+                if gap <= prec:
+                    continue
+                off_past = False if PCURVE_ANY else _curve_off_past(e, face, lim)
+            except Exception as fault:
+                faults.caught(fault)
+                continue
+            if off_past:
+                tally["off"] += 1       # (the 3D curve itself is off: no drawing brings the face's curve onto it)
+                continue
+            tally["asked"] += 1
+            tally["worst_before"] = max(tally["worst_before"], gap)
+            c2 = BRepAdaptor_Curve2d(e, face)
+            a, b = c2.FirstParameter(), c2.LastParameter()
+            former, etol = BRep_Tool.CurveOnSurface_s(e, face, a, b), BRep_Tool.Tolerance_s(e)
+            try:
+                sbe.RemovePCurve(e, face)
+                ok = sfe.FixAddPCurve(e, face, False, prec)
+                new_gap = _redraw_gap(e, face) if ok else np.inf
+                keep = new_gap < gap and BRepCheck_Analyzer(face).IsValid()
+            except Exception as fault:
+                faults.caught(fault)
+                keep, new_gap = False, np.inf
+            if keep:
+                tally["kept"] += 1
+                tally["worst_after"] = max(tally["worst_after"], new_gap)
+            else:
+                tally["back"] += 1
+                sbe.RemovePCurve(e, face)
+                B.UpdateEdge(e, former, face, etol)
+                B.Range(e, face, a, b)
+                tally["worst_after"] = max(tally["worst_after"], gap)
+    valid_before, valid_after = BRepCheck_Analyzer(shape).IsValid(), BRepCheck_Analyzer(cp).IsValid()
+    used = valid_after or not valid_before
+    report.log(f"PCURVEAFTER curves on the faces drawn again to {prec:.3g} where their 3D curve lies within the file's "
+               f"limit {lim:.3g}: {tally['kept']} of {tally['asked']} kept ({tally['back']} put back), worst gap "
+               f"{tally['worst_before']:.3g} -> {tally['worst_after']:.3g}; {tally['off']} with the 3D curve itself off left "
+               f"as they were" + ("" if used else "; the copy was invalid, so the shape is saved as built"))
+    print(f"PCURVEAFTER seconds: {_time.perf_counter() - t0:.2f}", flush=True)
+    return cp if used else shape
 
 
 def _settle_tolerances(shape, tol):
@@ -12690,6 +19411,14 @@ def _settle_tolerances(shape, tol):
         _overstated_tolerances(shape, tol)
     except Exception as fault:
         faults.caught(fault)
+    if _EDGE_GAP_STEP >= 1:
+        _t0 = _time.time()
+        try:
+            _measured_tolerances(shape, tol)
+        except Exception as fault:
+            faults.caught(fault)
+        # (its own seconds, for the log: what measuring every edge each round costs)
+        _edge_tol_tally["seconds"] = _edge_tol_tally.get("seconds", 0.0) + (_time.time() - _t0)
 
 
 CUT_CLEARANCE = 2.0     # tolerances: a straight cut across a plane stays this far from everything else on it
@@ -12924,6 +19653,53 @@ def _flat_facets(seg, faces, max_deg=0.5, flat=FACET_GROUP):
 
 
 NO_AREA = 1e-4          # mm2: a face this small has no area to speak of (stepio.SLIVER_AREA calls it a sliver)
+LOOP_SIGN = _os.environ.get("DESIGN_LOOP_SIGN", "0") == "1"   # (off by default) a face whose outer loop runs against its flag counts as a face of negative area
+LOOP_SAMPLES = 32       # points per edge: the outer loop's (u, v) polygon for its signed area
+
+
+def _loop_against_flag(face):
+    """Whether the face's outer wire, walked as the face's own wire explorer gives it, runs against the face's flag in (u, v):
+    a FORWARD face's outer loop runs anticlockwise, a REVERSED face's clockwise (so every sound face of test part 3, test part 1 and
+    test part 28 as saved, 1,026 of them). test part 3's NEARAXIS cone came out FORWARD with a clockwise
+    loop: inside out. BRepGProp still gave it +4.35e-4 in memory and BRepCheck passed it; the writer saved it REVERSED and
+    the file read -4.35e-4. So its sign is taken from the loop, never from BRepGProp in memory."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve2d
+    from OCP.BRepTools import BRepTools, BRepTools_WireExplorer
+    from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED
+
+    try:
+        w = BRepTools.OuterWire_s(face)
+        if w.IsNull():
+            return False
+        pts, ex = [], BRepTools_WireExplorer(w, face)
+        while ex.More():
+            e = ex.Current()
+            c = BRepAdaptor_Curve2d(e, face)
+            ts = np.linspace(c.FirstParameter(), c.LastParameter(), LOOP_SAMPLES)
+            if e.Orientation() == TopAbs_REVERSED:
+                ts = ts[::-1]
+            pts.append(np.array([(c.Value(float(t)).X(), c.Value(float(t)).Y()) for t in ts]))
+            ex.Next()
+        if not pts:
+            return False
+        P = np.vstack(pts)
+        s = 0.5 * float(np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]))
+        if s == 0.0:
+            return False
+        return (s > 0) != (face.Orientation() == TopAbs_FORWARD)
+    except Exception as fault:
+        faults.caught(fault)
+        return False
+
+
+def _signed_area(face):
+    """stepio.area, made negative where the face's outer loop runs against its flag (LOOP_SIGN)"""
+    from . import stepio
+    a = stepio.area(face)
+    if LOOP_SIGN and _loop_against_flag(face):
+        print(f"LOOPSIGN: a face inside out (its loop against its flag), BRepGProp {a:.3g}, counted negative", flush=True)
+        return -abs(a)
+    return a
 
 
 def _no_area(asm, seg, regions):
@@ -12939,7 +19715,11 @@ def _no_area(asm, seg, regions):
         g = GProp_GProps()
         BRepGProp.SurfaceProperties_s(f, g)
         a = float(g.Mass())
+        # (LOOP_SIGN: a face inside out has a negative area whatever BRepGProp says in memory)
         if abs(a) < NO_AREA:
+            out.add(r)
+        elif LOOP_SIGN and _loop_against_flag(f):
+            print(f"LOOPSIGN: end check, region {r}'s face inside out (its loop against its flag), BRepGProp {a:.3g}", flush=True)
             out.add(r)
     return out
 
@@ -12959,7 +19739,24 @@ def _broken_when_saved(asm, shell=False, unmeshable=None):
 
     from . import stepio
 
+    if roundcores.on("readback") and not shell and not isinstance(asm, roundcores._Some):
+        return roundcores.broken_when_saved(asm)
     rs = sorted(asm.region_faces)
+    known = set()
+    keep = _ROUND_FACES and _CHECK_KEEP and not shell and not isinstance(asm, roundcores._Some)     # (a job's few faces: whoever asked keeps the answers)
+    if keep:
+        # (what reading back a face among loose ones says hangs on the face alone: 5,742 faces with bytes read back before
+        # gave the same answer again. So only the others are written)
+        held = _cache["saved"]
+        own = _round_keys(asm)
+        known = {r for r in rs if held.get(own[r])}
+        if keptcheck.ON:
+            kept = {r: held[own[r]] for r in rs if own[r] in held}
+        else:
+            rs = [r for r in rs if own[r] not in held]
+        _cache["n"]["faces kept as read back"] += len(own) - len(rs)
+        if not rs:
+            return known
     B = BRep_Builder()
     comp = TopoDS_Shell() if shell else TopoDS_Compound()
     if shell:
@@ -12975,7 +19772,7 @@ def _broken_when_saved(asm, shell=False, unmeshable=None):
         back = stepio.read_step(path)
     except Exception as fault:
         faults.caught(fault)
-        return set()
+        return known
     finally:
         try:
             os.remove(path)
@@ -12997,12 +19794,18 @@ def _broken_when_saved(asm, shell=False, unmeshable=None):
     pieces = _read_back_pieces([asm.region_faces[r] for r in rs], got, grown=grown,
                                keys=[keys[r] for r in rs] if keys is not None else None)
     if pieces is None:
-        return set()
+        return known
     owner = {}
     for k, (r, idx) in enumerate(zip(rs, pieces)):
         owner.update((j, r) for j in idx)
         if k in grown or len(idx) != 1 or not BRepCheck_Analyzer(got[idx[0]]).IsValid():
             out.add(r)
+    if keep:
+        if keptcheck.ON:
+            for r, was in kept.items():
+                keptcheck.same("faces read back", was, r in out, f"region {r}")
+        held.update((own[r], r in out) for r in rs)
+        out |= known
     if shell:
         from OCP.Bnd import Bnd_Box
         from OCP.BRepBndLib import BRepBndLib
@@ -13018,6 +19821,93 @@ def _broken_when_saved(asm, shell=False, unmeshable=None):
         if unmeshable is not None:
             unmeshable |= um - out
         out |= um
+    return out
+
+
+WALL_CROSS = _os.environ.get("DESIGN_WALL_CROSS", "0") == "1"   # (standing on in mms2c/__init__.py, 0 turns it off) a fitted circle that misses its corner and crosses there, in the saved file, is drawn through its own points
+
+
+def _read_alone(face):
+    """The face as a file holding only it reads back (its first piece), or None."""
+    import os
+    import tempfile
+
+    from OCP.TopAbs import TopAbs_FACE
+
+    from . import stepio
+
+    fd, path = tempfile.mkstemp(suffix=".step")
+    os.close(fd)
+    try:
+        stepio.write_step(face, path)
+        back = stepio.read_step(path)
+    except Exception as fault:
+        faults.caught(fault)
+        return None
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    faces = TopExp_Explorer(back, TopAbs_FACE)
+    return TopoDS.Face(faces.Current()) if faces.More() else None
+
+
+def _fitted_crossing(asm, r):
+    """(DESIGN_WALL_CROSS) The borders of region r (each as first and last vertex) drawn as a circle that misses the corner they
+    share with the border they cross once the face is saved.
+
+    A circle is fitted to a border's points within the build tolerance, so its ends can pass the corners by that much. In memory
+    the edge's tolerance covers it; a file keeps no tolerances, and read back the outline runs past the corner across its
+    neighbour. Four flat walls of 11 mm2, each beside a freeform face, were lost that way, their circles 0.002 to 0.012 off
+    corners the walls' exact arcs meet. _cusp_crossing knows only two arcs whose ends come within CUSP_NEAR of each other, a
+    fixed length, and gives up both arcs' exactness first. Here the borders are told by the edges they were built with, within
+    those edges' own tolerances, the two must share a corner, and only one that misses it by more than the file's own limit is
+    named: a border that meets its corner keeps the curve it has."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+
+    from . import meshguard
+
+    face = asm.region_faces.get(r)
+    read = _read_alone(face) if face is not None else None
+    if read is None:
+        return set()
+
+    def marks(e):
+        c = BRepAdaptor_Curve(e)
+        a, b = c.FirstParameter(), c.LastParameter()
+        return np.array([[p.X(), p.Y(), p.Z()] for p in (c.Value(t) for t in (a, 0.5 * (a + b), b))])
+
+    built = []                  # (border, one of its edges as three points, its tolerance)
+    for loop in asm.rg.region_loops[r]:
+        for cid, _ in loop:
+            c = asm.rg.chains[cid]
+            for e in c.edges or ():
+                tol = max([BRep_Tool.Tolerance_s(e)] + [BRep_Tool.Tolerance_s(asm.vertex(vi)) for vi in (c.verts[0], c.verts[-1])])
+                built.append((c, marks(e), tol))
+
+    def border(e):
+        m, best = marks(e), None
+        for c, q, tol in built:
+            d = min(float(np.linalg.norm(m - q, axis=1).max()), float(np.linalg.norm(m[::-1] - q, axis=1).max()))
+            if d <= 2 * tol and (best is None or d < best[0]):
+                best = (d, c, q)
+        return best
+
+    limit = max(getattr(asm, "edge_limit", None) or 0.0, MIN_TOL)
+    out = set()
+    for hit in meshguard.self_crossings([read], flag=True)[0]:
+        if hit.died:
+            return set()
+        if hit.e1 is None or hit.e2 is None:
+            continue
+        pair = [border(hit.e1), border(hit.e2)]
+        if None in pair or pair[0][1] is pair[1][1]:
+            continue
+        shared = {pair[0][1].verts[0], pair[0][1].verts[-1]} & {pair[1][1].verts[0], pair[1][1].verts[-1]}
+        for _, c, q in pair:
+            if any(min(np.linalg.norm(asm.V[vi] - q[0]), np.linalg.norm(asm.V[vi] - q[2])) > limit for vi in shared):
+                out.add((c.verts[0], c.verts[-1]))
     return out
 
 
@@ -13106,7 +19996,22 @@ def _face_box(face):
     from OCP.BRepBndLib import BRepBndLib
 
     box = Bnd_Box()
-    BRepBndLib.AddOptimal_s(face, box, False, False)
+    try:
+        BRepBndLib.AddOptimal_s(face, box, False, False)
+    except Exception as e:  # one face OCC can't bound exactly fails only itself: its plain box instead
+        faults.caught(e)
+        # (12-04: AddOptimal raised Standard_RangeError on one face while the
+        # read-back was lined up, and the whole CAD attempt fell to 4,715 flat faces. The plain box includes the
+        # face's tolerances, so it is at least as big: lining up by boxes still finds the face)
+        box = Bnd_Box()
+        BRepBndLib.Add_s(face, box, False)
+    if box.IsVoid():
+        # (a face with nothing OCC can bound, exactly or plainly, leaves the box void, and CornerMin raises
+        # Standard_ConstructionError: on test part 21 unthinned, 2026-12-13, that ended body 10's whole CAD attempt
+        # (1,054,834 triangles) and the body went to smooth surfaces, 99% within 0.216. Such a face's box is the empty
+        # set, lowest corner above highest: an empty piece read back fits inside any face, an empty written face takes
+        # no piece, so it fails only itself)
+        return np.full(3, np.inf), np.full(3, -np.inf)
     a, b = box.CornerMin(), box.CornerMax()
     return np.array([a.X(), a.Y(), a.Z()]), np.array([b.X(), b.Y(), b.Z()])
 
@@ -13256,6 +20161,7 @@ def build_freeform_shell(shell, tol, report=NULL):
         labels[r.faces] = i
     rg = RegionGraph(shell.V, shell.F, labels, shell.topo)
     asm = CADAssembler(shell.V, rg, regions, tol, report)
+    asm.touch = getattr(seg, "touch", None)    # (the shell's own, never another's)
     faces = asm.build()
     sh = asm.shell_from_faces(faces)
     _settle_tolerances(sh, tol)
@@ -13265,7 +20171,10 @@ def build_freeform_shell(shell, tol, report=NULL):
 def summarize(regions):
     kinds = {}
     for r in regions:
-        kinds[r.kind] = kinds.get(r.kind, 0) + 1
+        # (DESIGN_THREAD_NAMES: a thread's flanks were counted with the freeform patches, where a tapped hole
+        # read as something the engine hadn't understood)
+        k = "thread face" if threadnames.ON and getattr(getattr(r.prim, "model", None), "kind", None) == "thread" else r.kind
+        kinds[k] = kinds.get(k, 0) + 1
     return kinds
 
 
