@@ -69,7 +69,9 @@ def scale(module):
 
 SCALE = mm() / TUNED        # (the modules' limits are their tuned values times this)
 # module: the scale its limits were last set to (at import, what scale() gives)
-_held = {module: scale(module) for module in {m for m, _ in LIMITS} | set(HOME.values())}
+# (in sorted order, 12-23: built from a set, its order was the process's hash seed's, and a saved stage keys every
+# module value it reads, dicts in their order)
+_held = {module: scale(module) for module in sorted({m for m, _ in LIMITS} | set(HOME.values()))}
 
 
 def set_accuracy(value):

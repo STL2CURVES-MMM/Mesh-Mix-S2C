@@ -71,6 +71,11 @@ def test_the_sketch_switches_leave_the_segmentation_as_it_was(kind, monkeypatch,
         if core is None:
             pytest.skip("the workers can't be put on this process's BLAS kernel")
         monkeypatch.setenv("OPENBLAS_CORETYPE", core)
+    if workers.WORKERS < 2:
+        # (a machine of two or three cores keeps one worker, and workers.start starts no pool for one: GitHub's
+        # Linux machine for private repositories is such a machine, and these tests failed there as "the workers
+        # never took part", 2026-12-01, with or without the change under test)
+        pytest.skip("this machine has too few cores for a worker pool (workers.WORKERS is 1)")
     _fresh_workers()
     sh = _shell(kind)
     plain, said0 = _segmented(sh, monkeypatch)
@@ -94,3 +99,65 @@ def test_the_sketch_switches_leave_the_segmentation_as_it_was(kind, monkeypatch,
     assert said4 == said0 and ahead._seg_hash() == plain._seg_hash()
     assert [r.kind for r in ahead.regions] == [r.kind for r in plain.regions]
     assert " 0 with their stated pieces searched" not in out, "the workers took no part: the test showed nothing"
+
+
+def _in_and_out(sh, monkeypatch, own, kept):
+    """What the sketch step gives in three segmentations of one mesh in one process: with its round walls
+    already standing on exact cylinders; as it comes; and with them again: [(surfaces, triangles, arcs left, the labels)]."""
+    monkeypatch.setattr(cad, "_SKETCH_KEEP", {})
+    monkeypatch.setattr(cad, "_SKETCH_KEPT", kept)
+    monkeypatch.setattr(cad, "_SKETCH_KEPT_OWN", own)
+    monkeypatch.setattr(cad, "_SKETCH_EXACT_SKIP", True)
+    tol = auto_tolerance(float(np.linalg.norm(sh.V.max(0) - sh.V.min(0))), "cad", 0.9)
+    out = []
+    for walls in (True, False, True):
+        seg = cad.Segmenter(sh.V, sh.F, sh.topo, tol, NULL)
+        FOUND[:] = []
+
+        def look(self, sf_lab, *a, walls=walls, **k):
+            if walls:
+                for part in _walls(self):
+                    prim = cad.Cylinder(np.array([part[0], 0.0, 0.0]), np.array([0.0, 0.0, 1.0]), part[1])
+                    prim.exact, prim.locked = self.exact_lim, True
+                    self.label[part[2]] = len(self.regions)
+                    self.regions.append(cad.Region(prim, part[2], 1.0))
+            got = REAL(self, sf_lab, *a, **k)
+            FOUND.append(got + (self.label.copy(),))
+            raise _Enough
+        monkeypatch.setattr(cad.Segmenter, "_sketch_first", look)
+        with pytest.raises(_Enough):
+            seg.run()
+        out.append(FOUND[0])
+    return out
+
+
+FOUND = []
+
+
+class _Enough(BaseException):
+    pass
+
+
+def _walls(seg):
+    """The slot's wall in two halves, each given to the cylinder of its round end (the straight sides too: the step takes the
+    wall as one patch, and asks whether all of it stands on cylinders): (centre's x, radius, triangles)."""
+    c = seg.V[seg.F].mean(1)
+    side = np.abs(seg.fn[:, 2]) < 0.5
+    return [(30.0, 8.0, np.nonzero(side & (c[:, 0] >= 15.0))[0]), (0.0, 8.0, np.nonzero(side & (c[:, 0] < 15.0))[0])]
+
+
+def test_an_answer_that_hangs_on_the_surfaces_is_not_kept(monkeypatch):
+    """a patch standing on exact cylinders in one segmentation is looked at again in the next, where none
+    stands yet. With DESIGN_SKETCH_KEPT_OWN the step gives what it gives with nothing kept."""
+    monkeypatch.setenv("DESIGN_TIERS", "1")
+    monkeypatch.setenv("DESIGN_SKETCH", "1")
+    sh = _shell("round")
+    plain = _in_and_out(sh, monkeypatch, False, False)
+    cured = _in_and_out(sh, monkeypatch, True, True)
+    for a, b in zip(plain, cured):
+        assert a[:3] == b[:3] and np.array_equal(a[3], b[3])
+    assert any(cad._SKETCH_KEEP.values()), "no patch was kept: the test showed nothing"
+    monkeypatch.setattr(cad.keptcheck, "ON", False)     # (the check mode uses the fresh answer here: the old fault couldn't show)
+    today = _in_and_out(sh, monkeypatch, False, True)
+    assert today[0][:3] == plain[0][:3]
+    assert today[1][:3] != plain[1][:3], "the memory as it was gives the same here: the test shows nothing"

@@ -1,3 +1,14 @@
+# Modified 2026-12-28 (with DESIGN_PRISM_START=1, standing on): corners closer together than the mesh can state
+# are one corner of the outline, and an outline that starts inside a round is started again, so what is read no longer hangs on the corners' numbering; and a side in one piece counts beside
+# a round of two to four chords.
+# Modified 2026-12-28 (with DESIGN_PRISM_FLATS=1, standing on): a flat on a shaft or in a D-shaped hole is held
+# against the round's own chords (mmm/ownchord.py), never against itself, whichever way round the outline is walked.
+# Modified 2026-12-28 (with DESIGN_PRISM_CORNERS=1, off by default): a polygon whose corners are cut is no arc,
+# and one chord that turns further than a mesher's between two walls is a chamfer. With DESIGN_PRISM_FACING=1, off by default: a hole and a boss of one
+# radius on one axis are two features.
+# Modified 2026-12-04: a closed outline's seam point, stored twice, counts as both its indices (_in_span),
+# so which copy a nearest-point lookup returns no longer decides whether an arc's seam triangles are its own.
+# Modified 2026-12-03 (the same output): accuracy reads its measurement from the shared mmm/precision.of_mesh.
 """The extrusion a part is built on: an outline pushed straight along one direction (Profile Surfaces, 2026-11-25;
 the owner's order: "That is how a human would recreate a design. We immediately would look for the original extrusion
 that the model is built upon." Behind DESIGN_PRISM, called from features.analyze before the surface passes).
@@ -41,14 +52,18 @@ on the 25 such parts of the gate, 126/126 and 85/86.
 # Part of Mesh-Mix-S2C (stl2curves-mmm), AGPL-3.0. New file 2026-11-25 (Profile Surfaces; behind DESIGN_PRISM).
 import math
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.spatial import cKDTree
 
-from mmm import outline
+from mmm import outline, ownchord
 
 ON = os.environ.get("DESIGN_PRISM", "0") == "1"
+START = os.environ.get("DESIGN_PRISM_START", "0") == "1"    # an outline's start: no corner made by rounding, never inside a round
+FLATS = os.environ.get("DESIGN_PRISM_FLATS", "0") == "1"    # an arc's wall triangles against the round's own chords, not the widest
+CORNERS = os.environ.get("DESIGN_PRISM_CORNERS", "0") == "1"    # a polygon's cut corners and a chamfer between walls are no rounds
+FACING = os.environ.get("DESIGN_PRISM_FACING", "0") == "1"      # an arc's hole and its boss are two features
 
 CAP_DEG = 1.0           # degrees: a cap triangle lies within this of square to d
 RANK_DEG = 60.0         # degrees: candidates are ranked by caps plus what stands this far from them (ranking only)
@@ -305,7 +320,21 @@ def _loops(edges):
     return out
 
 
-def _outline(P2, loop, wall_v, allow_of, size):
+def _apart(P, tau):
+    """The closed outline P (its first point not repeated) with corners closer together than tau made one, the first of them. The upper cap's
+    corner stands a rounding step beside the lower's wherever a part isn't square to the file's axes, and the direction of so short a chord
+    is rounding: it made the sharpest turn of a smooth outline, and it stood between a round and the lines it is tangent to."""
+    keep, last = [0], P[0]
+    for k in range(1, len(P)):
+        if math.hypot(P[k, 0] - last[0], P[k, 1] - last[1]) > tau:
+            keep.append(k)
+            last = P[k]
+    while len(keep) > 1 and np.linalg.norm(P[keep[-1]] - P[0]) <= tau:
+        keep.pop()
+    return P[keep] if len(keep) >= 3 else P
+
+
+def _outline(P2, loop, wall_v, allow_of, size, tau):
     """One loop's outline (step 4): its corners, with the wall corners that fall on it (within the chord allowance of
     the nearest of its edges) put in order by where they fall, started at the sharpest turn, closed."""
     Q = P2[loop]
@@ -332,6 +361,8 @@ def _outline(P2, loop, wall_v, allow_of, size):
         pts = pts[keep]
     else:
         pts = Q
+    if START:
+        pts = _apart(pts, tau)
     a = np.roll(pts, 1, 0) - pts
     b = np.roll(pts, -1, 0) - pts
     cosang = (a * b).sum(1) / np.maximum(np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1), 1e-30)
@@ -451,6 +482,39 @@ def circle(Q):
     return c, float(np.sqrt(max(sol[2] + c @ c, 0.0)))
 
 
+def _between_whole_sides(P, lines, arcs, tau):
+    """tangent_fillets for sides in one piece (DESIGN_PRISM_START): such a side has two corners and states no line. Beside a round of 2 to TANGENT_GAP
+    chords the check is as good as with two stated lines, since the round's own three corners make the circle and both sides must touch it. One
+    chord between is nothing checked. An inner corner has to stand off the straight line between the round's ends by JUMP limits, as a stated arc is left
+    by a jump (outline.py): on a finely stepped curve, or a corner of no size, any circle would do. And no chord turns over SHARP_DEG: that is a drawn point."""
+    m = len(P) - 1
+    held = np.zeros(m, bool)
+    for i, j in lines + arcs:
+        held[i:j] = True
+    first, last = np.arange(m), np.arange(m) + 1        # (the side a chord belongs to: a stated line, or the chord alone)
+    side = ~held
+    for i, j in lines:
+        first[j - 1], last[i], side[[i, j - 1]] = i, j, True
+    out = []
+    for gap in range(2, TANGENT_GAP + 1):
+        i2 = np.arange(gap, m)
+        j1 = i2 - gap
+        ok = side[j1 - 1] & side[i2] & ~(held[j1 - 1] & held[i2]) & ~held[j1[:, None] + np.arange(gap)].any(1)
+        j1, i2 = j1[ok], i2[ok]
+        n1, n2 = (np.c_[u[:, 1], -u[:, 0]] / np.maximum(np.linalg.norm(u, axis=1), 1e-30)[:, None] for u in (P[first[j1 - 1]] - P[j1], P[i2] - P[last[i2]]))
+        det, v = n1[:, 0] * n2[:, 1] - n1[:, 1] * n2[:, 0], P[i2] - P[j1]
+        c = P[j1] + ((v[:, 0] * n2[:, 1] - v[:, 1] * n2[:, 0]) / np.where(np.abs(det) < 1e-9, np.nan, det))[:, None] * n1
+        Q = P[j1[:, None] + np.arange(gap + 1)]
+        off = np.linalg.norm(Q - c[:, None], axis=2)
+        r = 0.5 * (off[:, 0] + off[:, -1])
+        w = Q[:, 1:-1] - Q[:, :1]
+        deep = np.abs(w[..., 0] * v[:, None, 1] - w[..., 1] * v[:, None, 0]).max(1) / np.maximum(np.linalg.norm(v, axis=1), 1e-30)
+        good = (np.abs(off - r[:, None]).max(1) <= tau) & (deep >= outline.JUMP * tau)
+        good &= np.linalg.norm(np.diff(Q, axis=1), axis=2).max(1) <= 2 * r * math.sin(math.radians(SHARP_DEG) / 2)
+        out += [(c[k], float(r[k]), (int(j1[k]), int(i2[k]))) for k in np.nonzero(good)[0]]
+    return out
+
+
 def tangent_fillets(P, lines, arcs, tau):
     """Fillets of 3 or 4 corners between two stated lines with nothing stated between: the circle tangent to the first
     line at its last corner and to the second at its first (where a CAD mesher puts the tangent points), the corners
@@ -458,7 +522,10 @@ def tangent_fillets(P, lines, arcs, tau):
     taken = sorted(list(arcs) + list(lines))
     lin = sorted(lines)
     out = []
-    for (i1, j1), (i2, j2) in zip(lin, lin[1:]):
+    pairs = list(zip(lin, lin[1:]))
+    if START and lin and lin[-1][1] == len(P) - 1:      # (the last line ends where the outline starts: a round may follow it)
+        pairs.append(((lin[-1][0], 0), lin[0]))
+    for (i1, j1), (i2, j2) in pairs:
         if not (1 <= i2 - j1 <= TANGENT_GAP):
             continue
         if any(a0 < i2 and b0 > j1 for a0, b0 in taken if (a0, b0) not in ((i1, j1), (i2, j2))):
@@ -474,10 +541,12 @@ def tangent_fillets(P, lines, arcs, tau):
         a_, _ = np.linalg.solve(M, P[i2] - P[j1])
         c = P[j1] + a_ * n1
         r1, r2 = np.linalg.norm(c - P[j1]), np.linalg.norm(c - P[i2])
+        if CORNERS and i2 - j1 == 1 and u1 @ u2 < math.cos(ownchord.WIDEST):
+            continue        # (one chord: its two ends make the circle, so nothing is checked, and no mesher turns so far in one: a chamfer)
         mid = P[j1:i2 + 1]
         if abs(r1 - r2) <= tau and np.abs(np.linalg.norm(mid - c, axis=1) - 0.5 * (r1 + r2)).max() <= tau:
             out.append((c, float(0.5 * (r1 + r2)), (j1, i2)))
-    return out
+    return out + _between_whole_sides(P, lines, arcs, tau) if START else out
 
 
 def _turns(P):
@@ -527,11 +596,33 @@ def _fit_loop(P, tau):
     return ka, kl, tangent_fillets(P, kl, ka, tau)
 
 
+def _held(n, arcs, lines, tangent):
+    """How many chords of an outline of n points its pieces hold."""
+    held = np.zeros(n, bool)
+    for i, j in arcs + lines + [t[2] for t in tangent]:
+        held[i:j] = True
+    return int(held.sum())
+
+
 def fit_loop(P, tau):
     """The pieces of a closed outline (step 5): (outline, arcs, lines, tangent fillets). An outline is started at its
     sharpest turn so no piece straddles the start; one with no corner there (all its joints tangent) is started again
     at the end of its first piece, a joint, and fitted again."""
     ka, kl, tf = _fit_loop(P, tau)
+    if START:
+        # (Its sharpest turn can be the middle of a round of two chords, 45 degrees where the round turns 90, so only a turn over SHARP_DEG
+        # is trusted to be a corner. The end of a line or an arc is a joint for sure; a tangent round's own end isn't one to start at, as it
+        # is read from the lines on both its sides. Where nothing is stated, all sides may be in one piece: then the longest chord is one.)
+        ends = sorted(j for _, j in ka + kl if 0 < j < len(P) - 2)
+        first = _turns(P)[0]
+        if first < SHARP_DEG:
+            at = ends[0] if ends else int(np.argmax(np.linalg.norm(np.diff(P, axis=0), axis=1))) + 1
+            Q = np.roll(P[:-1], -at, axis=0)
+            Q = np.vstack([Q, Q[:1]])
+            again = _fit_loop(Q, tau)
+            if (first < CORNER_DEG and ends) or _held(len(Q), *again) > _held(len(P), ka, kl, tf):
+                return (Q, *again)
+        return P, ka, kl, tf
     if _turns(P)[0] < CORNER_DEG:
         ends = sorted(j for _, j in ka + kl + [t[2] for t in tf] if 0 < j < len(P) - 2)
         if ends:
@@ -545,25 +636,26 @@ def fit_loop(P, tau):
 def accuracy(V, F, groups, tol):
     """How closely this mesh's corners state its surfaces (mm), as cad._stated_accuracy: four times the lower quartile
     of how far the corners of its exactly flat groups of four or more triangles stand off their own best plane, no
-    less than a float32 file's rounding at the part's size or ACC_FLOOR, no more than 0.1 tol."""
-    worst = []
-    for g in sorted((g for g in groups if len(g) >= 4), key=len, reverse=True)[:ACC_GROUPS]:
-        g = np.asarray(g, np.int64)
+    less than a float32 file's rounding at the part's size or ACC_FLOOR, no more than 0.1 tol. The measurement is the
+    shared mmm/precision.of_mesh's (2026-12-03), with this module's own strip test; its floor, cap and percentile stay here."""
+    from mmm import precision
+
+    def strip(g):
         b = _boundary(F, g)
-        if len(b):
-            # (a thin strip, its longest outline edge STRIP_ASPECT times its width or more, is a chord's strip on a
-            # round, flat only to the grouping's limit: cad._strip_like)
-            T = V[F[g]]
-            area = 0.5 * float(np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1).sum())
-            lmax = float(np.linalg.norm(V[b[:, 1]] - V[b[:, 0]], axis=1).max())
-            if lmax > 0 and lmax >= STRIP_ASPECT * area / lmax:
-                continue
-        P = V[np.unique(F[g])]
-        c = P - P.mean(0)
-        n = np.linalg.svd(c, full_matrices=False)[2][2]
-        worst.append(float(np.abs(c @ n).max()))
-    rounding = 4.0 * float(np.spacing(np.float32(np.abs(V).max())))
-    seen = 4.0 * float(np.percentile(worst, ACC_PCT)) if worst else 0.0
+        if not len(b):
+            return False
+        # (a thin strip, its longest outline edge STRIP_ASPECT times its width or more, is a chord's strip on a
+        # round, flat only to the grouping's limit: cad._strip_like)
+        T = V[F[g]]
+        area = 0.5 * float(np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1).sum())
+        lmax = float(np.linalg.norm(V[b[:, 1]] - V[b[:, 0]], axis=1).max())
+        return lmax > 0 and lmax >= STRIP_ASPECT * area / lmax
+    p = precision.of_mesh(V, F, list(groups), strip_like=strip, name="prism", groups_max=ACC_GROUPS)
+    worst = p.worst
+    # (32-bit rounding always, as before: of_mesh's format-aware rounding would change a 64-bit mesh's value; moving onto
+    # it is a separate, measured step)
+    rounding = 4.0 * p.spacing32
+    seen = 4.0 * float(np.percentile(worst, ACC_PCT)) if len(worst) else 0.0
     return float(min(max(seen, rounding, ACC_FLOOR), 0.1 * tol))
 
 
@@ -616,7 +708,7 @@ def read(V, F, tol, near_tol, groups=None, taken=None):
     for li, lp in enumerate(_loops(lo)):
         cap_pts.append(P2[lp])
         al = np.array([edge_allow.get((lp[k], lp[(k + 1) % len(lp)]), near_tol) for k in range(len(lp))])
-        P, ka, kl, tf = fit_loop(_outline(P2, lp, wall_v, al, size), tau)
+        P, ka, kl, tf = fit_loop(_outline(P2, lp, wall_v, al, size, tau), tau)
         ok = wholly_stated(P, ka + kl + [t[2] for t in tf])
         loops.append(P)
         stated.append(ok)
@@ -625,6 +717,8 @@ def read(V, F, tol, near_tol, groups=None, taken=None):
             continue
         for i, j in ka:
             c, r = circle(P[i:j + 1])
+            if CORNERS and _cut_polygon(c, r, (i, j), P, P2[lp], tau):
+                continue        # (flat walls, as the chords no piece holds)
             arcs.append(Arc(c, r, c[0] * x + c[1] * y, li, (i, j)))
         for c, r, sp in tf:
             arcs.append(Arc(np.asarray(c), r, c[0] * x + c[1] * y, li, sp, tangent=True))
@@ -636,6 +730,19 @@ def _angles(Q, c):
     return np.arctan2(Q[..., 1] - c[1], Q[..., 0] - c[0])
 
 
+def _in_span(k, i, j, P):
+    """Whether outline indices k fall on the stretch (i, j) of the outline P. A closed outline stores its seam point twice
+    (first and last), and a point at the seam is equally near both copies: the nearest-point lookup returns either, by its
+    tie-break, which moves with the coordinates' last bits (a 32-strip cylinder of radius 152.4 kept its seam triangles). So the seam counts as both its indices."""
+    k = np.asarray(k)
+    inside = (k >= i) & (k <= j)
+    n = len(P)
+    if n > 1 and np.array_equal(P[0], P[-1]):
+        alt = np.where(k == n - 1, 0, np.where(k == 0, n - 1, k))
+        inside |= (alt >= i) & (alt <= j)
+    return inside
+
+
 def _widest_cap_chord(a, P, cap, tree, tau):
     """The widest angle (radians) round the arc's centre between neighbouring cap corners on its stretch: the mesh's
     own chords there (the cap's, not the outline's, whose added wall corners split them). None when fewer than two cap
@@ -645,7 +752,7 @@ def _widest_cap_chord(a, P, cap, tree, tau):
     if on.sum() < 2:
         return None
     _, k = tree.query(cap[on])
-    q = cap[on][(k >= i) & (k <= j)]
+    q = cap[on][_in_span(k, i, j, P)]
     if len(q) < 2:
         return None
     t0 = _angles(P[i], a.centre)
@@ -655,6 +762,50 @@ def _widest_cap_chord(a, P, cap, tree, tau):
     if full:
         gaps = np.r_[gaps, 2 * math.pi - t[-1] + t[0]]
     return float(gaps.max()) if len(gaps) else None
+
+
+def _cap_chords(centre, radius, span, P, cap, tree, tau):
+    """The cap's own chords on a stretch (span) of the outline P that lies on this circle (not the outline's, whose added wall corners split
+    them): (the angles of their two ends, how far each turns), radians, with those shorter than tau left out."""
+    on = np.abs(np.linalg.norm(cap - centre, axis=1) - radius) <= tau
+    on[on] = _in_span(tree.query(cap[on])[1], *span, P) if on.any() else False
+    t = _angles(cap, centre)
+    ends = np.c_[t, np.roll(t, -1)][on & np.roll(on, -1)]
+    w = np.abs(np.angle(np.exp(1j * (ends[:, 1] - ends[:, 0]))))
+    return ends[w * radius > tau], w[w * radius > tau]
+
+
+def _cut_polygon(centre, radius, span, P, cap, tau):
+    """Whether an arc's corners are those of a polygon whose corners are cut, a tile's or a nut's (DESIGN_PRISM_CORNERS): they lie on one circle
+    as well. Its sides are the wide chords: over SPAN_RATIO times as wide as the narrowest, more than half the way round, and all alike, where a
+    thinned round has them in all widths. No two of them meet, for then that corner isn't cut (a round that carries the corners of ribs is laid wide,
+    wide, narrow). And nowhere stand three like chords side by side, as a mesher lays them (ownchord.py)."""
+    ends, w = _cap_chords(centre, radius, span, P, cap, cKDTree(P), tau)
+    side = w > SPAN_RATIO * w.min(initial=math.inf)
+    return bool(2 * w[side].sum() > w.sum() and np.ptp(w[side]) <= tau / radius and not np.isin(ends[side, 1], ends[side, 0]).any()
+                and not ownchord.steps_of(ends, radius, tau))
+
+
+def _own_chords(T, bend, rim, a, P, cap, tree, d, tau):
+    """Which of the triangles T, all on the arc a and spanning bend (radians) round its axis, may be this mesh's chords there and not a
+    designer's flat (DESIGN_PRISM_FLATS). A flat whose corners lie on the round is one of the cap's chords too, and as the widest of them it
+    was held against itself. So the cap's chords are read first (ownchord.py: like chords side by side are the mesher's step), and what turns
+    further than their step allows is a flat; a triangle without a side on a rim (rim) may be SPAN_RATIO times as wide, as corners inside a
+    wall needn't stand as close as on its rims. That holds only where every other chord stands in such a row: on a thinned mesh a few like
+    chords stand together by chance and say nothing of the rest. Where the chords can't tell, SPAN_RATIO decides as before, but from the
+    widest chord but one: none speaks for itself. All is counted on the closed outline, so it is the same from wherever that is walked."""
+    ends, w = _cap_chords(a.centre, a.radius, a.span, P, cap, tree, tau)
+    own = ownchord.steps_of(ends, a.radius, tau)
+    step = max((s.turn for s in own), default=0.0)
+    flat = (ownchord.may_be_chord((w, w, a.radius), tau, own=own) == ownchord.NO) | (w > SPAN_RATIO * step)
+    say = np.full(len(T), ownchord.NOT_KNOWN)
+    if own and sum(s.n for s in own) + flat.sum() == len(w):
+        piece = ownchord.turns(T, a.axis, d, tau)
+        say = np.where(rim, ownchord.may_be_chord(piece, tau, own=own), ownchord.may_be_chord(piece, tau, own=own, wide=SPAN_RATIO))
+    else:
+        step = np.sort(w)[-2] if len(w) > 1 else math.inf
+    # (tau: a corner left out of an even round makes a chord exactly twice as wide, give or take the rounding)
+    return (say == ownchord.YES) | ((say == ownchord.NOT_KNOWN) & (bend <= SPAN_RATIO * step + tau / a.radius))
 
 
 def _wall_tris(V, F, N, P2, x, y, wall, loops, cap_pts, arcs, tau):
@@ -669,7 +820,10 @@ def _wall_tris(V, F, N, P2, x, y, wall, loops, cap_pts, arcs, tau):
     if not arcs or not wall.any():
         return
     wi = np.nonzero(wall)[0]
-    trees = {}
+    if FLATS:
+        f = np.sort(F[wi][:, [[0, 1], [1, 2], [2, 0]]], axis=2) @ [len(V), 1]
+        rims = np.isin(f, _boundary(F, wi) @ [len(V), 1]).any(1)    # (a side where the walls end: at a cap)
+    trees, more = {}, []
     for li in {a.loop for a in arcs}:
         trees[li] = cKDTree(loops[li])
     for a in arcs:
@@ -681,14 +835,29 @@ def _wall_tris(V, F, N, P2, x, y, wall, loops, cap_pts, arcs, tau):
         _, k = trees[a.loop].query(P2[F[cand]].reshape(-1, 2))
         k = k.reshape(-1, 3)
         i, j = a.span
-        inside = ((k >= i) & (k <= j)).all(1)
-        step = _widest_cap_chord(a, loops[a.loop], cap_pts[a.loop], trees[a.loop], tau)
-        if step is not None:
+        inside = _in_span(k, i, j, loops[a.loop]).all(1)
+        step = None if FLATS else _widest_cap_chord(a, loops[a.loop], cap_pts[a.loop], trees[a.loop], tau)
+        if step is not None or FLATS:
             t = _angles(P2[F[cand]], a.centre)                         # (n, 3)
             rel = np.angle(np.exp(1j * (t - t[:, :1])))
-            inside &= np.ptp(rel, axis=1) <= SPAN_RATIO * step + 1e-9
+            bend = np.ptp(rel, axis=1)
+        if FLATS:
+            inside[inside] = _own_chords(V[F[cand[inside]]], bend[inside], rims[on][inside], a, loops[a.loop], cap_pts[a.loop], trees[a.loop], np.cross(x, y), tau)
+        elif step is not None:
+            inside &= bend <= SPAN_RATIO * step + 1e-9
         a.tris = cand[inside]
         if len(a.tris):
             radial = P2[F[a.tris]].mean(1) - a.centre
             n2 = np.c_[N[a.tris] @ x, N[a.tris] @ y]       # (the normals seen along d)
-            a.convex = bool(np.median(np.einsum("ij,ij->i", radial, n2)) > 0)
+            out = np.einsum("ij,ij->i", radial, n2)
+            a.convex = bool(np.median(out) > 0)
+            if FACING:
+                # (A hole in one end and a boss at the other can share the radius: a wheel's bearing seat and its neck. A triangle no
+                # higher than tau has no facing of its own and stays with the most.)
+                T = V[F[a.tris]]
+                long_ = np.linalg.norm(T - np.roll(T, 1, axis=1), axis=2).max(1)
+                other = ((out > 0) != a.convex) & (np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) > tau * long_)
+                if other.any():
+                    more.append(replace(a, tris=a.tris[other], convex=not a.convex))
+                    a.tris = a.tris[~other]
+    arcs += more

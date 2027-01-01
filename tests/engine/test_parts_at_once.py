@@ -81,13 +81,17 @@ def _plain(x, folder):
     return x.replace(folder, "") if isinstance(x, str) else x
 
 
-def test_parts_at_once_give_the_files_of_parts_in_turn(tmp_path, monkeypatch):
+def _same_kernel(monkeypatch):
     if "OPENBLAS_CORETYPE" not in os.environ:
         # (pytest loads numpy before stl2curves can pin the kernel: the parts' processes are told to run this one's)
         core = _blas_core()
         if core is None:
             pytest.skip("the parts' processes can't be put on this process's BLAS kernel")
         monkeypatch.setenv("OPENBLAS_CORETYPE", core)
+
+
+def test_parts_at_once_give_the_files_of_parts_in_turn(tmp_path, monkeypatch):
+    _same_kernel(monkeypatch)
     src = tmp_path / "plate.3mf"
     _project(src)
     one, two = str(tmp_path / "turn"), str(tmp_path / "once")
@@ -100,6 +104,36 @@ def test_parts_at_once_give_the_files_of_parts_in_turn(tmp_path, monkeypatch):
     said = [e for e in ev2 if "at a time" in str(e.get("message", ""))]
     assert said and not any("after all" in str(e.get("message", "")) for e in ev2)
     assert [_plain(e, one) for e in ev1] == [_plain(e, two) for e in ev2 if e not in said]
+
+
+def test_a_process_that_ends_right_after_its_last_word_loses_nothing(tmp_path, monkeypatch):
+    """On Windows a line whose other end has closed can't be asked whether more is on it: poll() raises BrokenPipeError. A part's
+    process that had ended by the time its last word was read took the whole project with it that way (seen on
+    GitHub's machines, 2026-12-31). Here every process is given the time to end before its last word is handed on."""
+    from multiprocessing import connection
+    line = getattr(connection, "PipeConnection", connection.Connection)
+    recv, waited = line.recv, []
+
+    def slow(self):
+        word = recv(self)
+        if isinstance(word, tuple) and len(word) == 3 and word[1] == "done":
+            for _ in range(600):
+                try:
+                    if self.poll(0.05):
+                        break           # (elsewhere than on Windows a closed line reads as one with something on it)
+                except OSError:
+                    break
+            waited.append(word[0])
+        return word
+
+    monkeypatch.setattr(line, "recv", slow)
+    monkeypatch.setattr(merged, "_parts_at_once", lambda jobs, share=1: len(jobs))     # (however busy the computer is with other engines)
+    _same_kernel(monkeypatch)
+    src = tmp_path / "plate.3mf"
+    _project(src)
+    res, events = _converted(src, str(tmp_path / "once"), True, monkeypatch)
+    assert len(waited) >= 3 and len(res["outputs"]) == 3 and all(os.path.getsize(p) for p in res["outputs"])
+    assert not any("ended early" in str(e.get("message", "")) for e in events)
 
 
 def test_a_part_that_fails_in_its_own_process_is_reported_as_in_turn():

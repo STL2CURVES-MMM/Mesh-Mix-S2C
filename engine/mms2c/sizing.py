@@ -7,11 +7,13 @@ inches or centimetres, and so on. Rather than round each measurement separately,
 the one factor that turns the most measurements into round numbers.
 """
 import math
+import os
 from dataclasses import dataclass
 
 import numpy as np
 
 INCH = 25.4
+NO_SIZE = os.environ.get("DESIGN_NO_SIZE") == "1"   # (2026-12-26, off) no size is claimed where no candidate gives a size a part could have
 
 # (label, factor to multiply the file's numbers by to get the design's numbers, unit)
 # The factor is applied first; "unit" says which round numbers to expect afterwards.
@@ -123,6 +125,11 @@ def guess_size(parts):
     unusual = baseline < 0.35 or not 5 <= size <= 1000
     results = [(score(f, u), label, f, u) for label, f, u in CANDIDATES
                if 1 <= size * f <= 2000 and (unusual or not label.startswith("file in"))]
+    if NO_SIZE and not results:
+        # (a file over 20,000 units across, or under 0.001: whatever unit or scaling is tried, the part comes out of the range
+        # above. The guess then has nothing to say. It used to end in an error, and the whole file was converted without any of
+        # the features found on it, though the guess itself decides nothing but a line of the report unless --true-size is asked)
+        return None
     best = max(results)
     s, label, factor, unit = best
     # Only claim hidden scaling if it explains clearly more than taking the file as is.

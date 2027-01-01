@@ -1,5 +1,20 @@
+# Modified 2026-12-31 (with DESIGN_TEXT_NUMBERS=1, standing on): a text file's 32-bit numbers are taken as those numbers, not as the
+# decimals they were printed with (_numbers_meant).
+# Modified 2026-12-30 (the same without --unit): a fixed mesh saved as a 3MF states the unit its numbers are in (write_3mf).
+# Modified 2026-12-30 (data only): MeshInfo.joined counts the pieces joined as asked, and `aside` keeps triangles out of the mending (load_and_prepare).
+# Modified 2026-12-28 (with DESIGN_PARTS_MM=1, standing on): the mesh check's note on a very small or large part of a 3MF
+# no longer sends the user to the Units setting, which has no say there (load_and_prepare).
+# Modified 2026-12-27 (read only from a copy merged.py makes with DESIGN_OTHER_EXACT=1, standing on): an OBJ, PLY or OFF
+# file's copy as doubles (COPY_HEAD) is read like a split part's, but its corners are still to be joined.
+# Modified 2026-12-27 (data only): MeshInfo.part_made_of.
 """Mesh loading, cleaning and repair."""
 # Part of Manifold Mesh Mix (c) 2026 Tuna-The-First and Claude, AGPL-3.0, commit 4cf72ea.
+# Modified 2026-12-26 (with DESIGN_SECOND_WELD=1, standing on): where merged.py calls this as the
+# second mesh repair (file_corners), an STL's corners are joined by our loader's rule, at the file's precision, in place of a tolerance
+# taken from the part's size. Every other caller keeps that tolerance.
+# Modified 2026-12-26 (with DESIGN_PART_EXACT=1, standing on): a 3MF's corners, and those of
+# the exact copy a split part is handed on as (EXACT_HEAD), are joined only where their values are the same: the reader has already
+# decided which are one. And, without a switch, data only: MeshInfo.part_stated.
 # Modified 2026-11-04: messages and file metadata users see name the current program (Mesh Mix-S2C).
 # Modified 2026-10-26 for the stl2curves merged engine: the weld tolerance is a Python
 # float (a float32 product overflowed to inf on huge coordinates and stopped cKDTree),
@@ -14,6 +29,7 @@ from . import faults
 import os
 import re
 import struct
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from scipy import sparse
@@ -47,6 +63,42 @@ _ASCII_VERTEX = re.compile(
 _ASCII_VERTEX_WORD = re.compile(rb"(?i)\bvertex\b")
 
 
+PARTS_MM = os.environ.get("DESIGN_PARTS_MM") == "1"     # (2026-12-28, standing on) load_and_prepare
+PART_EXACT = os.environ.get("DESIGN_PART_EXACT") == "1"     # (2026-12-26, standing on) see threemf.PART_EXACT, merged._write_exact
+SECOND_WELD = os.environ.get("DESIGN_SECOND_WELD") == "1"   # (2026-12-26, standing on) one value per corner, by features.load_stl's rule: features.one_value
+# A split part's own copy, handed to the process that converts it: float32, an STL's format, moved its corners by up to 16 times
+# the file's precision where the part stands far out on the plate. The header, then the count, then nine doubles a triangle.
+EXACT_HEAD = b"Mesh Mix-S2C part, corners as doubles".ljust(80, b" ")
+# The same for an OBJ, PLY or OFF file, whose numbers an STL's would round too. Its corners are as the file wrote them,
+# one written twice a hair apart included; a split part's are joined before they are handed on.
+COPY_HEAD = b"Mesh Mix-S2C file copy, corners as doubles".ljust(80, b" ")
+
+
+def _exact(data):
+    """The triangles of an exact copy (n, 3, 3), or None for any other file."""
+    if data[:80] not in (EXACT_HEAD, COPY_HEAD) or len(data) < 84 or len(data) != 84 + 72 * struct.unpack("<I", data[80:84])[0]:
+        return None
+    return np.frombuffer(data, dtype="<f8", offset=84).reshape(-1, 3, 3).astype(np.float64)
+
+
+def is_exact(path):
+    """Whether this file is an exact copy (merged._write_exact): a split part's, or an OBJ, PLY or OFF file's."""
+    return _head(path) in (EXACT_HEAD, COPY_HEAD)
+
+
+def is_joined(path):
+    """Whether this file is a split part's exact copy, whose corners the 3MF reader joined already."""
+    return _head(path) == EXACT_HEAD
+
+
+def _head(path):
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(80)
+    except OSError:
+        return b""
+
+
 def _is_text(sample):
     if not sample:
         return False
@@ -54,10 +106,42 @@ def _is_text(sample):
     return printable >= 0.97 * len(sample)
 
 
+TEXT_NUMBERS = os.environ.get("DESIGN_TEXT_NUMBERS") == "1"     # (2026-12-31, standing on) see _numbers_meant
+MEANT_PIECE = 1 << 18    # values put back in one go
+MEANT_SAMPLE = 20000    # values asked, spread evenly over the file: some thirty that tell are proof (precision.TAIL), and a file is read several times on its way
+
+
+def _numbers_meant(tris):
+    """(DESIGN_TEXT_NUMBERS) The corners of a text file as the program held them. Most programs hold 32-bit numbers, and a decimal print of one, 0.100000001, is
+    another double than the number itself, 0.10000000149. So a mesh saved as text had corners some 1e-9 beside those of the same mesh saved as a binary STL,
+    its flats and rounds were true to no bit any more, and what hangs on the last digits came out otherwise: one part of 39 faces came out as 2,244 flat ones, from the
+    very same numbers. Where the digits prove a print of 32-bit numbers (precision._text_writer: the values whose print could tell give themselves back, past chance),
+    each number that is such a print itself is put back (precision.given_back), as the binary file has it. Any other number stays as written, and so does any other text:
+    a CAD program's doubles, or numbers cut to a few decimals. Done as the file is read, before any unit or placing. A 3MF's numbers don't come this way."""
+    if not TEXT_NUMBERS:
+        return tris
+    from . import precision
+    v = np.asarray(tris).reshape(-1)
+    if len(v) > MEANT_SAMPLE:
+        v = v[np.linspace(0, len(v) - 1, MEANT_SAMPLE).astype(np.int64)]
+    writer = precision.read_writer(v, use_print=False)
+    if writer is None or writer.prints is None:
+        return tris
+    v = np.asarray(tris, dtype=np.float64).reshape(-1)
+    parts = [v[i:i + MEANT_PIECE] for i in range(0, len(v), MEANT_PIECE)]       # (piece by piece: no array of the whole file, and a large one on several cores)
+    if len(parts) == 1:
+        return precision.given_back(v, writer.prints).reshape(np.shape(tris))
+    with ThreadPoolExecutor(min(8, len(parts), os.cpu_count() or 1)) as pool:
+        return np.concatenate(list(pool.map(lambda p: precision.given_back(p, writer.prints), parts))).reshape(np.shape(tris))
+
+
 def read_stl(path):
     """Return an (n, 3, 3) float64 array of triangle corners."""
     with open(path, "rb") as fh:
         data = fh.read()
+    copy = _exact(data)
+    if copy is not None:
+        return copy
     if data[:3] == b"\xef\xbb\xbf" and _is_text(data[3:4096]):
         data = data[3:]  # a text file saved with a byte order mark
     size = len(data)
@@ -72,7 +156,7 @@ def read_stl(path):
 
     if looks_ascii and not exact_binary:
         try:
-            return _read_ascii(data)
+            return _numbers_meant(_read_ascii(data))
         except MeshError:
             # some binary files start their header with "solid"
             if size < 84 or _is_text(data[84:4096]):
@@ -111,12 +195,13 @@ def _read_ascii(data):
 
 def read_parts(path, report=NULL, layout="parts"):
     """Return [(name, triangles)] — one entry per part in the file."""
-    return [(name, tris) for name, tris, _ in read_parts_framed(path, report, layout)]
+    return [(name, tris) for name, tris, *_ in read_parts_framed(path, report, layout)]
 
 
 def read_parts_framed(path, report=NULL, layout="parts"):
-    """Return [(name, triangles, frame)]: parts with the same frame share
-    coordinates, so they can touch (see threemf.Part)."""
+    """Return [(name, triangles, frame, stated unit)]: parts with the same frame share
+    coordinates, so they can touch; the unit a 3MF states for it, and the written
+    mesh it is made of, None elsewhere (see threemf.Part)."""
     try:
         return _read_parts_framed(path, report, layout)
     except (MeshError, OSError, MemoryError):
@@ -138,8 +223,8 @@ def _read_parts_framed(path, report=NULL, layout="parts"):
             parts = read_3mf(path, layout=layout, report=report)
         except ThreeMFError as e:
             raise MeshError(str(e))
-        return [(p.name, p.tris, p.frame) for p in parts]
-    return [(stem, read_any(path), 0)]
+        return [(p.name, p.tris, p.frame, p.stated, p.made_of) for p in parts]
+    return [(stem, read_any(path), 0, None, None)]
 
 
 def read_any(path):
@@ -159,7 +244,7 @@ def read_any(path):
         m = trimesh.load(path, force="mesh", process=False)
     if m is None or len(m.faces) == 0:
         raise MeshError("This file contains no triangles.")
-    return np.asarray(m.vertices, dtype=np.float64)[np.asarray(m.faces)]
+    return _numbers_meant(np.asarray(m.vertices, dtype=np.float64))[np.asarray(m.faces)]
 
 
 # ----------------------------------------------------------------------------
@@ -190,7 +275,9 @@ def _union_find_merge(pts, tol):
     return uniq, inv
 
 
-def triangles_to_indexed(tris, merge_tol_rel=1e-7):
+def triangles_to_indexed(tris, merge_tol_rel=1e-7, joined=False):
+    """(points, triangles) with the corners that are one joined. joined: the reader has given those one value, so only
+    identical ones are (no tolerance, no mean: a mean is a value nobody wrote)."""
     tris = np.asarray(tris, dtype=np.float64)
     good = np.isfinite(tris).all(axis=(1, 2))
     tris = tris[good]
@@ -203,7 +290,7 @@ def triangles_to_indexed(tris, merge_tol_rel=1e-7):
         raise MeshError("All of this mesh's points are in the same spot, so there is no shape to convert.")
     scale = float(np.abs(pts).max())
     check_size(diag, scale)
-    tol = _weld_tol(diag, scale, merge_tol_rel)
+    tol = 0.0 if joined else _weld_tol(diag, scale, merge_tol_rel)
     V, inv = _union_find_merge(pts, tol)
     F = inv.reshape(-1, 3).astype(np.int64)
     return V, F
@@ -715,6 +802,8 @@ class MeshInfo:
         self.body_names = []
         # 3MF projects: one entry per slicer part, and the part of each body
         self.part_names = []
+        self.part_stated = []   # per part, the units its 3MF objects state (threemf.Part.stated; several where parts were merged)
+        self.part_made_of = []  # per part, the written meshes it is made of (threemf.Part.made_of; several where parts were merged)
         self.part_triangles = []
         self.part_bbox = []
         self.body_part = []
@@ -722,16 +811,20 @@ class MeshInfo:
         self.mesh_check = None
         # groups of parts that touch each other: [{"parts": [...], "names": [...]}]
         self.touching = []
+        self.joined = 0         # how many pieces and parts were joined into others, as asked (merge, touching)
+        self.loose = []         # per part, what `aside` kept out of its mending: arrays (triangles, 3, 3)
 
     def as_dict(self):
         d = dict(self.__dict__)
+        for k in ("part_made_of", "joined", "loose"):     # (where parts sit in the file, and what merged.py asks: for the engine alone)
+            del d[k]
         if self.bbox is not None:
             d["bbox"] = [list(map(float, self.bbox[0])), list(map(float, self.bbox[1]))]
         return d
 
 
 def load_and_prepare(path, repair="auto", remove_debris=True, report=NULL, layout="parts", merge=False,
-                     touching="ask"):
+                     touching="ask", file_corners=False, aside=None, verify=True):
     """Read a mesh file and return (bodies, info).
 
     Every part in the file (3MF projects can hold several) is cleaned and
@@ -742,6 +835,12 @@ def load_and_prepare(path, repair="auto", remove_debris=True, report=NULL, layou
     touching: parts that touch each other: "ask" (keep them separate and
     report it as a choice), "split" (keep them separate) or "merge" (join
     each group of touching parts into one part).
+    file_corners: (with DESIGN_SECOND_WELD) start from the corners features.load_stl joins. Asked for by the second mesh
+    repair alone, where it was measured. The app's mesh check doesn't: the wider join also squashes triangles that cross, and
+    without it one file (test part 13) is left with 84 crossings where it had none.
+    aside: a function that parts a part's triangles in two: those to mend and join, and those to leave out of it (None: none), which
+    are given back in ``info.loose`` as they are, by part.
+    verify: look the mended mesh over once more for the report's "verified" (half the time of the whole check on a large mesh).
     ``info.mesh_check`` is the check report (see meshcheck.summarize);
     ``info.touching`` lists the groups of touching parts (by part index
     before merging).
@@ -752,13 +851,24 @@ def load_and_prepare(path, repair="auto", remove_debris=True, report=NULL, layou
     parts = read_parts_framed(path, report, layout)
     recs = []
     n_parts = len(parts)
-    for k, (name, tris, frame) in enumerate(parts):
+    plate = str(path).lower().endswith(".3mf")
+    joined = (PART_EXACT and plate) or is_joined(path)     # (one corner, one value: joined by the reader)
+    if SECOND_WELD and file_corners and not joined and not plate:
+        from mms2c.features import one_value
+        parts = [(name, one_value(tris), *rest) for name, tris, *rest in parts]
+        joined = True
+    for k, (name, tris, frame, stated, made) in enumerate(parts):
         label = f" ({name})" if n_parts > 1 and name else ""
+        tris, out = aside(tris) if aside is not None else (tris, None)
         with report.section(0.08 + 0.8 * k / n_parts, 0.08 + 0.8 * (k + 1) / n_parts):
-            b, pi, issues = _prepare_part(tris, repair, remove_debris, report, merge, label)
-        recs.append({"name": name, "frame": frame, "bodies": b, "info": pi, "issues": issues})
+            b, pi, issues = _prepare_part(tris, repair, remove_debris, report, merge, label, joined)
+        for it in issues if PARTS_MM and plate else ():
+            if it["code"] == "scale":
+                it["problem"], it["result"] = it["problem"].replace(" units ", " mm "), "That is by the unit the 3MF file states."
+        recs.append({"name": name, "frame": frame, "stated": [stated], "made_of": [made], "bodies": b, "info": pi, "issues": issues, "loose": [] if out is None else [out]})
     info = MeshInfo()
     for r in recs:
+        info.joined += r["info"].joined
         info.input_triangles += r["info"].input_triangles
         info.removed_debris += r["info"].removed_debris
         info.repaired += r["info"].repaired
@@ -769,7 +879,7 @@ def load_and_prepare(path, repair="auto", remove_debris=True, report=NULL, layou
     extra = []
     if groups:
         names = [r["name"] for r in recs]
-        merged_any = False
+        merged = solids = 0
         if touching == "merge":
             report.step("Merging the touching parts", 0.92, 0.95)
             used, out = set(), []
@@ -783,15 +893,18 @@ def load_and_prepare(path, repair="auto", remove_debris=True, report=NULL, layou
                 pi.diag = float(np.linalg.norm(hi - lo))
                 pi.bbox = (lo, hi)
                 out.append((min(g), {"name": " + ".join(names[k] for k in g), "frame": recs[g[0]]["frame"],
-                                     "bodies": joined, "info": pi,
+                                     "stated": [w for k in g for w in recs[k]["stated"]],
+                                     "made_of": [w for k in g for w in recs[k]["made_of"]],
+                                     "bodies": joined, "info": pi, "loose": [w for k in g for w in recs[k]["loose"]],
                                      "issues": [it for k in g for it in recs[k]["issues"]]}))
                 used.update(g)
-                merged_any = True
+                info.joined += len(g)
+                merged, solids = merged + 1, solids + len(joined)
             # a merged part takes the place of its first part
             keep = {k: r for k, r in enumerate(recs) if k not in used}
             keep.update(dict(out))
             recs = [keep[k] for k in sorted(keep)]
-        extra.append(touching_issue(groups, names, "merge" if merged_any else ("split" if touching == "split" else "ask")))
+        extra.append(touching_issue(groups, names, "merge" if merged else ("split" if touching == "split" else "ask"), merged, solids))
     bodies = []
     names = []
     all_issues, unready = [], []
@@ -804,12 +917,15 @@ def load_and_prepare(path, repair="auto", remove_debris=True, report=NULL, layou
             for it in issues:
                 it["part"] = name
         all_issues.extend(issues)
-        ready, left = verify_part(b, pi.diag, merge)
+        ready, left = verify_part(b, pi.diag, merge) if verify else (True, [])
         if not ready:
             unready.extend(f"{name}: {p}" if len(recs) > 1 else p for p in left)
         lo = np.minimum(lo, pi.bbox[0])
         hi = np.maximum(hi, pi.bbox[1])
         info.part_names.append(name)
+        info.part_stated.append(r["stated"])
+        info.part_made_of.append(r["made_of"])
+        info.loose.append(r["loose"])
         info.part_triangles.append(int(sum(len(s.F) for body in b for s in body)))
         info.part_bbox.append([list(map(float, pi.bbox[0])), list(map(float, pi.bbox[1]))])
         for k, body in enumerate(b):
@@ -834,11 +950,11 @@ def load_and_prepare(path, repair="auto", remove_debris=True, report=NULL, layou
     return bodies, info
 
 
-def _prepare_part(tris, repair, remove_debris, report, merge=False, label=""):
+def _prepare_part(tris, repair, remove_debris, report, merge=False, label="", joined=False):
     """Check and fix one part (see meshcheck.prepare_part)."""
     from .meshcheck import prepare_part
 
-    bodies, info, issues = prepare_part(tris, repair, remove_debris, report, merge, label)
+    bodies, info, issues = prepare_part(tris, repair, remove_debris, report, merge, label, joined)
     return bodies, info, issues
 
 
@@ -878,8 +994,11 @@ def write_stl(path, bodies, name="Mesh Mix-S2C"):
     os.replace(tmp, path)
 
 
-def write_3mf(path, parts):
-    """3MF with one object per part: parts = [(name, bodies)]."""
+UNITS_3MF = {"mm": "millimeter", "cm": "centimeter", "m": "meter", "in": "inch", "um": "micron", "ft": "foot"}
+
+
+def write_3mf(path, parts, unit="mm"):
+    """3MF with one object per part: parts = [(name, bodies)]. unit: what one unit of their numbers is, which the file states."""
     import zipfile
     from xml.sax.saxutils import quoteattr
 
@@ -894,7 +1013,7 @@ def write_3mf(path, parts):
                     f"<vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object>")
         items.append(f'<item objectid="{k}"/>')
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-             '<model unit="millimeter" xml:lang="en-US" '
+             f'<model unit="{UNITS_3MF[unit]}" xml:lang="en-US" '
              'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
              '<metadata name="Application">Mesh Mix-S2C</metadata>'
              f"<resources>{''.join(objs)}</resources><build>{''.join(items)}</build></model>")

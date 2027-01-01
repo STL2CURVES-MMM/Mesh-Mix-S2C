@@ -7,11 +7,11 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QDialog, QLineEdit, QScrollArea, QVBoxLayout, QWidget
 
 from . import system, theme
-from .model import ExportItem, safe_file_name
+from .model import ExportItem, safe_file_name, without_step
 from .settings_panel import OutputModePicker, set_checked
 from .theme import BOLD, SEMIBOLD
 from .widgets import (AccentButton, Card, ElidedLabel, GhostButton, IconLabel, Label, Pill, SectionLabel, ThinProgress,
-                      clear_layout, discard, hbox, vbox)
+                      clear_layout, discard, fit_height, hbox, vbox)
 
 
 def display_path(path):
@@ -24,6 +24,9 @@ def display_path(path):
 
 def _key(path):
     return os.path.normcase(os.path.abspath(path))
+
+
+ROWS_HIGH = 204     # the room for the files, in pixels: four of them; more scroll (the window has to fit a small laptop's screen)
 
 
 class _Header(QWidget):
@@ -45,19 +48,21 @@ class _Header(QWidget):
 
 class FileRow(Card):
     def __init__(self, dialog, item):
-        super().__init__(padding=8, spacing=4)
+        super().__init__(padding=theme.GAP, spacing=theme.TIGHT)
         self.dialog = dialog
         self.item = item
         self.edit = QLineEdit(item.name)
         self.edit.setPlaceholderText("File name")
         self.edit.textEdited.connect(self._edited)
         self.pill = Pill()
-        self.dest = ElidedLabel("", 10, mono=True, color=theme.TEXT_FAINT, mode=Qt.TextElideMode.ElideLeft)
-        top = hbox(IconLabel("doc", theme.TEXT_DIM, 12), self.edit, Label(".step", 11, mono=True, color=theme.TEXT_DIM),
-                   self.pill, spacing=6)
+        self.dest = ElidedLabel("", 11, color=theme.TEXT_FAINT, mode=Qt.TextElideMode.ElideLeft)
+        top = hbox(IconLabel("doc", theme.TEXT_DIM, 12), self.edit, Label(".step", 12, color=theme.TEXT_DIM),
+                   self.pill)
         top.setStretch(1, 1)
         self.lay.addLayout(top)
-        self.lay.addLayout(hbox(18, self.dest, spacing=0))
+        self.dest_row = QWidget()
+        self.dest_row.setLayout(hbox(18, self.dest, spacing=0))
+        self.lay.addWidget(self.dest_row)
         self.refresh()
 
     def _edited(self, t):
@@ -88,29 +93,28 @@ class ClashPrompt(QWidget):
     def __init__(self, dialog):
         super().__init__(dialog)
         self.dialog = dialog
-        self.card = Card(padding=18, spacing=12)
+        self.card = Card(padding=theme.EDGE, spacing=theme.PAD)
         self.card.fill = theme.CARD
         self.card.border = theme.STROKE_STRONG
         self.card.setFixedWidth(440)
         self.card.radius = theme.R_BIG
-        self.title = Label("", 14, BOLD, wrap=True)
-        self.text = Label("", 11.5, color=theme.TEXT_DIM, wrap=True)
-        self.card.lay.addLayout(hbox(IconLabel("doc-dup", theme.WARN, 20), vbox(self.title, self.text, spacing=4), spacing=10))
+        self.title = Label("", 16, BOLD, wrap=True)
+        self.text = Label("", 12, color=theme.TEXT_DIM, wrap=True)
+        self.card.lay.addLayout(hbox(IconLabel("doc-dup", theme.WARN, 20), vbox(self.title, self.text, spacing=theme.TIGHT), spacing=theme.PAD))
         self.name = QLineEdit()
         self.name.setPlaceholderText("New name")
         self.name.textEdited.connect(lambda _: self.refresh())
-        self.taken = Label("That name is taken too.", 10.5, color=theme.WARN)
+        self.taken = Label("That name is taken too.", 11, color=theme.WARN)
         self.card.lay.addLayout(vbox(Label("New name", 11, SEMIBOLD, color=theme.TEXT_DIM),
-                                     hbox(self.name, Label(".step", 11, mono=True, color=theme.TEXT_DIM), spacing=6),
-                                     self.taken, spacing=4))
+                                     hbox(self.name, Label(".step", 12, color=theme.TEXT_DIM)),
+                                     self.taken, spacing=theme.TIGHT))
         self.cancel = GhostButton("Cancel Export")
         self.cancel.clicked.connect(dialog.cancel_clash)
-        self.replace = GhostButton("Replace", tint=theme.BAD)
-        self.replace.setToolTip("Overwrite the file that is already there")
+        self.replace = GhostButton("Replace", tint="BAD")
         self.replace.clicked.connect(dialog.replace_clash)
         self.save = AccentButton("Save as New Name", expand=False)
         self.save.clicked.connect(dialog.rename_clash)
-        self.card.lay.addLayout(hbox(self.cancel, None, self.replace, self.save, spacing=8))
+        self.card.lay.addLayout(hbox(self.cancel, None, self.replace, self.save))
         lay = QVBoxLayout(self)
         lay.addStretch(1)
         lay.addLayout(hbox(None, self.card, None))
@@ -124,8 +128,15 @@ class ClashPrompt(QWidget):
         dest = self.dialog.model.export_path(item)
         self.item = item
         self.title.setText(f"“{os.path.basename(dest)}” already exists")
-        self.text.setText(f"There is already a file with this name in “{os.path.basename(os.path.dirname(dest))}”. "
+        mine = self.dialog.in_this_export(item)
+        if mine:
+            self.title.setText(f"Two files are named “{os.path.basename(dest)}”")
+        self.text.setText("Another file of this export has the same name and goes to the same folder. Give this one another name, "
+                          "or keep only this one?" if mine else
+                          f"There is already a file with this name in “{os.path.basename(os.path.dirname(dest))}”. "
                           "Replace it, or save the new file under another name?")
+        self.replace.setText("Keep Only This One" if mine else "Replace")
+        self.replace.setToolTip("Leaves the other file of this export out" if mine else "Overwrite the file that is already there")
         self.name.setText(new_name)
         self.refresh()
         self.setGeometry(self.dialog.rect())
@@ -164,13 +175,13 @@ class ExportDialog(QDialog):
         self.setFixedWidth(580)
 
         self.title = Label("", 16, BOLD)
-        header = hbox(_Header(), vbox(self.title, Label("Check the names and where the files go, then press Export.", 11.5,
-                                                         color=theme.TEXT_DIM), spacing=2), None, spacing=12)
+        header = hbox(_Header(), vbox(self.title, Label("Check the names and where the files go, then press Export.", 12,
+                                                         color=theme.TEXT_DIM), spacing=2), None, spacing=theme.PAD)
         self.list_label = SectionLabel("Files" if len(self.items) != 1 else "File")
         self.rows_holder = QWidget()
         self.rows_lay = QVBoxLayout(self.rows_holder)
         self.rows_lay.setContentsMargins(0, 0, 0, 0)
-        self.rows_lay.setSpacing(6)
+        self.rows_lay.setSpacing(theme.GAP)
         self.rows = []
         for it in self.items:
             r = FileRow(self, it)
@@ -181,22 +192,22 @@ class ExportDialog(QDialog):
         self.rows_scroll.setWidgetResizable(True)
         self.rows_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.rows_scroll.setWidget(self.rows_holder)
-        row_h = 66
-        self.rows_scroll.setFixedHeight(min(230, row_h * len(self.items) + 6 * max(0, len(self.items) - 1) + 2))
 
-        dest = Card(spacing=8)
+        dest = Card()
         dest.lay.addWidget(SectionLabel("Save to"))
         self.output = OutputModePicker(model, settings, folder_suffix="next to each original file")
         dest.lay.addWidget(self.output)
+        self.where = ElidedLabel("", 11, color=theme.TEXT_DIM, mode=Qt.TextElideMode.ElideLeft)
+        dest.lay.addWidget(self.where)
 
         self.replace = QCheckBox("Replace files that already exist")
         self.replace.toggled.connect(lambda on: setattr(settings, "replaceExisting", on))
-        self.replace_help = Label("", 10.5, color=theme.TEXT_FAINT, wrap=True)
+        self.replace_help = Label("", 11, color=theme.TEXT_FAINT, wrap=True)
         self.reveal = QCheckBox(f"{system.REVEAL_LABEL} after exporting")
         self.reveal.toggled.connect(lambda on: setattr(settings, "revealWhenDone", on))
-        options = vbox(self.replace, hbox(20, self.replace_help, spacing=0), self.reveal, spacing=8)
+        options = vbox(self.replace, hbox(23, self.replace_help, spacing=0), self.reveal)
 
-        self.failure_card = Card(padding=10, spacing=8)
+        self.failure_card = Card()
         self.failure_card.fill = theme.with_alpha(theme.BAD, 0.08)
         self.failure_card.border = theme.with_alpha(theme.BAD, 0.4)
         self.failure_card.radius = theme.R_MED
@@ -204,19 +215,19 @@ class ExportDialog(QDialog):
 
         self.busy = ThinProgress()
         self.busy.setFixedWidth(60)
-        self.footer_text = Label("", 11.5, color=theme.TEXT_DIM)
+        self.footer_text = Label("", 12, color=theme.TEXT_DIM)
         self.cancel_btn = GhostButton("Cancel")
         self.cancel_btn.clicked.connect(self.reject)
         self.export_btn = AccentButton("Export", expand=False)
         self.export_btn.setDefault(True)
         self.export_btn.clicked.connect(self.start_export)
-        footer = hbox(self.busy, self.footer_text, None, self.cancel_btn, self.export_btn, spacing=8)
+        footer = hbox(self.busy, self.footer_text, None, self.cancel_btn, self.export_btn)
 
         self.body = QWidget()
-        self.body.setLayout(vbox(header, vbox(self.list_label, self.rows_scroll, spacing=6), dest, options,
-                                 self.failure_card, footer, spacing=16))
+        self.body.setLayout(vbox(header, vbox(self.list_label, self.rows_scroll), dest, options,
+                                 self.failure_card, footer, spacing=theme.EDGE))
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 20, 20, 20)
+        lay.setContentsMargins(*theme.EDGES)
         lay.addWidget(self.body)
         self.clash = ClashPrompt(self)
         settings.changed.connect(self._setting_changed)
@@ -273,15 +284,31 @@ class ExportDialog(QDialog):
         self.title.setText("Export STEP File" if n == 1 else f"Export {n} STEP Files")
         for r in self.rows:
             r.refresh()
+        self._show_folders()
         s = self.settings
         set_checked(self.replace, s.replaceExisting)
         set_checked(self.reveal, s.revealWhenDone)
         self.replace_help.setText("A file with the same name in the folder is overwritten." if s.replaceExisting else
-                                  "If a file with the same name is already there, you'll be asked whether to replace it "
-                                  "or give the new file another name.")
+                                  "If a file with that name is already there, you'll be asked to replace it or to rename "
+                                  "the new one.")
         self._refresh_failures()
         self.refresh_footer()
-        self.adjustSize()
+        fit_height(self)
+
+    def _show_folders(self):
+        """Where the files go: once, under Save to, while it is the same folder for all (the same long path stood in every row,
+        and the fourth of four files was cut off); in each row where they differ. A folder one has chosen shows there already."""
+        folders = {os.path.dirname(self.model.export_path(it)) for it in self.items}
+        same = len(folders) == 1
+        for r in self.rows:
+            r.dest_row.setVisible(not same)
+        self.where.setVisible(same and self.settings.outputMode != "custom")
+        self.where.setText("→ " + display_path(next(iter(folders), "")))
+        # (where not all fit, half a row says that there are others)
+        gap = self.rows_lay.spacing()
+        high = max([r.sizeHint().height() for r in self.rows] or [0]) + gap
+        room = high * len(self.rows) - gap
+        self.rows_scroll.setFixedHeight(room if room <= ROWS_HIGH else high * int(ROWS_HIGH / high - 0.5) + high // 2)
 
     def refresh_footer(self):
         self.busy.setVisible(self.exporting)
@@ -307,7 +334,7 @@ class ExportDialog(QDialog):
             self.failure_card.hide()
             return
         for f in self.failures:
-            row = hbox(IconLabel("x-octagon", theme.BAD, 11), Label(f.message, 11.5, wrap=True), spacing=7)
+            row = hbox(IconLabel("x-octagon", theme.BAD, 11), Label(f.message, 12, wrap=True))
             row.setStretch(1, 1)
             self.failure_card.lay.addLayout(row)
         if any(f.is_permission for f in self.failures):
@@ -337,16 +364,18 @@ class ExportDialog(QDialog):
     def is_taken(self, item):
         """The file's destination is already used: by a file in the folder,
         or by a file earlier in this export."""
-        dest = self.model.export_path(item)
-        if any(_key(self.model.export_path(s)) == _key(dest) for s in self.settled):
-            return True
-        return os.path.exists(dest)
+        return self.in_this_export(item) or os.path.exists(self.model.export_path(item))
+
+    def in_this_export(self, item):
+        """Whether a file earlier in this export goes to the same place."""
+        k = _key(self.model.export_path(item))
+        return any(_key(self.model.export_path(s)) == k for s in self.settled)
 
     def free_name(self, item):
         """"Part 2", "Part 3", … — the first name that's free."""
         n = 2
         while True:
-            c = ExportItem(job=item.job, part=item.part, source=item.source, name=f"{item.name} {n}")
+            c = ExportItem(job=item.job, part=item.part, source=item.source, name=f"{without_step(item.name)} {n}")
             if not self.is_taken(c):
                 return c.name
             n += 1
@@ -366,8 +395,7 @@ class ExportDialog(QDialog):
             item = self.pending[0]
             dest = self.model.export_path(item)
             in_folder = os.path.exists(dest)
-            in_export = any(_key(self.model.export_path(s)) == _key(dest) for s in self.settled)
-            if in_export or (in_folder and not self.settings.replaceExisting):
+            if self.in_this_export(item) or (in_folder and not self.settings.replaceExisting):
                 self.clash_item = item
                 self.body.setEnabled(False)
                 self.clash.ask(item, self.free_name(item))
@@ -397,7 +425,7 @@ class ExportDialog(QDialog):
         item = self.clash_item
         if item is None or not self.clash.save.isEnabled():
             return
-        item.name = safe_file_name(self.clash.name.text())
+        item.name = safe_file_name(without_step(self.clash.name.text()))
         for r in self.rows:
             if r.item is item:
                 r.refresh()

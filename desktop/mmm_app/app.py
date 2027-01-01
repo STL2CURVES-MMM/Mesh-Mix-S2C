@@ -81,11 +81,28 @@ def _file_args(argv):
     return [os.path.abspath(a) for a in argv if not a.startswith("-") and os.path.exists(a)]
 
 
+def _run_engine(args):
+    """Be the engine: `MeshMix.AppImage --engine convert part.stl ...`. The FreeCAD add-on starts it so on Linux, where the engine
+    lies inside the AppImage and can't be started from outside. The engine takes this process's place, so ending it ends the
+    engine (Windows can't do that: there it is a child, and nothing starts it so)."""
+    from .engine import engine_command
+    cmd = engine_command()
+    if cmd is None:
+        print("The conversion engine is missing from this copy of the app.", file=sys.stderr)
+        return 1
+    if system.IS_WINDOWS:
+        import subprocess
+        return subprocess.call(cmd + args, env=system.clean_env())
+    os.execve(cmd[0], cmd + args, system.clean_env())
+
+
 def main(argv=None):
     argv = list(sys.argv if argv is None else argv)
     if "--version" in argv:
         print(__version__)
         return 0
+    if argv[1:2] == ["--engine"]:
+        return _run_engine(argv[2:])
     _wait_for_previous_copy()
     selftest = bool(os.environ.get("MMM_SELFTEST"))
     if os.environ.get("MMM_SOFTWARE_GL"):
@@ -125,6 +142,7 @@ def main(argv=None):
     window._mutex = updater.hold_windows_mutex()
     window._server = _listen(window) if single else None
     window.show()
+    window.ask_whether_the_unit_is_meant()      # (before the files it was opened with are read in that unit)
     if files:
         window.model.add(files)
     if selftest:

@@ -1,4 +1,10 @@
 # New 2026-11-15 for Mesh-Mix-S2C's merged engine (AGPL-3.0), design intent.
+# Modified 2026-12-17 (DESIGN_NEAR_LOOK): rename_phase, so the second look can count the trial it keeps and leave out the ones it throws away.
+# Modified 2026-12-16 (base item, DESIGN_FAR_OWN=1, off by default): far_let_through records a region the off-mesh check let through although part of it stands past the far limit (worst, place, area, the spot it was held to).
+# Modified 2026-12-14 (used only with DESIGN_EDGE_GAP_FAIL=1): the words for a face that fails for an edge over the build tolerance ("edge_over").
+# Modified 2026-12-16 (with DESIGN_EXTRUDE_REACH=1, off by default): the record's result
+# carries the saved file's loose edges (pipeline._loose_edges) when the record is written.
+# Modified 2026-12-13 (a bug fix): a shell with nothing to bound is recorded with no box, and the nesting test gives it the empty box, instead of raising on a void box.
 """The fault file: what failed during one conversion, why, and what was done about it.
 
 The owner (2026-11-15): good work must not be thrown away for a few stray faces; when a face fails the program must
@@ -54,6 +60,7 @@ STAGE_WORDS = {
     "crossing": "its outline crosses itself",
     "broken_saved": "it is broken once saved and read back",
     "off": "it strays from its triangles",
+    "edge_over": "an edge of it stands off the face by more than the build tolerance",
 }
 
 _S = None   # the conversion being recorded
@@ -195,6 +202,17 @@ def phase(text):
         b.setdefault("phases", []).append([text, round(time.time() - b["_t0"], 2)])
 
 
+@_safe
+def rename_phase(old, new):
+    """Rename one phase of the current build. A trial is recorded as 'trial:...', which summary_words leaves out;
+    when the trial's shape is the one kept, its failures are the shape's own and must be counted."""
+    b = _build()
+    for ev in b["events"]:
+        if ev.get("phase") == old:
+            ev["phase"] = new
+    b["_open"] = {((new if k[0] == old else k[0]), k[1]): v for k, v in b["_open"].items()}
+
+
 _pending_off = {}
 
 
@@ -205,6 +223,18 @@ def off_points(region, direction, n_points, far_limit, near_limit, n_far, n_near
         "direction": direction, "points": int(n_points), "far_limit": float(far_limit), "near_limit": float(near_limit),
         "far": int(n_far), "near": int(n_near), "rule": rule,
         "worst": [[round(float(x), 5) for x in p] + [round(float(d), 5)] for p, d in zip(worst_xyz, worst_d)]})
+
+
+@_safe
+def far_let_through(region, direction, worst_d, worst_xyz, area, spot, far_limit, reach=None):
+    """(DESIGN_FAR_OWN) A region the off-mesh check let through although part of it stands past the far limit: the part
+    is smaller than the spot the rule refits (cad._far_spot_area). Kept per region, the last round's measure, so the
+    judge and a reader see what the build let through and why. reach: how far from the worst point measured a point
+    of the face may lie unmeasured (the lattice's reach): the worst may be up to that much more."""
+    _build().setdefault("far_let_through", {})[str(int(region)) + " " + direction] = {
+        "region": int(region), "direction": direction, "worst": round(float(worst_d), 6),
+        "at": [round(float(x), 5) for x in worst_xyz], "area": float(area), "spot": float(spot),
+        "far_limit": float(far_limit), "reach": None if reach is None else float(reach)}
 
 
 @_safe
@@ -404,12 +434,14 @@ def _shells(items):
                 BRepGProp.VolumeProperties_s(sh, g)
                 b = Bnd_Box()
                 BRepBndLib.Add_s(sh, b)
-                lo, hi = b.CornerMin(), b.CornerMax()
+                # (a shell with nothing to bound has a void box, whose corners raise: recorded as no box, 2026-12-13)
+                lo, hi = (None, None) if b.IsVoid() else (b.CornerMin(), b.CornerMax())
                 rec["shells"].append({"faces": nf, "volume": round(float(g.Mass()), 6),
                                       "reversed": sh.Orientation() == TopAbs_REVERSED,
                                       "valid_in_solid": bool(an.IsValid(sh)),
-                                      "box": [[round(lo.X(), 4), round(lo.Y(), 4), round(lo.Z(), 4)],
-                                              [round(hi.X(), 4), round(hi.Y(), 4), round(hi.Z(), 4)]]})
+                                      "box": None if lo is None else
+                                      [[round(lo.X(), 4), round(lo.Y(), 4), round(lo.Z(), 4)],
+                                       [round(hi.X(), 4), round(hi.Y(), 4), round(hi.Z(), 4)]]})
             if len(rec["shells"]) > 1 and not rec["solid_valid"]:
                 rec["misclassified"] = _misclassified(solid)
             out.append(rec)
@@ -454,6 +486,10 @@ def _misclassified(solid):
         pts.append(p)
         b = Bnd_Box()
         BRepBndLib.Add_s(sh, b)
+        if b.IsVoid():
+            # (a shell with nothing to bound: the empty box, lowest corner above highest, so every corner is outside it)
+            boxes.append(((float("inf"),) * 3, (float("-inf"),) * 3))
+            continue
         lo, hi = b.CornerMin(), b.CornerMax()
         boxes.append(((lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())))
     own = [None] * len(shells)
@@ -533,6 +569,9 @@ def finish(res, report, output_path):
     _S["summary"] = words
     _S["result"] = {k: res.get(k) for k in ("valid", "sound", "faces", "solids", "shells", "preset", "seconds",
                                              "tolerance", "fidelity", "mesh_check", "input")}
+    if os.environ.get("DESIGN_EXTRUDE_REACH", "0") == "1" and res.get("loose_edges"):
+        #  the saved file's loose edges by faces and place, beside the faces that failed: information only
+        _S["result"]["loose_edges"] = res["loose_edges"]
     rec = _clean(_S)
     text = json.dumps(rec, default=_plain)
     if len(text) > FILE_MAX:

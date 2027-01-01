@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>Mesh Mix-S2C</name>
+  <description>Turn meshes (STL, 3MF, OBJ, PLY) into solids with true curved surfaces: holes, fillets, chamfers, screw threads and smooth areas become real cylinders, cones, tori, screw surfaces and freeform faces you can select, measure and edit. Adds "Mesh to Curved Solid" to every workbench: a button on a toolbar of its own, and an entry in the Tools menu. Uses the conversion engine of the Mesh Mix-S2C app, which must be installed (3.0.0 or later); nothing is installed into FreeCAD's Python.</description>
+  <version>5.0.0</version>
+  <date>2027-01-01</date>
+  <maintainer email="10554718+Duvdivan@users.noreply.github.com">Duvdivan</maintainer>
+  <author email="10554718+Duvdivan@users.noreply.github.com">Duvdivan</author>
+  <license file="LICENSE">AGPL-3.0-only</license>
+  <url type="repository" branch="main">https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C</url>
+  <url type="bugtracker">https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C/issues</url>
+  <url type="readme">https://github.com/Mesh-Mix-S2C/Mesh-Mix-S2C/blob/main/README.md</url>
+  <icon>Resources/icons/MeshMixS2C.svg</icon>
+  <freecadmin>1.0.0</freecadmin>
+  <tag>mesh</tag>
+  <tag>stl</tag>
+  <tag>3mf</tag>
+  <tag>step</tag>
+  <tag>reverse engineering</tag>
+  <tag>3D printing</tag>
+
+  <content>
+    <workbench>
+      <name>Mesh Mix-S2C</name>
+      <description>Mesh to Curved Solid command, on a toolbar of its own and in the Tools menu of every workbench</description>
+      <subdirectory>./</subdirectory>
+      <icon>Resources/icons/MeshMixS2C.svg</icon>
+    </workbench>
+  </content>
+</package>

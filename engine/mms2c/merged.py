@@ -1,3 +1,71 @@
+# Modified 2026-12-30 (only where the user asks for it): pieces to be merged are joined in the mesh before the conversion, which kept them apart (_convert_joined), and tiny loose
+# pieces the user keeps are kept (_debris).
+# Modified 2026-12-30 (EFF_SEEDS_KEPT, standing on): what the segmentations' seeds came to is let go of as a conversion ends (convert_file).
+# Modified 2026-12-29 (events only): a part of a split project is told of as soon as it is finished, not when all are (_convert_parts).
+# Modified 2026-12-29 (words only): the unit chosen for a file is the one its reasons for a poor result are given in (_said_unit).
+# Modified 2026-12-29 (with DESIGN_THREAD_PLACED=1, standing on): a file whose front finds a thread goes to placed.py, which places it from its numbers; convert_file's last part is _convert_usual.
+# Modified 2026-12-30 (with EFF_TURNED_ASK=1, standing on): the line on a second segmentation says its seconds (_seeded_segmenter).
+# Modified 2026-12-29 (with DESIGN_THREAD_NAMES=1, which follows DESIGN_THREAD_PLACED): the front says each found thread's size and hands it on (opts.found_threads); --threads real|plain (threadnames.py).
+# Modified 2026-12-28 (DESIGN_RADIUS_REFUTED, standing on): a cylinder is not brought to the radius its copies share,
+# or to a round one, where its own corners refute that radius and state another (_motifs, _refuted).
+# Modified 2026-12-28 (DESIGN_TURNED_NO_FOLD, standing on): a shell in which a turned face came
+# out with a folded profile is segmented again without reading that face as turned (_seeded_stage).
+# Modified 2026-12-28 (DESIGN_STRADDLE_FILE, standing on): a flat that our features kept back from
+# the surface beside it is handed over as a face of its own (part_seeds, _flat_of).
+# Modified 2026-12-28 (the same output): _mended takes the corners as prepare read them, and doesn't read the file a second time.
+# Modified 2026-12-28 (with DESIGN_PLATE_FALLBACK=1, standing on): a 3MF that is converted without our front end is read
+# as its whole plate too, not as one copy of each part (convert_file).
+# Modified 2026-12-28 (with DESIGN_PARTS_MM=1, standing on): the parts of a split 3MF project are saved in mm, as the
+# whole plate is, whatever the Units setting (_convert_parts), and nobody is told to change Units for a 3MF (convert_file).
+# Modified 2026-12-28 (with DESIGN_SLICER_PARTS=1, standing on): the user is told what a slicer's project marks as no
+# material and so isn't in the file, the holes above all, whole or split into parts (front, _convert_parts).
+# Modified 2026-12-27 (with DESIGN_LOOSE_SAVED=1, standing on): an open surface lying loose beside a closed body, which
+# repair set aside unclosed, is handed on as an open body of its own with a name, and the user is told (_loose_bodies, _front); the volume test of _mended leaves it out.
+# Modified 2026-12-27 (with DESIGN_OTHER_EXACT=1, standing on): an OBJ, PLY or OFF file is handed on with its corners as
+# written, in doubles, not as a 32-bit STL (_convert_other).
+# Modified 2026-12-27 (with DESIGN_OPEN_CHOICE=1, standing on): on a file whose own surface doesn't close, the two mesh repairs are
+# compared by how much of the file's surface each kept, not by the volume, and the second repair's own words are passed on (_mended).
+# Modified 2026-12-27 (with DESIGN_PART_STEP=1, standing on): a split part takes the step reading of the written mesh it is made of,
+# else one made from its corners before this engine mends them (_step_by_object).
+# Modified 2026-12-26 (with DESIGN_LOOSE_FIRST=1, standing on): whether a freeform piece lies on the surface beside it is asked once our
+# surfaces are marked, and a yes ends that pass there (_seeded_segmenter, _segment).
+# Modified 2026-12-26 (with DESIGN_OFFRAMP=1): a part whose work won't be used is stopped at the finding and started again
+# with it, its mesh and features kept (restart.py): in its own run (convert_file, later), or, with parts in processes of their own, by another part's
+# finding (_parts_in_processes, RULES; each process has its own line). The parts' shared message queue is gone, with the switch on or off.
+# Modified 2026-12-26 (with DESIGN_PARTS_FRONTS_FIRST=1): every part of a split 3MF project has its features read first, then is built once (_read_first).
+# Modified 2026-12-26 (with DESIGN_PARTS_SMALL_FIRST=1): the parts of a split 3MF project are converted smallest first and reported in their own order (_work_order); each event of a part carries its number.
+# Modified 2026-12-26: the second mesh repair is asked for with file_corners (acts with DESIGN_SECOND_WELD=1, standing on).
+# Modified 2026-12-26 (with DESIGN_WALL_BODIES=1, standing on): edges of four triangles between closed bodies that touch
+# don't send a mesh to the second repair, which makes the bodies one (_mended, bodies.closed_apart).
+# Modified 2026-12-26 (with DESIGN_PART_EXACT=1, standing on): a part of a split project is handed on with its corners as
+# they are, in doubles (_write_exact), not as a float32 copy; and each part's case takes its own object's stated unit (data only, no switch).
+# Modified 2026-12-26 (data only): the unit a 3MF states goes with its objects to the case (_stated, _plate, _Route._book,
+# the split project's file case).
+# Modified 2026-12-25 (with DESIGN_GRID_STEP=1, standing on): each mesh element of a 3MF is read for its
+# step in its own numbers and carried through its placement, and every body takes the reading of the element it was cut from (_plate, _Route._book, _part_step).
+# Modified 2026-12-23 (the same conversion): run as `python -m mms2c.merged`, main() runs in the package's own
+# module, not in the second copy of this file Python makes as __main__. Its import-time work only reads switches into constants,
+# so the two copies agree; but the saved segment stage met __main__._seeded_stage, code it can't key as the package's, and never
+# saved (cause 1).
+# Modified 2026-12-22 (a development aid, nothing changes with MM_S2C_CACHE unset): with it set,
+# seeded_segmenter takes up a segmentation saved by an earlier run of the same input with the same everything, or saves its
+# own (stages.segment); its work moved unchanged to _seeded_stage.
+# Modified 2026-12-18 (the constants programme): JUDGE_FLOOR removed; standing through mms2c.STANDING (DESIGN_NO_JUDGE_FLOOR "1"), "0" puts the 0.02 mm floor back.
+# Modified 2026-12-15 (report-only): front books each part's "generator" reading after the fitted one (booking.generator:
+# read only on OpenSCAD files whose thread pass found threads).
+# Modified 2026-12-15 (report-only): front books each part's "fitted" reading after the features (booking.fitted,
+# identify/fitted.py) before it logs the case and leaves the trays.
+# Modified 2026-12-14 (report-only): _Route books the case of the file, of a 3MF plate's
+# objects and of each body (booking.py) and makes each body's tray; front logs the case and leaves the trays for MMM's
+# pipeline; a split project's parts are handed the file's and their object's cases. Nothing reads the trays yet.
+# Modified 2026-12-12 (a fixed number replaced; no switch, wording only): the repairs entry of a fallback to the second mesh repair says why (_why_second): both volume moves, or what ours left unclosed with its count.
+# Modified 2026-12-06 (with DESIGN_RIM_BRIDGED=1 and DESIGN_RIM_SIGFIG=1, off by default): a body analysed later takes the file's held witnesses (later); a split 3MF hands each part the parts' witnesses known so far and, at the end, converts again only a part whose picks the whole file's would change, saying why (_parts_in_turn, _part_process, _parts_in_processes, _bridged_again).
+# Modified 2026-12-06 (the floor step's second half): a 3MF plate's reading is its objects' writers, each read on its values as written and carried to where it is placed, the loosest of them (_plate_reading); a split project's parts each hold the file's reading and their float32 copy's, pinned, also in a process of their own.
+# Modified 2026-12-06 (the floor step): each file's writer reading (mmm/precision.set_file) is cleared at front's start and for a 3MF plate, read from an OBJ/PLY/OFF file's own values, and held through _convert_other's STL copy.
+# Modified 2026-12-04: front first refuses to run in a worker re-importing an unguarded script (faults.refuse_unguarded).
+# Modified 2026-12-03 (constants programme M1): the hand-over's flat test (_plane_if_flat, FLAT_MM and DESIGN_FLAT_PRECISION) is gone: with the front end's plane merge (DESIGN_FRONT_PRECISION, on) it turned no feature on the 251 gate and guard parts into a plane at the mesh's precision, and its fixed 2 microns only harmed features. _cylinder_if_straight's margin is the mesh's measured precision.
+# Modified 2026-12-01 (for DESIGN_LAND_LETOFF): _thread_flat marks its cylinder or cone as a thread's land
+# (thread_land), whose far points the build's fit check can let off as chords (cad._land_chords_let_off).
 # Modified 2026-11-26 (Profile Surfaces; with DESIGN_VERDICT_FACE=1): a result whose mesh repair moved the surface past fidelity.FACE_OFF_LIMIT to patch a self-crossing spot is marked poor (_mark_repair_moved).
 # Modified 2026-11-25 (design intent, Freeform Face agent; with DESIGN_CONE_CYLINDER=1): a straight-profiled feature whose cone a cylinder fits as well becomes that cylinder (_cylinder_if_straight).
 # Modified 2026-11-24 (adopted by the owner): EFF_P9 and EFF_LATER_POOL are on unless set to 0.
@@ -38,6 +106,8 @@ as in the app; and if our front end fails on a file that passed, MMM's own readi
 mending take over (front), with a warning saying so.
 """
 import collections
+import contextlib
+import copy
 import math
 from types import SimpleNamespace
 from mmm import faults
@@ -46,29 +116,34 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
 
-from . import build, convert, cracks, progress, workers
+from . import bodies as bodies_mod
+from . import booking, build, convert, cracks, placed, progress, restart, stages, threadnames, workers
 from . import features as F
 from mmm import cad as mcad
 from mmm import fitting as mfit
 from mmm import meshio as mio
 from mmm import pipeline as mpipe
-from mmm.report import NULL, Reporter
+from mmm import precision, threemf
+from mmm import seedkeep
+from mmm.report import NULL, Reporter, tell_engine
 
 # the app's Auto quality by triangle count (MMM desktop/mmm_app/settings.py)
 AUTO_QUALITY_STEPS = ((50_000, 0.9), (300_000, 0.8), (1_000_000, 0.7), (3_000_000, 0.6))
-FLAT_MM = 0.002          # mm: a surface whose points all lie this near one plane is that plane
 CONE_CYLINDER = __import__("os").environ.get("DESIGN_CONE_CYLINDER") == "1"   # design-intent switch: a cone a cylinder fits as well is that cylinder (_cylinder_if_straight)
-SPINDLE = 1.0   # a torus whose centre circle is no bigger than this times its tube stays ours
 JUDGE_FLOOR = 0.02         # mm: MMM's fit check inside the pipeline never tighter than this
                            # (its own is 5e-4 x the body's diagonal: 0.009 mm on the 20 mm
                            # tensioner, tighter than a printer or stl2curves' own fits, which
                            # made it 1,706 flat faces)
+# (the constants programme, a fixed-unit constant; DESIGN_NO_JUDGE_FLOOR=0 puts the 0.02 mm floor back)
+if __import__("os").environ.get("DESIGN_NO_JUDGE_FLOOR", "0") == "1":
+    JUDGE_FLOOR = 0.0
 ON_CORNERS_BAND = 4.0      # exact limits: with DESIGN_ROUND_ON_CORNERS, the corners within this of a surface state it
 # our smooth blends, freeform patches and pipes as seeds too (add_blends: on the cam and
 # tube MMM test models most of the front end's time); MM_S2C_FRONT_BLENDS=0 seeds with
@@ -76,6 +151,7 @@ ON_CORNERS_BAND = 4.0      # exact limits: with DESIGN_ROUND_ON_CORNERS, the cor
 # Measured 2026-10-25 (28-part sample, no rivals): without them 10,483 faces instead of
 # 7,934 (+32%; test13 106 -> 407, the hook 154 -> 316) for 5% less time: keep them
 FRONT_BLENDS = os.environ.get("MM_S2C_FRONT_BLENDS") != "0"
+WALL_BODIES = os.environ.get("DESIGN_WALL_BODIES") == "1"     # (2026-12-26, standing on) bodies.closed_apart, asked by _mended
 EFF_P9 = os.environ.get("EFF_P9", "1") == "1"   # (efficiency review P9) the repair tests before the feature analysis, which runs once
 # formats MMM's reader takes on its own (everything else is read as an STL, as before):
 # these go to MMM's pipeline without our front end
@@ -98,9 +174,13 @@ LATER_POOL = os.environ.get("EFF_LATER_POOL", "1") == "1"    # efficiency group 
 PARTS_AT_ONCE = os.environ.get("EFF_PARTS_AT_ONCE") == "1"   # efficiency group B: a split project's parts in processes of their own
 PARTS_PER_CORES = 4     # one part at a time for every so many cores (each part's conversion starts workers of its own)
 PARTS_MOST = 8          # parts converted at a time, at most
+LOOSE_FIRST = os.environ.get("DESIGN_LOOSE_FIRST") == "1"   # a freeform piece lying on the surface beside it joins it before the segmentation, not after a whole one (_seeded_segmenter)
+PARTS_FRONTS_FIRST = os.environ.get("DESIGN_PARTS_FRONTS_FIRST") == "1"   # every part's features read first, then each part finished once (_read_first)
+READ_SHARE = 0.3        # share of the progress given to that first reading (29-30% of the seconds on a project of 34 parts, 10% on one of 3)
+PARTS_SMALL_FIRST = os.environ.get("DESIGN_PARTS_SMALL_FIRST") == "1"   # a split project's parts converted smallest first (_work_order)
 # (what a part's result gives the project's)
 PART_KEYS = ("preset", "presets", "valid", "solids", "shells", "faces", "edges", "volume", "mesh_volume", "file_size",
-             "fidelity", "checked", "check_ok", "checks", "repaired")
+             "fidelity", "checked", "check_ok", "checks", "repaired", "route") + (("threads",) if threadnames.ON else ())
 # model units across (mm unless chosen otherwise) our front end works within: smaller,
 # its 1e-4 mm weld crushes the shape (a 2 mm sphere came out in 16 faces); larger, its
 # thread search's 0.02 mm bands run away (a 1e8 mm sphere asked for 303 GiB). A model
@@ -123,6 +203,9 @@ ON_SURFACE = 0.25       # share of MMM's tolerance the mesh's corners may stand 
 MOTIF_GROUP = 0.05      # mm: cylinders whose radii lie this close are one recurrent motif's copies (_motifs)
 MOTIF_ROUND = 0.05      # mm: round radii, on this grid, are tried first for a motif ...
 MOTIF_ROUND_NEAR = 0.01 # mm: ... when the motif's own value lies this close to one
+RADIUS_REFUTED = os.environ.get("DESIGN_RADIUS_REFUTED") == "1"  # (2026-12-28, standing on)... and not where the cylinder's own corners refute it (_refuted)
+REFUTED_PLACES = 6      # the places round the axis a cylinder's corners must stand in before they can refute a radius: a circle rests on three
+REFUTED_TWICE = 2.0     # a radius is refuted if it leaves the corners more than this many times as far off as their own does
 LOOSE_WINS = 0.5        # a way whose area off the design is at most this share of the other's wins that cluster
 ON_DESIGN = 0.002       # mm: a triangle whose corners are all this near its exact surface is on the design (see _off_design)
 ON_DESIGN_SIZE = 2e-5   # ... or this share of the mesh's size, for a big part's float32 noise
@@ -179,11 +262,12 @@ def quality(n):
 
 
 def _cylinder_if_straight(a, d, c0, k, feature, mesh):
-    """A cylinder, if it holds a straight-profiled feature's own points as well as its cone does, to FLAT_MM; else None
+    """A cylinder, if it holds a straight-profiled feature's own points as well as its cone does, to the mesh's measured
+    precision (precision.of_mesh(...).limit_e_or_scatter(), no fixed length); else None
     (DESIGN_CONE_CYLINDER=1). A cylinder fitted as a line of the radius along the axis keeps the noise of its fit in the
     slope: ABC 00003044's slot lips, r 0.762, reached the build as cones of slope 1e-11, their apexes 2e9 to 1.3e11 mm
-    away, which the STEP would have carried as CONICAL_SURFACEs with those numbers. As in _plane_if_flat, the simplest
-    surface that fits is the right one."""
+    away, which the STEP would have carried as CONICAL_SURFACEs with those numbers. The simplest surface that fits is the
+    right one."""
     facets = getattr(feature, "facets", None)
     if facets is None or not len(facets):
         return None
@@ -195,24 +279,25 @@ def _cylinder_if_straight(a, d, c0, k, feature, mesh):
     rho = np.linalg.norm(P - a - np.outer(h, d), axis=1)
     r = 0.5 * float(rho.max() + rho.min())
     cone_off = float(np.abs(rho - (c0 + k * h)).max())
-    if r <= 0 or float(np.abs(rho - r).max()) > cone_off + FLAT_MM:
+    # (the cylinder may miss the corners by the mesh's own measured precision more than the cone, not by a fixed length:
+    # "as well as" read at what the file can state)
+    slack = _flat_precision(mesh).limit_e_or_scatter()
+    if r <= 0 or float(np.abs(rho - r).max()) > cone_off + slack:
         return None
     return mfit.Cylinder(a, d, r)
 
 
-def _plane_if_flat(prim, feature, mesh):
-    """A plane, if a surface's own points lie on one. A flat ring whose triangles fan round it fits a cone: bevel_big's 440 mm2 base
-    was one of half-angle 0.014 degrees with its apex 340 km away, flat to 0.00001 mm, and a surface like that can't be built, so
-    it went to B-spline cells. Whatever found it, the simplest surface that fits is the right one."""
-    facets = getattr(feature, "facets", None)
-    if facets is None or not len(facets):
-        return prim
-    P = mesh.pts[np.unique(mesh.tris[np.concatenate([mesh.ftris[f] for f in facets])])]
-    if len(P) < 3:
-        return prim
-    c = P.mean(axis=0)
-    n = np.linalg.svd(P - c, full_matrices=False)[2][2]
-    return mfit.Plane(c, n) if float(np.abs((P - c) @ n).max()) <= FLAT_MM else prim
+def _flat_precision(mesh):
+    """The front end's mesh measured by precision.of_mesh on its own flat facets, kept on the mesh once worked out."""
+    got = getattr(mesh, "_precision", None)
+    if got is None:
+        from mmm import precision
+        got = precision.of_mesh(mesh.pts, mesh.tris, list(mesh.ftris), name="our mesh")
+        try:
+            mesh._precision = got
+        except AttributeError:
+            pass        # (a mesh that takes no attributes: measured again next time)
+    return got
 
 
 def mmm_surface(feature, mesh):
@@ -245,10 +330,13 @@ def mmm_surface(feature, mesh):
             if rc == 0:
                 prim = mfit.Sphere(centre, r)
                 prim.axis = np.asarray(d, float)    # (the axis it was found round: cad._straight_where_two_rows, patch 102)
-            elif rc > SPINDLE * r:
-                prim = mfit.Torus(centre, d, rc, r)
+            else:
+                # (a spindle, its centre circle inside its tube, stays ours: it can't be saved; a horn torus, R = r within what
+                # the file states, is MMM's like any torus: fitting.ring_radius, shared with every other spindle test)
+                ring = mfit.ring_radius(rc, r, _flat_precision(mesh).floor() if mfit.HORN_TORUS else 0.0)
+                if ring is not None:
+                    prim = mfit.Torus(centre, d, ring, r)
     if prim is not None:
-        prim = _plane_if_flat(prim, feature, mesh)
         prim.locked = True
         return prim
     geom = _occ_surface(feature, mesh)
@@ -280,6 +368,8 @@ def _thread_flat(m):
         # reaches zero)
         prim = mfit.Cone(a + (th.zref - rho / th.k) * d, d if th.k > 0 else -d, math.atan(abs(th.k)))
     prim.locked = True
+    prim.thread_land = True     # (cad._land_chords_let_off knows a land by it, under DESIGN_LAND_LETOFF)
+    prim.thread_unsure = getattr(th, "unsure", False)       # (placed.py's word on it, for threadkept.own)
     return prim
 
 
@@ -335,7 +425,7 @@ def _fit_surfaces(parts):
               if f.kind != "blend" and getattr(f.model, "kind", None) in ("freeform", "pipe", "extrusion")
               and getattr(f.model, "_surface", 0) is None]
     pool = workers.get() if len(models) > 1 else None
-    if pool is None:
+    if pool is None or not workers.same_numbers(pool):      # (2026-12-30: workers that round otherwise were taken without asking)
         return
     tmp = tempfile.mkdtemp(prefix="s2c_surfaces_")
     try:
@@ -488,17 +578,19 @@ def _shells_of(pts, tris):
     return out
 
 
-def bodies_from(parts, groups, pts, pieces_of=None):
+def bodies_from(parts, groups, pts, pieces_of=None, tiny=False, left=None):
     """MMM bodies from our prepared parts, each with, for its shells, the locked regions
     our features give each (_Body.seeds). pieces_of: each part's pieces (_shells_of), if
-    made already (route)."""
+    made already (route). tiny: the user keeps tiny loose pieces (_debris); left: a list given gets the pieces dropped."""
     bodies = []
     biggest = max(_area(pts, g) for g in groups)
     for gi, ((mesh, features, _), g) in enumerate(zip(parts, groups)):
         pieces = pieces_of[gi] if pieces_of is not None else _shells_of(pts, g)
         seeds = part_seeds(mesh, features, pts, g, pieces)
         made = _nest([p[0] for p in pieces], seeds)
-        made = [b for b in made if not _debris(b.shells[0], biggest)]
+        if left is not None:
+            left += [b.shells[0] for b in made if _debris(b.shells[0], biggest, tiny)]
+        made = [b for b in made if not _debris(b.shells[0], biggest, tiny)]
         for b in made:
             # (our own build of this part is a candidate for the body only when the
             # part is that one body)
@@ -527,7 +619,42 @@ def part_seeds(mesh, features, pts, g, pieces):
         tids = kept[np.concatenate([mesh.ftris[f] for f in feature.facets])]
         for i in np.unique(where[tids, 0]):
             seeds[i].append((surf, where[tids[where[tids, 0] == i], 1]))
+    held = {int(f) for feature in features for f in feature.facets}
+    for f in mesh.__dict__.get("kept_flats", ()):
+        # (DESIGN_STRADDLE_FILE, a flat facet beside a surface of ours whose corners the file states off it. Left open, it is grown over
+        # by that surface at the loose tolerance before anything asks what it is)
+        surf = None if f in held else _flat_of(mesh, f)
+        if surf is not None:
+            tids = kept[np.asarray(mesh.ftris[f])]
+            i = int(where[tids[0], 0])
+            seeds[i].append((surf, where[tids[where[tids, 0] == i], 1]))
     return seeds
+
+
+def _flat_of(mesh, f):
+    """One of our flat facets as a plane drawn as such, if the mesh states it (features._drawn_flat); or None."""
+    got = F._drawn_flat(mesh, f)
+    if got is None:
+        return None
+    surf = mfit.Plane(*got)
+    surf.on_design = max(mcad.ON_PLANE, mcad.ON_PLANE_SIZE * float(np.linalg.norm(np.ptp(mesh.pts, axis=0))))
+    return surf
+
+
+def _loose_bodies(pts, loose, biggest, tiny=False, left=None):
+    """(DESIGN_LOOSE_SAVED) The loose open surfaces repair set aside (repair.loose: their triangles on pts and
+    the piece of each), each as an MMM body of one open shell, which the pipeline saves as a surface beside the solids. A bit
+    MMM's reader would drop as debris is dropped here too (_debris; biggest: the largest body's area)."""
+    out = []
+    for q in np.unique(loose["piece"]):
+        for shell, _ in _shells_of(pts, loose["tris"][loose["piece"] == q]):
+            if _debris(shell, biggest, tiny):
+                if left is not None:
+                    left.append(shell)
+            else:
+                shell.loose = True      # (smooth.convert_body_smooth closes any other open shell before fitting it)
+                out.append([shell])
+    return out
 
 
 def _area(pts, tris):
@@ -535,15 +662,17 @@ def _area(pts, tris):
     return float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
 
 
-def _debris(shell, biggest):
+def _debris(shell, biggest, tiny=False):
     """A loose piece MMM's reader drops (meshcheck.prepare_part): flat (no volume to
     speak of), or tiny beside the biggest piece. Rak N-USB has one of 12 triangles that
-    no method could build, and its faceted copy cost faces (the biggest always stays)."""
+    no method could build, and its faceted copy cost faces (the biggest always stays).
+    tiny: the user keeps tiny pieces ("Remove tiny floating pieces" is off): then size is no reason to drop one, and only what
+    encloses nothing, so that no solid can be made of it, still goes."""
     a = _area(shell.V, shell.F)
     if a >= biggest:
         return False
     flat = shell.closed and abs(shell.volume) < 1e-9 * max(a, 1e-30) ** 1.5
-    return (len(shell.F) < 4 and a < 0.01 * biggest) or flat or a < 5e-5 * biggest
+    return (len(shell.F) < 4 and a < 0.01 * biggest) or flat or not tiny and a < 5e-5 * biggest
 
 
 def _nest(shells, seeds):
@@ -590,8 +719,31 @@ def _nest(shells, seeds):
 
 
 def seeded_segmenter(shell, seeds, tol, quality, report=NULL):
-    """_seeded_segmenter, then each recurrent radius brought to one value (_motifs)."""
+    """_seeded_segmenter, then each recurrent radius brought to one value (_motifs): _seeded_stage. With
+    MM_S2C_CACHE set, a segmentation an earlier run of the same input saved is taken up when everything it depends
+    on is the same, and this one is saved for the next (stages.segment): changes to the build alone are then tried
+    without segmenting again."""
+    if stages.FOLDER:
+        return stages.segment(_seeded_stage, shell, seeds, tol, (quality,), report)
+    return _seeded_stage(shell, seeds, tol, (quality,), report)
+
+
+def _seeded_stage(shell, seeds, tol, more, report=NULL):
+    """seeded_segmenter's work, in the form stages.segment calls (more: (quality))."""
+    quality, = more
     seg = _seeded_segmenter(shell, seeds, tol, quality, report)
+    if mcad._TURNED_NO_FOLD:
+        # (a turned face whose profile folds. Asked of the finished segmentation, and made again whole with that face not read as
+        # turned, so the file is what it would be without that one reading. One of 66 files has such a face; the others are not touched)
+        folded = []
+        for _ in range(UNFOLD_TRIES):
+            found = seg.folded_turned()
+            if not found:
+                break
+            folded += found
+            report.log(f"{len(found)} turned face(s), {sum(len(f) for f in found)} triangles, had a profile that goes back on itself: the "
+                       f"surfaces are looked for again without reading them as turned")
+            seg = _seeded_segmenter(shell, seeds, tol, quality, report, no_turn=folded)
     _motifs(seg, report)
     if os.environ.get("DESIGN_TIERS") == "1" and os.environ.get("DESIGN_ROUND_RADII", "1") == "1":
         _round_radii(seg, report)
@@ -687,7 +839,7 @@ def _round_radii(seg, report=NULL):
     return moved
 
 
-def _seeded_segmenter(shell, seeds, tol, quality, report=NULL):
+def _seeded_segmenter(shell, seeds, tol, quality, report=NULL, no_turn=()):
     """MMM's Segmenter for one shell, seeded with our features (_segment), checked where
     they are unsure against MMM's own segmentation (on demand).
 
@@ -708,14 +860,22 @@ def _seeded_segmenter(shell, seeds, tol, quality, report=NULL):
     one smooth area can hold both a slot's plane only MMM finds and a blended corner only we
     have whole (a Raspberry Pi case's whole inside was one area, won whole by MMM, which
     shredded the corners)."""
-    held = _Held(report)
-    A = _segment(shell, seeds, tol, quality, held)
-    joined = _loose_onto_exact(A, seeds)
+    held, early = _Held(report), [None]
+
+    def ask(seg):
+        early[0] = _loose_onto_exact(seg, seeds)
+        return early[0] is not None
+    # (DESIGN_LOOSE_FIRST: which pieces lie on the surface beside them is asked as soon as the pass has marked our surfaces
+    # that the corners state, and if any does, the pass ends there: it was finished before, 1,288 s on 26 parts, only to be
+    # made again. On the parts tried the answer there is the one after the whole pass; where it is no, that one is still
+    # asked, as before)
+    A = _segment(shell, seeds, tol, quality, held, no_turn=no_turn, ask=ask if LOOSE_FIRST else None)
+    joined = early[0] if early[0] is not None else _loose_onto_exact(A, seeds)
     if joined is not None:
         seeds, n = joined
         report.log(f"{n} freeform piece(s) found lie exactly on the surface beside them, so they join it")
         held = _Held(report)
-        A = _segment(shell, seeds, tol, quality, held)
+        A = _segment(shell, seeds, tol, quality, held, no_turn=no_turn)
     comp = _smooth_areas(A)
     where = [int(np.bincount(comp[np.asarray(f, dtype=np.int64)]).argmax()) for _, f in seeds]
     count, unsure, loose, false = {}, set(), set(), set()
@@ -779,7 +939,9 @@ def _seeded_segmenter(shell, seeds, tol, quality, report=NULL):
     if B_LOG or (B_WHEN >= 2 and B_DRY > 0):
         # (each triangle's compared area, or -1: the second segmentation's claim counts its seeds by area)
         claim = (np.where(np.isin(comp, sorted(areas)), comp, -1), B_DRY if B_WHEN >= 2 else 0, B_LOG)
-    B = _segment(shell, seeds_b, tol, quality, held_b, claim=claim)
+    t_b = time.perf_counter()
+    B = _segment(shell, seeds_b, tol, quality, held_b, no_turn=no_turn, claim=claim)
+    t_b = time.perf_counter() - t_b
     cluster, compared = _clusters(A, B, comp, areas)
     off_a, off_b = _off_design(A), _off_design(B)
     theirs = np.zeros(int(cluster.max()) + 1, dtype=bool)
@@ -789,7 +951,9 @@ def _seeded_segmenter(shell, seeds, tol, quality, report=NULL):
     won = int(theirs.sum())
     report.log(f"In {len(areas)} smooth area(s) the first surfaces found were unsure, so a second segmentation was "
                f"tried there as well: of {len(compared)} groups of surfaces, the second was kept in {won}, "
-               f"the first in {len(compared) - won}")
+               f"the first in {len(compared) - won}"
+               # (its own lines are dropped where it wins only some groups: 338 s of a nut's 416 went by with no line naming them)
+               + (f"; it took {t_b:.1f} s" if os.environ.get("EFF_TURNED_ASK") == "1" else ""))
     if not won:
         held.replay()
         return A
@@ -849,13 +1013,17 @@ def _motifs(seg, report=NULL):
     reference: copying the values of our locked surfaces pulled the knob's exact 0.3 mm surfaces to
     0.298. On the designers' own parts, the share of our cylinders at a radius the designer used
     went 69 -> 77% (x-end-idler), 57 -> 64% (el-box cover), 49 -> 83% (knob), with faces and
-    closeness to the mesh unchanged."""
+    closeness to the mesh unchanged.
+
+    (DESIGN_RADIUS_REFUTED) A radius the cylinder's own corners refute is not laid on it (_refuted). The lengths above
+    are in the file's unit and accept's tolerance is a share of the part's size, so on ABC 00006562 nine cylinders
+    drawn at 0.4 pi (1.256637), each with 26 corners within 0.57 of the file's limit, were saved at 1.25, 24 limits off."""
     regs = seg.regions
     cyl = [r for r in regs if r.kind == "cylinder"]
     if len(cyl) < 2:
         return 0
     radii = np.array([float(r.prim.r) for r in cyl])
-    moved = 0
+    moved = kept = 0
     for r in cyl:
         if mcad._locked(r.prim):
             continue
@@ -872,12 +1040,16 @@ def _motifs(seg, report=NULL):
         own_ok = None
         faces = np.asarray(r.faces, dtype=np.int64)
         P = None
+        refused = False
         for v in tries:
             if abs(v - own) < 1e-9:
                 break
             if P is None:
                 P = seg.region_points(faces, True)[0]
             new = mfit.Cylinder(_axis_at_radius(P, r.prim.d, r.prim.a, v), r.prim.d, v)
+            if RADIUS_REFUTED and _refuted(r.prim, new, P, seg._turned_limit()):
+                refused = True
+                continue
             if exact is not None:
                 new.exact = exact       # (so the test below asks its corners at the exact limit)
                 if own_ok is None:
@@ -889,10 +1061,30 @@ def _motifs(seg, report=NULL):
                 r.prim = new
                 moved += 1
                 break
+        kept += refused
     if moved:
         report.log(f"{moved} cylinder(s) brought to the radius their copies share (a designer's recurring "
                    "hole, boss or fillet size)")
+    if kept:
+        report.log(f"{kept} cylinder(s) not brought to a round or shared radius near theirs: the mesh's own corners "
+                   "say it is another")
     return moved
+
+
+def _refuted(own, new, P, lim):
+    """Whether the corners P of a cylinder refute the radius of `new` and state that of `own` (one axis direction): all
+    lie within lim (the file's precision, 8 floors) of own, one lies past it from new, and more than REFUTED_TWICE times
+    as far as the worst does from own. A right radius leaves its corners within about a floor, so neither rounding (0.5
+    against 0.500011: 1.06 limits and 0.99) nor a short arc, on which the axis takes up a change of radius, refutes one.
+    Corners in fewer than REFUTED_PLACES places round the axis (a hole's two rims are one) say nothing: any three
+    places have a circle of their own."""
+    at_own = float(own.distance(P).max())
+    if at_own > lim or float(new.distance(P).max()) <= max(lim, REFUTED_TWICE * at_own):
+        return False
+    u, v = mfit.perp_basis(own.d)
+    turn = np.sort(np.arctan2((P - own.a) @ v, (P - own.a) @ u)) * float(own.r)
+    gaps = np.diff(np.append(turn, turn[0] + 2 * np.pi * float(own.r)))
+    return int((gaps > 2 * lim).sum()) >= REFUTED_PLACES
 
 
 def _axis_at_radius(P, d, a0, r, iters=8):
@@ -1167,11 +1359,14 @@ def _accuracy(body):
     return float(np.array(off)[order][int(np.searchsorted(run, ACCURATE_SHARE * run[-1]))])
 
 
-def _segment(shell, seeds, tol, quality, report=NULL, claim=None):
+def _segment(shell, seeds, tol, quality, report=NULL, claim=None, ask=None, no_turn=()):
     """MMM's Segmenter for one shell, our regions in first (locked, grown into the
-    neighbouring triangles that fit them by MMM's own test), then MMM's run over the rest."""
+    neighbouring triangles that fit them by MMM's own test), then MMM's run over the rest.
+    ask: a question put to the segmenter once it has marked our surfaces; a yes ends the pass there.
+    no_turn: triangles of faces not to be read as turned (Segmenter._not_turned)."""
     seg = mcad.Segmenter(shell.V, shell.F, shell.topo, tol, report)
     seg.detail = quality
+    seg.no_turn = list(no_turn)
     # (no seeds on known axes here: our features hold those surfaces already, and the extra
     # hypotheses cost Solar Panel Bracket Large its CAD faces; see mmm/cad.py, b13 note)
     seg.known_axes = False
@@ -1191,7 +1386,9 @@ def _segment(shell, seeds, tol, quality, report=NULL, claim=None):
             reg.faces = np.concatenate([reg.faces, new])
     if claim is not None:
         seg.claim_dry = dict(area=claim[0], most=claim[1], log=claim[2], dry={}, seen={}, stopped=set(), left=0)
+    seg.ask_first = ask
     seg.run()
+    seg.ask_first = None
     return seg
 
 
@@ -1201,6 +1398,11 @@ def _segment(shell, seeds, tol, quality, report=NULL, claim=None):
 
 
 ACCURATE_SHARE = 0.75   # of a body's curved area, in surfaces whose corners lie this close: the mesh's accuracy (_accuracy)
+OPEN_CHOICE = os.environ.get("DESIGN_OPEN_CHOICE") == "1"   # _mended on a file that states no volume (_states_volume, _surface_off)
+PLATE_FALLBACK = os.environ.get("DESIGN_PLATE_FALLBACK") == "1"   # (2026-12-28, standing on) convert_file
+PARTS_MM = os.environ.get("DESIGN_PARTS_MM") == "1"   # (2026-12-28, standing on) _convert_parts
+OTHER_EXACT = os.environ.get("DESIGN_OTHER_EXACT") == "1"   # _convert_other hands the file's own numbers on
+UNFOLD_TRIES = 3    # times a shell is segmented again because a turned face came out folded (_seeded_stage)
 WRECKED = 0.02      # our repair moving the enclosed volume more than this share: try MMM's
 
 
@@ -1223,14 +1425,52 @@ class _Route:
     pieces[k]: part k's pieces (_shells_of), made here and kept for bodies_from; want[k]:
     whether part k is looked at."""
 
-    def __init__(self, opts, report):
-        self.opts, self.report = opts, report
+    def __init__(self, opts, report, path=None):
+        self.opts, self.report, self.path = opts, report, path
         self.pieces = self.want = None
+        self.file_case = self.trays = None
+        self.seconds = 0.0
+        self.labels = None      # (each body's part label, set by convert.prepare before the call: a 3MF plate's object)
 
     def __call__(self, pts, groups):
         self.pieces = [_shells_of(pts, g) for g in groups]
         self.want = self._choose(pts, groups)
+        self._book(pts, groups, self.labels)
         return self.want
+
+    def _book(self, pts, groups, labels):
+        """Report-only: the file's case, its objects' (a 3MF plate's, by each body's part label, or
+        the one a split part was handed) and each body's, and each body's tray (booking.py). A booking that fails
+        leaves the engine as adopted, and says so."""
+        t0 = time.perf_counter()
+        try:
+            file = booking.file_case(self.path, precision.file_writer(),
+                                     [w for o in _PLATE_OBJECTS[0] or [] for w in o[4]])
+            obj = booking.handed_object()
+            if obj is not None:
+                parents = [obj] * len(groups)
+            elif labels is not None and _PLATE_OBJECTS[0]:
+                made, parents = {}, []
+                for lab in labels:
+                    o = next((o for o in _PLATE_OBJECTS[0] if lab is not None and o[1] <= lab < o[2]), None)
+                    if o is None:
+                        parents.append(file)
+                        continue
+                    if o[0] not in made:
+                        made[o[0]] = booking.object_case(file, o[0], o[3], o[4])
+                    parents.append(made[o[0]])
+            else:
+                parents = [file] * len(groups)
+            cases = booking.body_cases(parents, pts, groups)
+            if precision.GRID_STEP:
+                cases = [booking.written_step(c, precision.part_reading(lab)) for c, lab in
+                         zip(cases, labels if labels is not None else [None] * len(cases))]
+            self.file_case, self.trays = booking.with_content(file, cases), booking.trays(cases)
+            self.seconds = round(time.perf_counter() - t0, 3)
+        except Exception as e:
+            faults.caught(e)
+            self.file_case = self.trays = None
+            self.report.log(f"The file's case couldn't be booked ({type(e).__name__}): converted as adopted")
 
     def _choose(self, pts, groups):
         preset = self.opts.preset
@@ -1246,10 +1486,10 @@ class _Route:
             made = _nest([p[0] for p in pieces], [[] for _ in pieces])
             kinds = []
             for b in made:
-                if _debris(b.shells[0], biggest):
+                if _debris(b.shells[0], biggest, not self.opts.remove_debris):
                     continue
                 P = np.vstack([s.V for s in b.shells])
-                tol = self.opts.tolerance or mpipe.auto_tolerance(float(np.linalg.norm(P.max(0) - P.min(0))), "cad",
+                tol = self.opts.tolerance or mpipe.auto_tolerance(max(float(np.linalg.norm(P.max(0) - P.min(0))), self.opts.whole_size), "cad",
                                                                   self.opts.quality)
                 kinds.append(mpipe.choose_preset_body(b.shells, tol, self.opts.quality, NULL)[0])
             cad = "cad" in kinds or not kinds
@@ -1267,23 +1507,218 @@ def _plate(path):
     """A 3MF project as (points, triangles, part of each triangle): every object its build
     prints, placed and scaled as printed (read3mf), each object's parts numbered apart so
     prepare() mends and builds each on its own (a part's pieces can overlap)."""
-    objects = convert.read_3mf(path)
+    _PLATE_LEFT[0] = collections.Counter()
+    objects, raws = convert.read_3mf(path, with_raw=True, left=_PLATE_LEFT[0])
     if not objects:
         raise mio.MeshError("This 3MF project has nothing to print in it, so there's no shape to convert.")
+    # (how the file wrote its numbers: each object's values as written, carried to where they are placed; the plate takes
+    # the loosest, one floor per file)
+    per_object = []
+    steps = []
+    precision.set_file(_plate_reading(objects, raws, per_object, steps))
+    of_part = {}
     pts, tris, part, start, label = [], [], [], 0, 0
-    for _, P, T, L in objects:
+    _PLATE_OBJECTS[0] = []
+    told = _COPY_OF[0][1] if _COPY_OF[0] is not None and _COPY_OF[0][0] == str(path) else None
+    for k, ((name, P, T, L), (_, w), elems, own) in enumerate(zip(objects, per_object, steps, raws)):
+        of_part.update({label + i: r for i, (r, _) in enumerate(elems)})     # (read3mf numbers an object's parts by its elements)
+        stated = _stated(own)
+        if told is not None:
+            w, stated = told[k]
+            of_part.update({label + i: w.step if w is not None else None for i in range(len(elems))})
         pts.append(P)
         tris.append(T + start)
         part.append(np.asarray(L) + label)
         start += len(P)
-        label += int(np.max(L)) + 1 if len(L) else 1
+        top = label + (int(np.max(L)) + 1 if len(L) else 1)
+        _PLATE_OBJECTS[0].append((name, label, top, w, stated))    # (each object's part labels, its reading,
+        #                                                                  the unit it states)
+        label = top
+    if precision.GRID_STEP:
+        precision.set_parts(of_part)
     return np.vstack(pts), np.vstack(tris), np.concatenate(part)
+
+
+_PLATE_LEFT = [None]        # what of it is no material (threemf.tell_left_out), for front to tell
+_JOINED_MESH = [None]       # (_convert_joined) our copy of a file whose pieces were joined: (its path, its bodies as they were joined)
+_COPY_OF = [None]           # (_convert_joined) our copy of the user's plate: (its path, [how the user's file wrote each object, the units it states])
+_PLATE_OBJECTS = [None]     # the plate being converted: [(object name, first part label, past its last, its writer, its stated units)]
+
+
+def _stated(elems):
+    """The unit each mesh element of a 3MF object states, as written (read3mf.Written; None: none), for booking.stated_unit."""
+    return [getattr(raw, "stated", None) for raw, _, _ in elems]
+
+
+def _plate_reading(objects, raws, per_object=None, steps=None, own=None):
+    """A 3MF plate's writer reading: each object's mesh elements read on their values as written (precision.read_writer)
+    and carried to where they are placed (precision.placed: the unit and the composed transform), the loosest of them
+    (precision.loosest), each named. None when no element has values to read. per_object: a list given is filled with
+    each object's own (name, reading), in order. steps: likewise with (DESIGN_GRID_STEP) each of its elements' step reading as
+    placed, and that element's placed corners (for a split part, which is known only by where its corners are). own: a dict given is
+    filled with (DESIGN_PART_STEP) each written mesh's step reading in its own numbers, by where it is written (Written.at)."""
+    named = []
+    for (name, *_), elems in zip(objects, raws):
+        mine = []
+        each = []
+        for raw, unit, M in elems:
+            tris, at, raw = getattr(raw, "tris", None), getattr(raw, "at", None), np.asarray(raw)
+            r = raw[np.isfinite(raw).all(axis=1)]
+            # (its triangles only where every row is kept: they number the rows)
+            w = (precision.read_file(r, "object", name, tris if len(r) == len(raw) else None)
+                 if len(r) else None)    # (each object's tray: the print reading)
+            if own is not None and at is not None:
+                own[at] = w.step if w is not None else None
+            if w is not None:
+                w = precision.placed(w, unit, M, float(np.abs(r).max()))
+                mine.append((name, w))
+            each.append((w.step if w is not None else None, None if not precision.GRID_STEP else
+                         (np.c_[raw * unit, np.ones(len(raw))] @ np.asarray(M, float))[:, :3]))
+        if steps is not None:
+            steps.append(each)
+        named += mine
+        if per_object is not None:
+            per_object.append((name, precision.loosest(mine)))
+    return precision.loosest(named)
+
+
+PART_CORNERS = 200      # corners of a split part looked for among the objects' own, at most (a cost bound)
+
+
+def _part_step(steps, V):
+    """(DESIGN_GRID_STEP) The step reading of the 3MF elements a split part was cut from: those whose placed corners hold its
+    own (an even seeded sample of them), each to a few float32 spacings. None where a corner is found in none (a part
+    the app's layout moved, a mended corner: then the part is read by itself), or where its elements' readings differ."""
+    from scipy.spatial import cKDTree
+    from mmm import gridstep
+    if len(V) > PART_CORNERS:
+        V = V[np.sort(np.random.default_rng(0).choice(len(V), PART_CORNERS, replace=False))]
+    near = 4.0 * float(np.spacing(np.float32(np.abs(V).max()))) if len(V) else 0.0
+    left, mine = np.ones(len(V), bool), []
+    for r, P in (e for elems in steps for e in elems):
+        if not left.any() or not len(P):
+            continue
+        hit = np.zeros(len(V), bool)
+        hit[left] = cKDTree(P).query(V[left])[0] <= near
+        if hit.any():
+            mine.append(r)
+            left &= ~hit
+    return None if left.any() else gridstep.same(mine)
+
+
+PART_STEP = os.environ.get("DESIGN_PART_STEP") == "1"      # (2026-12-27, standing on) _step_by_object
+
+
+def _step_by_object(V, F, made_of, own):
+    """(DESIGN_PART_STEP) A split part's step reading: that of the written mesh it is made of, which the split
+    reader names (threemf.Part.made_of), carried through the placement the part is made with. _part_step looks for the part's
+    corners at the object's place on the plate, where the split layout has moved the part away from: it found none, the
+    reading was dropped, and the part was read from its own mended corners, every one of which must lie on the step. Four
+    corners that mending added to one part of 11,043 took its step of 0.0013 away, and its limit fell from 0.00225 to 1e-5.
+    Where the part has no single reading of an object (none of them has one, or joined ones differ), the part's corners as
+    they are cut, before this engine mends them, are read (own, as precision.step_of marks it). None: neither says anything."""
+    from mmm import gridstep
+    r = gridstep.same([gridstep.placed(own.get(m[0]), m[1], m[2]) if m is not None else None for m in made_of or []])
+    if r is None:
+        r = gridstep.read(V, F)
+        r = dict(r, own=True) if r is not None else None
+    return r
+
+
+def _part_reading(file_reading, V, steps=None, exact=False, F=None, made_of=None, own=None):
+    """A split part's reading: the file's (its 3MF's objects, _plate_reading) and its float32 copy's, written at its
+    placed coordinates (_write_stl), whose spacing at its largest coordinate is a second rounding; the looser of each.
+    exact: handed on as it is (_write_exact), so the file's reading alone; without one, the float32 copy's still stands in.
+    F, made_of, own: (DESIGN_PART_STEP) its triangles, the written meshes it is made of, and their step readings."""
+    top = float(np.abs(V[np.isfinite(V).all(axis=1)]).max()) if len(V) else 0.0
+    copy = precision.Writer("a float32 copy at its placed coordinates", False, True, 0.0, 0.0, None,
+                            float(np.spacing(np.float32(top))))
+    if file_reading is None:
+        return copy
+    out = precision.loosest([("the file", file_reading)] + ([] if exact else [("its float32 copy", copy)]),
+                            file_reading.kind if exact else None)     # (exact: a copy of the reading, since its step is set below)
+    if precision.GRID_STEP:
+        # (the reading of the object it was cut from, not of the whole project)
+        out.step = _step_by_object(V, F, made_of, own) if PART_STEP and own is not None else _part_step(steps, V)
+        if out.measured is not None:
+            out.measured.step = out.step
+    return out
+
+
+def _states_volume(tris):
+    """Whether these triangles enclose a volume at all: every edge is run as often one way as the other. With a hole, or a
+    triangle turned round, the signed sum over them changes when the part is moved, so it is no volume of the part."""
+    e = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]).astype(np.int64)
+    e = e[e[:, 0] != e[:, 1]]
+    if not len(e):
+        return False
+    n = int(e.max()) + 1
+    key = e.min(axis=1) * n + e.max(axis=1)
+    _, k = np.unique(key, return_inverse=True)
+    return not np.bincount(k.reshape(-1), weights=np.where(e[:, 0] < e[:, 1], 1.0, -1.0)).any()
+
+
+def _surface_off(pts0, tris0, pts, tris, walls=()):
+    """How far the file's surface stands from a mended mesh: (mean over the file's area, in file units; the share of that area
+    farther off than the file can state). A triangle whose three corners are still a triangle of the mended mesh is not
+    asked. The others are measured at four points inside, to the nearest triangle, exactly (fidelity.Surface).
+    walls: triangles (k, 3, 3) our repair took out because two walls lie on each other: they are not lost, so they count as
+    there. Distances only, so the answer is the same wherever the part lies and however it is turned."""
+    from mmm import fidelity as _fid
+    T0, T = pts0[tris0], pts[tris]
+    if len(walls):
+        T = np.concatenate([T, *walls])
+    area = np.linalg.norm(np.cross(T0[:, 1] - T0[:, 0], T0[:, 2] - T0[:, 0]), axis=1) / 2
+    total = float(area.sum())
+    if not total or not len(T):
+        return 0.0, 0.0
+    _, c = np.unique(np.concatenate([T0, T]).reshape(-1, 3), axis=0, return_inverse=True)
+    c = np.sort(c.reshape(-1, 3), axis=1).astype(np.int64)
+    n = int(c.max()) + 1
+    _, k = np.unique(c[:, 0] * n + c[:, 1], return_inverse=True)       # (two steps: three corner numbers don't fit one int64)
+    key = k.reshape(-1).astype(np.int64) * n + c[:, 2]
+    ask = np.nonzero(~np.isin(key[:len(T0)], key[len(T0):]) & (area > 0))[0]
+    if not len(ask):
+        return 0.0, 0.0
+    inside = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]], float)
+    inside /= inside.sum(axis=1, keepdims=True)
+    P = np.einsum("pc,tcx->tpx", inside, T0[ask]).reshape(-1, 3)
+    V, F_ = np.unique(T.reshape(-1, 3), axis=0, return_inverse=True)
+    # (the search's own first guess needs a sample spacing: a mean triangle's side; the answer doesn't hang on it)
+    d = _fid.Surface(V, F_.reshape(-1, 3), (total / len(T)) ** 0.5, np.random.default_rng(0)).nearest(P)[0].reshape(-1, len(inside))
+    from mmm import precision as _prec
+    step = _prec.of_mesh(pts0, tris0, [], name="the file's surface").floor()
+    return float((d.mean(axis=1) * area[ask]).sum()) / total, float(((d > _prec.J_FLOORS * step).mean(axis=1) * area[ask]).sum()) / total
+
+
+def _second_words(info):
+    """What the second repair says it mended, in its own words (its mesh check's "fixed" lines), or ""."""
+    return _mended_words((getattr(info, "mesh_check", None) or {}).get("issues", []))
+
+
+def _mended_words(issues):
+    said = [i for i in issues if i.get("status") == "fixed"]
+    return "; ".join(f"{i['problem']}: {i['result'][:1].lower()}{i['result'][1:].rstrip('.')}" for i in said)
+
+
+def _why_second(mine, theirs, raw, info, unclosed):
+    """Why _mended took the second repair's mesh, in the words the card's repairs entry carries: the volume our repair
+    moved and the second's, both as shares of the file's, or what our repair left unclosed, as its own count. (It said
+    "the first moved the volume too far" for every fallback, 2026-12-12.)"""
+    left = [s for s in info.get("mesh_left") or [] if "three or more" in s or "open edge" in s] if unclosed else []
+    if abs(mine - raw) > WRECKED * raw:
+        why = (f"the first moved the enclosed volume {100 * (mine - raw) / raw:+.1f}%, "
+               f"the second {100 * (theirs - raw) / raw:+.1f}%")
+        return why + ("; the first also left " + " and ".join(left) if left else "")
+    return "the first left " + " and ".join(left) if left else "the first couldn't close the mesh"
 
 
 def _mended(path, opts, report, route=None):
     """Our prepared parts, on our mended mesh, or on MMM's where ours moved the enclosed
     volume by more than WRECKED and MMM's moved it less (a cap of thin walls: ours split
     4,825 of its 5,196 triangles away as slivers, -19% volume; MMM's kept it whole).
+    With DESIGN_OPEN_CHOICE, a file whose own surface doesn't close states no volume, so there the two are compared by how
+    far each left the file's surface, on average over its area, against the file's own rounding step (_surface_off).
     Returns (parts, info, part)."""
     plate = str(path).lower().endswith(PLATE_FORMATS)
     source = _plate(path) if plate else path
@@ -1295,7 +1730,12 @@ def _mended(path, opts, report, route=None):
         info = meshed.info
     else:
         parts, info, part = convert.prepare(source, 0.01, blends=FRONT_BLENDS, analyze=route)
-    pts0, tris0 = (source[0], source[1]) if plate else convert.load_stl(path)
+    if plate:
+        pts0, tris0 = source[0], source[1]
+    else:
+        pts0, tris0 = (meshed.read if EFF_P9 else None) or convert.load_stl(path)       # (read a moment ago, by prepare; where the mesh came from a cache, not)
+        if EFF_P9:
+            meshed.read = None
     if not plate and any("three or more" in s for s in info.get("mesh_left") or []):
         # (edges of three or more triangles our repair couldn't remove: no solid closes there.
         # On a mesh finer than the weld grid they can be the grid's doing; read with only its
@@ -1312,7 +1752,12 @@ def _mended(path, opts, report, route=None):
             info2["triangles"] = info["triangles"]
             info = info2
             pts0, tris0 = exact
-    raw = abs(_signed_volume(pts0, tris0))
+    # (DESIGN_LOOSE_SAVED: the loose open surfaces repair set aside are in none of our bodies; an open piece encloses
+    # nothing, so its share of the file's sum, as the file faces it, is taken out before the two are compared)
+    loose = info.get("loose")
+    raw = abs(_signed_volume(pts0, tris0) - (loose["volume"] if loose else 0.0))
+    by_surface = OPEN_CHOICE and not _states_volume(np.asarray(tris0))      # (the file states no volume to compare with)
+    gone = info.pop("repair_walls", ())      # (the walls our repair took out on purpose, for _surface_off alone)
     if EFF_P9:
         # (the same sum as below: each body's Mesh holds these points and its triangles as split)
         mine = abs(sum(_signed_volume(meshed.pts, g) for g in meshed.groups))
@@ -1324,14 +1769,60 @@ def _mended(path, opts, report, route=None):
     # with the volume unmoved. A file touching itself along a seam, like the drybox axle's thread
     # joined at its root radius (2,209 such edges), keeps its volume through our repair and still
     # came out as open surfaces, where MMM's separates the touching corners and closes it)
-    unclosed = not plate and any("three or more" in s or "open edge" in s for s in info.get("mesh_left") or [])
-    if not raw or (abs(mine - raw) <= WRECKED * raw and not unclosed):
+    joined = _JOINED_MESH[0][1] if _JOINED_MESH[0] is not None and _JOINED_MESH[0][0] == str(path) else None
+    unclosed = (not plate or joined is not None) and any("three or more" in s or "open edge" in s for s in info.get("mesh_left") or [])
+    if unclosed and WALL_BODIES and EFF_P9 and not any("open edge" in s for s in info["mesh_left"]) \
+            and bodies_mod.closed_apart(meshed.pts, meshed.groups):
+        # (DESIGN_WALL_BODIES: those edges lie between closed bodies that touch, two triangles of each. The second repair would make
+        # the bodies one. Nor are they told as something left unmended: _prepare_rest hands this same info on)
+        report.log("Bodies in this file touch each other. Each is closed by itself, so they stay separate parts")
+        info["mesh_left"] = [s for s in info["mesh_left"] if "three or more" not in s]
+        unclosed = False
+    if by_surface:
+        # (ours is asked about only where it left the file's surface: farther off, on average over the whole file, than the
+        # file's own rounding step. No share to choose: below that step nobody can tell the two apart)
+        bodies_ = [(meshed.pts, g) for g in meshed.groups] if EFF_P9 else [(p[0].pts, p[0].body_tris) for p in parts]
+        if loose and bodies_:
+            # (DESIGN_LOOSE_SAVED: the loose open surfaces repair set aside are not lost either: they are saved as they are)
+            gone = list(gone) + [bodies_[0][0][loose["tris"]]]
+        our_off = _surface_off(pts0, tris0, bodies_[0][0], np.concatenate([g for _, g in bodies_]), gone) if bodies_ else (np.inf, 1.0)
+        bar = precision.of_mesh(pts0, tris0, [], name="the file's surface").floor()
+        if info.get("simplified"):
+            bar += info["simplified"][2]        # (ours was thinned out after the repair, which may move its surface this far)
+        if our_off[0] <= bar and not unclosed:
+            return ours()
+    elif not raw or (abs(mine - raw) <= WRECKED * raw and not unclosed):
         return ours()
-    theirs_bodies, _ = mio.load_and_prepare(path, repair=opts.repair, remove_debris=opts.remove_debris, report=NULL,
-                                            **({"layout": "plate"} if plate else {}))
+    if loose:
+        # (the second repair reads the file itself, loose surfaces and all, and would close them)
+        report.log("The second mesh repair isn't tried on this file: it would close the loose open surfaces that were set aside")
+        return ours()
+    # (a joined copy is that repair's own mesh. Where it touches itself, corners of equal value are kept apart by their numbers alone, and a file has none:
+    # read from it, a mount closed at 188 such corners had 189 edges of three triangles and more, and neither repair closed it again)
+    theirs_bodies, theirs_info = (joined, None) if joined is not None else \
+        mio.load_and_prepare(path, repair=opts.repair, remove_debris=opts.remove_debris, report=NULL,
+                             file_corners=True, **({"layout": "plate"} if plate else {}))
     shells = [s for b in theirs_bodies for s in b]
     theirs = abs(sum(s.volume for s in shells))
-    if abs(mine - raw) > WRECKED * raw:
+    if by_surface:
+        n_ = np.cumsum([0] + [len(s.V) for s in shells])
+        their_off = _surface_off(pts0, tris0, np.vstack([s.V for s in shells]), np.vstack([s.F + o for s, o in zip(shells, n_)]), gone) \
+            if shells else (np.inf, 1.0)
+        # (it must close the mesh, and keep the file's surface better by more than the file can state; where ours didn't
+        # close, it need only keep it as well)
+        if not shells or not all(s.closed for s in shells) or their_off[0] > our_off[0] + (bar if unclosed else -bar):
+            return ours()
+        left = [s for s in info.get("mesh_left") or [] if "three or more" in s or "open edge" in s] if unclosed else []
+        lost = f"the first lost {100 * our_off[1]:.1f}% of the file's surface, the second {100 * their_off[1]:.1f}%"
+        if not left:
+            why = lost
+        elif their_off[0] < our_off[0] - bar:
+            why = lost + "; the first also left " + " and ".join(left)
+        else:
+            why = "the first left " + " and ".join(left) + ", the second closed the mesh"
+        report.log(f"This file's surface doesn't close by itself. Of the two mesh repairs, {why}: the second repair's mesh is used, "
+                   "with features found on it")
+    elif abs(mine - raw) > WRECKED * raw:
         if abs(theirs - raw) >= abs(mine - raw):
             return ours()
         report.log(f"The first mesh repair moved the enclosed volume {100 * (mine - raw) / raw:+.1f}%, the second "
@@ -1339,12 +1830,18 @@ def _mended(path, opts, report, route=None):
     else:
         if not all(s.closed for s in shells) or abs(theirs - raw) > WRECKED * raw:
             return ours()
-        report.log("The first mesh repair couldn't close this mesh (it touches itself), the second did: "
+        report.log("The joined mesh touches itself, and is used as it was joined" if joined is not None else
+                   "The first mesh repair couldn't close this mesh (it touches itself), the second did: "
                    "the second repair's mesh is used, with features found on it")
     offsets = np.cumsum([0] + [len(s.V) for s in shells])
     pts = np.vstack([s.V for s in shells])
     tris = np.vstack([s.F + o for s, o in zip(shells, offsets)])
-    repairs = ["the second mesh repair (the first moved the volume too far)"]
+    repairs = [f"the second mesh repair ({why})"] if by_surface else \
+        [f"the second mesh repair ({_why_second(mine, theirs, raw, info, unclosed)})"]
+    if joined is not None:
+        repairs = []        # (what was mended was mended before it was joined: opts.mended_before)
+    if OPEN_CHOICE and _second_words(theirs_info):
+        repairs.append(_second_words(theirs_info))      # (what it closed, removed or turned; its report was thrown away)
     # (closed, but the file's own shapes may still lie apart by a hairline crack, whose walls
     # would be built as faces inside the part: the axle's solid held 42% of its area so, took 18
     # minutes against 2, and Fusion refused half the cuts on it)
@@ -1366,13 +1863,26 @@ def front(path, opts, report):
     If our stages fail on the file (which passed the entrance, so MMM's reader takes it),
     MMM's own reading, mending and segmentation convert it instead, and the user is told.
     A mesh our repair leaves nothing of is refused (_NothingLeft)."""
+    faults.refuse_unguarded()        # (a worker re-importing a script without the __main__ guard stops here)
+    # (no writer reading carried over from the last file: the loader reads this one's, precision.set_file)
+    precision.set_file(None)
+    _PLATE_OBJECTS[0] = _PLATE_LEFT[0] = None
+    booking.taken()
+    reading = stages.AHEAD[0] is not None and stages.AHEAD[0].reading     # (the first of two rounds: _read_first)
     try:
-        return _front(path, opts, report)
-    except (MemoryError, _NothingLeft):
+        got = _front(path, opts, report)
+        if reading:
+            raise stages.Halt       # (a front that found nothing to stop at: its part is converted in the second round)
+        if _PLATE_LEFT[0]:
+            threemf.tell_left_out(report, _PLATE_LEFT[0])       # (only now: where our stages fail, MMM's reader tells it)
+        return got
+    except (MemoryError, _NothingLeft, _NotClosed):
         raise
     except Exception as e:
         faults.caught(e)
         workers.stop()
+        if reading:
+            raise stages.Halt from e    # (it fails again in the second round, which tells the user and goes on without it)
         report.warn(f"Feature finding failed on this file ({type(e).__name__}: {e}), so it is converted without it, "
                     "with the other mesh repair and surface fitting.")
         bodies, info = mio.load_and_prepare(path, repair=opts.repair, remove_debris=opts.remove_debris, report=report,
@@ -1387,17 +1897,46 @@ class _NothingLeft(mio.MeshError):
     its own and was still at it after 5 minutes, to save 3,000 loose flat faces."""
 
 
+class _NotClosed(Exception):
+    """The joined copy of a file (_convert_joined) was closed when it was written and isn't any more once our own repair has read it."""
+
+
+def _mesh_check(info, opts):
+    """The result's mesh_check, from what prepare() says of its mending (info), and what was mended before it (opts.mended_before)."""
+    from mmm import fidelity as _fid
+    check = {"status": "ok", "issues": [], "repairs": opts.mended_before + info.get("repairs", [])}
+    if _fid.VERDICT_FACE and info.get("repair_moved"):
+        # (DESIGN_VERDICT_FACE: how far repair's speck patches moved the surface, the worst and where; the judge measures
+        # the mended mesh and can't see it, so the verdict is marked from this: _mark_repair_moved)
+        d, at = max(info["repair_moved"], key=lambda x: x[0])
+        check["repair_moved"] = {"distance": round(float(d), 4), "at": [round(x, 3) for x in at]}
+    return check
+
+
+def _say_repairs(info, report):
+    report.log("Mesh repair: " + ("; ".join(info["repairs"]) if info.get("repairs") else "nothing to mend"))
+
+
+def _soup_reading(T):
+    """The writer reading of a file's triangles, three rows of T each (an OBJ's, a PLY's, an OFF's)."""
+    ok = np.isfinite(T).all(axis=1)
+    return precision.read_file(T[ok], tris=np.arange(len(T)).reshape(-1, 3) if ok.all() else None)
+
+
 def _front(path, opts, report):
     if str(path).lower().endswith(OTHER_FORMATS):
-        # (OBJ, PLY and OFF: MMM's own reader and segmentation, for now)
+        # (OBJ, PLY and OFF: MMM's own reader and segmentation, for now; how the file wrote its numbers is read from
+        # them first, as features.load_stl does for an STL)
+        T = mio.read_any(str(path)).reshape(-1, 3)
+        precision.set_file(_soup_reading(T))
         bodies, info = mio.load_and_prepare(path, repair=opts.repair, remove_debris=opts.remove_debris,
                                             report=report, layout=opts.layout, merge=opts.merge_overlaps,
                                             touching=opts.touching_parts)
         return bodies, info, {}
     # (most of this stage is looking for features, not mending: a grid of 2,100 small walls, its mesh
     # needing no mending at all, stayed here 19 minutes with nothing to show, and looked stuck)
-    report.stage("Reading the mesh and finding its features (stl2curves)", 0.0, 0.3)
-    route = _Route(opts, report)
+    report.stage("Reading the mesh and finding its features", 0.0, 0.3)
+    route = _Route(opts, report, path)
     convert.features_mod.KIND_QUALITY = opts.quality      # (DESIGN_SOURCE_CHECK: the tolerance mesh_kind judges by)
     progress.listen(report.log)
     try:
@@ -1408,9 +1947,10 @@ def _front(path, opts, report):
     if any(g is None for g in groups):
         raise RuntimeError("prepare() didn't keep each body's triangles")
     pts = parts[0][0].pts
-    report.stage("Handing the features over", 0.3, 0.35)
+    report.stage("Getting the surfaces ready", 0.3, 0.35)
     _fit_surfaces(parts)
-    ours = bodies_from(parts, groups, pts, route.pieces)
+    tiny, left = not opts.remove_debris, []
+    ours = bodies_from(parts, groups, pts, route.pieces, tiny, left)
     bodies = [b.shells for b in ours]
     if not bodies:
         raise _NothingLeft(f"Nothing is left of this mesh once its loose bits are removed: its {info['triangles']:,} "
@@ -1428,14 +1968,10 @@ def _front(path, opts, report):
     minfo.part_names = ["part"]
     minfo.part_triangles = [info["triangles"]]
     minfo.body_part = [0] * len(bodies)
-    minfo.mesh_check = {"status": "ok", "issues": [], "repairs": info.get("repairs", [])}
-    from mmm import fidelity as _fid
-    if _fid.VERDICT_FACE and info.get("repair_moved"):
-        # (DESIGN_VERDICT_FACE: how far repair's speck patches moved the surface, the worst and where; the judge measures
-        # the mended mesh and can't see it, so the verdict is marked from this: _mark_repair_moved)
-        d, at = max(info["repair_moved"], key=lambda x: x[0])
-        minfo.mesh_check["repair_moved"] = {"distance": round(float(d), 4), "at": [round(x, 3) for x in at]}
+    minfo.mesh_check = _mesh_check(info, opts)
     n_open = sum(1 for b in bodies if not all(s.closed for s in b))
+    if opts.open_before is not None and n_open > opts.open_before:
+        raise _NotClosed("the joined mesh doesn't close up")
     if n_open:
         # (as MMM's mesh check says it: a sheet or a single triangle came back "valid" with
         # no word that the file holds a surface, not a solid)
@@ -1458,7 +1994,46 @@ def _front(path, opts, report):
         minfo.mesh_check["status"] = "problems"
         report.warn(f"{_plural(n_flat, 'piece')} of this mesh enclose{'s' if n_flat == 1 else ''} no volume (flat, "
                     "or paper-thin), so the result is not a real solid.")
-    report.log("Mesh repair: " + ("; ".join(info["repairs"]) if info.get("repairs") else "nothing to mend"))
+    extra = _loose_bodies(pts, info["loose"], max(_area(pts, g) for g in groups), tiny, left) if info.get("loose") else []
+    if tiny and left:
+        from mmm.meshcheck import _plural
+        report.warn(f"{_plural(len(left), 'tiny loose piece')} of this mesh enclose{'s' if len(left) == 1 else ''} no volume, so no solid can be made of "
+                    + ("it and it was" if len(left) == 1 else "them and they were") + " left out, although tiny pieces are kept.")
+    if extra:
+        # (DESIGN_LOOSE_SAVED; the user is told. Added after
+        #  the model's size is taken, so the solids are converted as if the loose surfaces were not in the file)
+        from mmm.meshcheck import _issue, _plural
+        one = len(extra) == 1
+        names = [f"Loose surface {i + 1}" for i in range(len(extra))]
+        bodies = bodies + extra
+        minfo.shells += len(extra)
+        minfo.open_shells += len(extra)
+        minfo.bodies = len(bodies)
+        minfo.body_names = [None] * len(ours) + names
+        minfo.body_part = [0] * len(bodies)
+        minfo.loose_bodies = list(range(len(ours), len(bodies)))     # (for the check of the saved file: pipeline.convert)
+        minfo.mesh_check["issues"].append(_issue(
+            "loose_surface", len(extra), "note", f"{_plural(len(extra), 'open surface')} lie{'s' if one else ''} loose beside "
+            "the solid and enclose" + ("s" if one else "") + " nothing", "Saved beside the solid as open surfaces, not closed."))
+        report.warn(f"This file holds {_plural(len(extra), 'open surface')} beside its solid: "
+                    + ("a surface that encloses" if one else "surfaces that enclose") + " nothing, such as a construction face. "
+                    + ("It was" if one else "They were") + " not closed into " + ("a solid" if one else "solids") + " of "
+                    + ("its" if one else "their") + " own, and " + ("is" if one else "are") + " saved next to the solid as "
+                    + (f"the open surface '{names[0]}'." if one else f"the open surfaces '{names[0]}' to '{names[-1]}'."))
+    if threadnames.ON:
+        opts.found_threads = threadnames.of_features(parts, opts.unit)
+        threadnames.say(opts.found_threads, report)
+    _say_repairs(info, report)
+    if route.trays is not None and len(route.trays) == len(groups):
+        # (report-only: the case and the carts, one line for the file and one for each body that reads
+        # differently; each MMM body is converted working from its part's tray. 2026-12-15: each part's "fitted" reading
+        # is booked first, now that the features are made (booking.fitted, report-only: it only ever rules "remeshed" out))
+        route.trays = [booking.fitted(t, mesh, features) for t, (mesh, features, _) in zip(route.trays, parts)]
+        # (2026-12-15: and the "generator" reading, a costly one: only on OpenSCAD files where the thread pass found threads)
+        route.trays = [booking.generator(t, mesh, features) for t, (mesh, features, _) in zip(route.trays, parts)]
+        for line in booking.lines(route.file_case, route.trays):
+            report.log(line)
+        booking.left([route.trays[b.part] for b in ours], booking.record(route.file_case, route.trays, route.seconds))
 
     for b in ours:
         acc = _accuracy(b)
@@ -1497,8 +2072,29 @@ def _front(path, opts, report):
                 if len(g) >= convert.WORKERS_FROM:
                     workers.start(len(g))
                 try:
-                    mesh, features, t = convert._analyze_body(pts, g, 0, 1)
-                    convert.snap(mesh, features, None)
+                    ahead = stages.AHEAD[0] if restart.ON else None
+                    kept = ahead.load("features", pts, g, "late") if ahead is not None else None
+                    if kept is not None:
+                        (mesh, features, t), found = kept
+                        faults.put_back(found)
+                    else:
+                        mesh, features, t = convert._analyze_body(pts, g, 0, 1)
+                        if ahead is not None:
+                            ahead.save("features", ((mesh, features, t), faults.collected()), pts, g, "late", meshes=[mesh])
+                    held = info.get("rim_evidence")
+                    if held and convert.features_mod._bridging(None) and not restart.ON:
+                        # (DESIGN_RIM_BRIDGED: the other bodies are built by now, so this one's witnesses can't count
+                        # for them; it takes theirs)
+                        report.log("Exact rims: this body's radii are weighed with the other bodies' (bridged units); "
+                                   "its own come too late to count for them")
+                    convert.snap(mesh, features, None, evidence=held, label=f"body {gi + 1}")
+                    if restart.ON:
+                        # (DESIGN_OFFRAMP: what this body says may change radii the part's other bodies, or other parts,
+                        # were already built with)
+                        restart.tell("units", list(convert.features_mod._bridge_seen))
+                        late = convert.features_mod.bridge_late()
+                        if late is not None:
+                            restart.leave(late[0], level="part", evidence=late[1])
                     if FRONT_BLENDS:
                         features = convert.add_blends(mesh, features)
                 finally:
@@ -1575,57 +2171,246 @@ def _write_stl(path, V, F):
         fh.write(rec.tobytes())
 
 
+def _write_exact(path, V, F, head=mio.EXACT_HEAD):
+    """(DESIGN_PART_EXACT) A split part's own copy with its corners as they are (meshio.EXACT_HEAD, read by meshio.read_stl).
+    An STL holds float32 numbers, whose spacing grows with the distance from the origin: a 30 mm part standing 480 mm out moved
+    by 16 times its file's precision, which the whole plate's conversion does not do.
+    head: mio.COPY_HEAD for an OBJ, PLY or OFF file's own triangles, whose corners are still to be joined (_convert_other)."""
+    with open(path, "wb") as fh:
+        fh.write(head)
+        fh.write(np.uint32(len(F)).tobytes())
+        fh.write(np.asarray(V[F], dtype="<f8").tobytes())
+
+
 class _PartReporter(Reporter):
     """The reporter for one part of a 3MF project split into parts (_convert_parts): its
     stages and progress go to the parent's, squeezed into the part's share [lo, hi] and
     named after the part; its result is kept, not sent (the parent sends a "part" event)."""
+    engine_told = True      # (by the project's)
 
-    def __init__(self, parent, lo, hi, name):
+    def __init__(self, parent, lo, hi, name, part=None, reading=None):
+        """part: the part's number from 0, put on each of its events as "of_part" where the parts aren't converted in
+        their own order (_work_order), or in two rounds (_read_first), since the progress then no longer tells whose event
+        it is. reading: in the first of two rounds, which part this is and of how many, in words, for the stages' text; the
+        warnings of that round are dropped, as the second, which reads the same mesh, gives them all."""
         super().__init__(parent.json_mode, parent.quiet, parent.stream)
         self.t0, self.parent, self.lo, self.hi, self.name, self.res = parent.t0, parent, lo, hi, name, None
+        self.part, self.reading = part, reading
 
     def _emit(self, obj):
         if obj.get("event") == "result":
             self.res = obj
             return
+        if self.reading and obj.get("event") == "warning":
+            return
         if "progress" in obj:
             obj["progress"] = self.lo + (self.hi - self.lo) * obj["progress"]
         if obj.get("event") == "stage":
-            obj["stage"] = f"{self.name}: {obj['stage']}"
+            obj["stage"] = f"{self.name}: " + (f"reading the features of every part first ({self.reading})" if self.reading
+                                               else obj["stage"])
+        if self.part is not None:
+            obj["of_part"] = self.part
         Reporter._emit(self.parent, obj)
 
 
-def _parts_in_turn(jobs, quality_, preset, report):
+def _work_order(jobs):
+    """DESIGN_PARTS_SMALL_FIRST (2026-12-26)
+: the parts of a split project
+    in the order they are converted in, fewest triangles first, equals in their own order. A part learns the file's units
+    from the parts done before it (DESIGN_RIM_BRIDGED), and one that learns them too late is converted twice
+    (_bridged_again): on a practice project two parts of 288 triangles knew after 8 s what the big part was told after 500.
+    Only the order of the work changes: each part keeps its name, its number and its file, and is reported in its own
+    place. The shares of the progress go by the order of the work, so that the bar never runs back, and each part's events
+    then carry its number (_PartReporter). Off: the jobs as they came, untouched."""
+    if not PARTS_SMALL_FIRST:
+        return jobs
+    work = sorted(jobs, key=lambda job: (job.triangles, job.p))
+    shares = [(job.lo, job.hi) for job in jobs]
+    for job, (lo, hi) in zip(work, shares):
+        job.lo, job.hi, job.tell = lo, hi, job.p
+    return work
+
+
+def _units_said(known, report, every=False):
+    """The line for the user, once, before the next part starts: the parts done so far show that the file was drawn in
+    another unit (features.bridge_shown), and the parts to come are read with that in mind (every: every part has been
+    read, and none is built yet). True if it was said."""
+    got = convert.features_mod.bridge_shown(known)
+    if got is None:
+        return False
+    unit, values = got
+    report.log(f"This file has radii that come out round in {unit} ({values}), so every part is built with {unit} in mind"
+               if every else
+               f"The parts done so far have radii that come out round in {unit} ({values}), so the parts still to come "
+               f"are read with {unit} in mind")
+    return True
+
+
+def _one_part(src, dest, quality_, rep, preset, sub, ahead):
+    """convert_file for one part of a split project. ahead: None, or (the part's folder, reading), in one of two rounds
+    (_read_first): in the first the answer is only {"_rims_read": the part's evidence of the file's units}, in the second
+    what the first saved is taken up."""
+    if ahead is None:
+        return convert_file(src, dest, quality_, rep, preset=preset, base=sub) or rep.res or {}
+    it = stages.AHEAD[0] = stages.Ahead(*ahead, keep=restart.ON)
+    try:
+        got = convert_file(src, dest, quality_, rep, preset=preset, base=sub) or rep.res or {}
+        return {} if it.reading else got
+    except stages.Halt:
+        return {"_rims_read": it.rows}
+    finally:
+        stages.AHEAD[0] = None
+
+
+def _read_first(jobs, at_once, quality_, preset, report, tmp):
+    """DESIGN_PARTS_FRONTS_FIRST (2026-12-26): the first of two rounds
+    over a split project's parts. A part whose radii read otherwise once the whole file is known was converted twice,
+    whole, though all that decides it is read before any face is built: on a practice project 510 to 600 s thrown away.
+    Here each part is mended, its features are found and its rims read, and what was found is kept on disk
+    (stages.Ahead, in the project's temporary folder); then each part is handed every other part's evidence, and the second
+    round, the caller's, takes up what was kept and builds each part once. A part whose first round fails, or finds
+    nothing to read, is simply converted whole in the second, and any failure told there. _bridged_again still looks at
+    the end: a body whose features are only looked for late (front's later) has not been read here.
+    One part's state at a time is in memory, as before."""
+    n = len(jobs)
+    lo0 = min(job.lo for job in jobs)
+    whole = [(job.lo, job.hi) for job in jobs]
+    report.log(f"The features of all {n} parts are read first, so that each part is built once, knowing the units of the "
+               "whole file")
+    for k, job in enumerate(jobs):
+        job.lo, job.hi = (lo0 + READ_SHARE * (x - lo0) for x in whole[k])
+        job.tell, job.reading = job.p, f"{k + 1} of {n}"
+        job.ahead = (os.path.join(tmp, f"ahead{job.p + 1}"), True)
+        job.bridge = []
+    outcomes = list(_parts_in_processes(jobs, at_once, quality_, preset, report, forward=False) if at_once > 1 else
+                    _parts_in_turn(jobs, quality_, preset, report, forward=False))
+    rows = {job.p: [(lab, r) for lab, r, _, _ in _part_labels(job, [(lab, r, None, None) for lab, r in
+                                                                    (got or {}).get("_rims_read") or []])]
+            for job, (got, _, _) in zip(jobs, outcomes)}
+    first = lo0 + READ_SHARE * (1.0 - lo0)
+    for k, job in enumerate(jobs):
+        job.lo, job.hi = (first + (1.0 - READ_SHARE) * (x - lo0) for x in whole[k])
+        job.reading, job.ahead, job.rims = None, (job.ahead[0], False), rows[job.p]
+        job.bridge = [e for q in sorted(rows) if q != job.p for e in rows[q]]
+    _units_said([e for q in sorted(rows) for e in rows[q]], report, every=True)
+
+
+def _part_reporter(report, job):
+    return _PartReporter(report, job.lo, job.hi, job.name, getattr(job, "tell", None), getattr(job, "reading", None))
+
+
+def _parts_in_turn(jobs, quality_, preset, report, forward=True, known=None):
     """The parts of a split project converted one after another in this process: for each, in order, (result,
-    seconds, None), or (None, 0, the exception) for a part that couldn't be converted."""
+    seconds, None), or (None, 0, the exception) for a part that couldn't be converted.
+    DESIGN_RIM_BRIDGED (the flag, 12-06): with forward, each part is handed the evidence of the parts converted
+    before it (known: from parts converted elsewhere first), else its job.bridge as set (_bridged_again); what its
+    bodies decided is kept on the job (job.seen) for the re-pick at the end."""
+    bridging = convert.features_mod._bridging(None)
+    known = list(known or [])
+    said = not (bridging and forward and PARTS_SMALL_FIRST)
     for job in jobs:
-        rep = _PartReporter(report, job.lo, job.hi, job.name)
+        said = said or _units_said(known, report)
+        rep = _part_reporter(report, job)
         t_part = time.time()
+        precision.set_file(getattr(job, "writer", None), pin=True)    # (held through the copy's loading)
+        booking.hand(getattr(job, "cases", None))
+        if bridging:
+            if forward:
+                job.bridge = list(known)
+            convert.features_mod.bridge_hand(getattr(job, "bridge", None) or [])
+        seen = []
         try:
-            got = convert_file(job.src, job.dest, quality_, rep, preset=preset, base=job.sub) or rep.res or {}
+            got = _one_part(job.src, job.dest, quality_, rep, preset, job.sub, getattr(job, "ahead", None))
         except Exception as e:
             faults.caught(e)
             yield None, 0.0, e
             continue
+        finally:
+            precision.set_file(None, pin=False)
+            booking.hand(None)
+            if bridging:
+                seen = convert.features_mod.bridge_take()
+                convert.features_mod.bridge_hand(None)
+                if restart.ON and seen:     # (they count should the part fail too, as in processes)
+                    job.rims = [(lab, rows) for lab, rows, _, _ in _part_labels(job, seen)]
+        if bridging:
+            job.seen = _part_labels(job, seen)
+            known.extend((lab, rows) for lab, rows, _, _ in job.seen)
         yield got, round(time.time() - t_part, 2), None
 
 
-def _parts_at_once(jobs):
+def _part_labels(job, seen):
+    """A part's bodies' entries (features.bridge_take) labelled by the part, for the file's log lines."""
+    return [(f"part {job.p + 1}" + (f" {lab}" if lab else ""), rows, own, final) for lab, rows, own, final in seen or []]
+
+
+def _bridged_again(jobs, outcomes, quality_, preset, report):
+    """DESIGN_RIM_BRIDGED, the end of the flag on a split 3MF: every part's picks weighed again with the whole
+    file's evidence (every part's bodies), in the parent, as arithmetic (features.bridge_changes). A part handed only
+    some of it (the parts before it, or those done first when parts run in processes) whose targets the rest would
+    change is converted again with all of it, and the log says so and why. So every part ends with the picks the
+    whole file's evidence gives, whatever order the parts were converted in: the same files in turn or in processes;
+    only the number of parts converted again can differ. Returns the outcomes with the new ones in place."""
+    fm = convert.features_mod
+    # (a part that couldn't be built after its rims were read, _read_first, still says what they are: the others were
+    # built with it, and leaving it out here would undo that: as in _rows_known)
+    full = [(job.p, e[0], e[1]) for job in jobs for e in getattr(job, "seen", None) or getattr(job, "rims", None) or []]
+    if not full:
+        return outcomes
+    redo = []
+    for i, (job, (got, seconds, e)) in enumerate(zip(jobs, outcomes)):
+        if e is not None or not getattr(job, "seen", None):
+            continue
+        changed, why = fm.bridge_changes(job.seen, [(lab, rows) for _, lab, rows in full])
+        if not changed:
+            continue
+        job.bridge = [(lab, rows) for q, lab, rows in full if q != job.p]
+        for name, labels in sorted(why.items()):
+            parts = sorted({" ".join(lab.split(" ")[:2]) for lab in labels} - {f"part {job.p + 1}"},
+                           key=lambda s: int(s.split(" ")[1]))
+            unit = "inches" if name.startswith("inches") else "mm"
+            report.log(f"Part {job.p + 1} (“{job.name}”) is converted again: "
+                       f"{', '.join(parts[:-1]) + ' and ' + parts[-1] if len(parts) > 1 else parts[0] if parts else 'its other parts'} "
+                       f"show this file's radii in {unit}")
+        redo.append(i)
+    if not redo:
+        return outcomes
+    again = list(_parts_in_turn([jobs[i] for i in redo], quality_, preset, report, forward=False))
+    out = list(outcomes)
+    for i, o in zip(redo, again):
+        out[i] = o
+    report.log(f"Bridged units: {len(redo)} of {len(jobs)} parts converted again with the whole file's evidence")
+    return out
+
+
+def _parts_at_once(jobs, share=1):
     """How many parts of a split project to convert at a time: one for every PARTS_PER_CORES cores, and no more
     than the free memory takes (each its own process with at least one worker, at workers.py's measures for the
-    biggest part)."""
-    n = max(1, min(len(jobs), PARTS_MOST, (os.cpu_count() or 2) // PARTS_PER_CORES))
+    biggest part). share: how many engines are at work, this one among them (workers.others): each counts on its share alone."""
+    n = max(1, min(len(jobs), PARTS_MOST, (os.cpu_count() or 2) // (PARTS_PER_CORES * share)))
     free = workers._free_memory()
     if free is not None and jobs:
         big = max(job.triangles for job in jobs)
         each = (workers.MAIN_KB + workers.WORKER_KB) * 2**10 * big + 2 * workers.WORKER_MB * 2**20
-        n = max(1, min(n, int(workers.MEMORY_SHARE * free // each)))
+        n = max(1, min(n, int(workers.MEMORY_SHARE / share * free // each)))
     return n
+
+
+class _Line:
+    """A part's process's own line to the process that started it, for any of its threads."""
+
+    def __init__(self, conn):
+        self.conn, self.lock = conn, threading.Lock()
+
+    def put(self, what):
+        with self.lock:
+            self.conn.send(what)
 
 
 class _QueueReporter(Reporter):
     """The reporter of a part converted in a process of its own: its events go to the process that started it,
     which reports them as the part's (_PartReporter); its result is kept."""
+    engine_told = True      # (by the project's)
 
     def __init__(self, queue, index, json_mode, quiet):
         super().__init__(json_mode, quiet)
@@ -1638,26 +2423,38 @@ class _QueueReporter(Reporter):
         self.queue.put((self.index, "event", obj))
 
 
-def _part_process(queue, index, src, dest, quality_, preset, sub, json_mode, quiet, at_once, numbers):
+def _part_process(queue, index, src, dest, quality_, preset, sub, json_mode, quiet, at_once, numbers, writer=None,
+                  bridge=None, cases=None, ahead=None):
     """In a process of its own: one part of a split project converted (_parts_in_processes). The last thing it
     sends is ("done", (result, seconds)) or ("failed", (the exception's type, its message, faults.kind of it));
     or ("other numbers", None), having done nothing, when this process's linear algebra doesn't give the bits the
     starting process's does (another BLAS kernel, workers.numbers): its file would differ in the last digits."""
     workers._watch_parent()
+    queue = _Line(queue)
+    restart.TOLD[0] = lambda kind, value: queue.put((index, "told", (kind, value)))
     if workers.numbers() != numbers:
         queue.put((index, "other numbers", None))
         return
     faults.own_run()
+    workers.part_of_another = True
     # (its share of the cores and of the memory: the other parts' processes start workers too)
     workers.WORKERS = max(1, workers.WORKERS // at_once)
     workers.MEMORY_SHARE = workers.MEMORY_SHARE / at_once
     rep = _QueueReporter(queue, index, json_mode, quiet)
     t_part = time.time()
     last = None
+    precision.set_file(writer, pin=True)    # (the part's reading, from the starting process: _part_reading)
+    booking.hand(cases)                      # (its file's and object's cases)
+    bridging = convert.features_mod._bridging(None)
+    if bridging:
+        convert.features_mod.bridge_hand(bridge or [])    # (DESIGN_RIM_BRIDGED: the parts done before it started)
     try:
         try:
-            got = convert_file(src, dest, quality_, rep, preset=preset, base=sub) or rep.res or {}
-            last = ("done", ({k: got.get(k) for k in PART_KEYS}, round(time.time() - t_part, 2)))
+            got = _one_part(src, dest, quality_, rep, preset, sub, ahead)
+            kept = {k: got.get(k) for k in PART_KEYS + ("_rims_read",)}
+            if bridging:
+                kept["_rim_evidence"] = convert.features_mod.bridge_take()
+            last = ("done", (kept, round(time.time() - t_part, 2)))
         except Exception as e:
             faults.caught(e)
             last = ("failed", (type(e).__name__, str(e), faults.kind(e)))
@@ -1677,55 +2474,97 @@ def _as_raised(name, text, kind):
     return type(name, (base,), {})(text)
 
 
-def _parts_in_processes(jobs, at_once, quality_, preset, report):
+def _parts_in_processes(jobs, at_once, quality_, preset, report, forward=True):
     """As _parts_in_turn, with the parts converted `at_once` at a time, each in a process of its own: a part's
     conversion reads nothing of another's. What a part reports is passed on in the parts' order (the earliest
     unfinished part's as it comes, a later part's once its turn comes), so the user is told the same things in
-    the same order, and the results come in the same order too."""
+    the same order, and the results come in the same order too. forward: as in _parts_in_turn."""
     import multiprocessing
-    import queue as queues
+    from multiprocessing.connection import wait
     ctx = multiprocessing.get_context("spawn")
-    queue = ctx.Queue()
     procs = {}
+    lines = {}          # (each part's own line to this process: ending a process that shares one can lock it for all the others)
     said = [collections.deque() for _ in jobs]
     ended = [False] * len(jobs)
-    reps = [_PartReporter(report, job.lo, job.hi, job.name) for job in jobs]
+    stops = [0] * len(jobs)
+    warned = [set() for _ in jobs]      # (a part started again reads the same mesh: each of its warnings is given once)
+    reps = [_part_reporter(report, job) for job in jobs]
     waiting = list(range(len(jobs)))
     numbers = workers.numbers()
     cur = 0
+    bridging = convert.features_mod._bridging(None)
+    known = []           # (DESIGN_RIM_BRIDGED: the evidence of the parts done so far, in the order they ended)
+    units = not (bridging and forward and PARTS_SMALL_FIRST)      # (the units' line is said, or not wanted: _units_said)
+
+    def start(i):
+        job = jobs[i]
+        if restart.ON and bridging:
+            job.bridge = _rows_known(jobs, job) if forward or stops[i] else job.bridge
+        elif forward:
+            job.bridge = list(known) if bridging else None
+        lines[i], theirs = ctx.Pipe(duplex=False)
+        procs[i] = ctx.Process(target=_part_process, args=(theirs, i, job.src, job.dest, quality_, preset, job.sub,
+                                                           report.json_mode, report.quiet, at_once * getattr(job, "share", 1), numbers,
+                                                           getattr(job, "writer", None), job.bridge,
+                                                           getattr(job, "cases", None), getattr(job, "ahead", None)))
+        procs[i].start()
+        theirs.close()
+        workers._guard(SimpleNamespace(_processes={procs[i].pid: procs[i]}))    # (ends with this process)
+
+    def heard(j, what, data):
+        said[j].append((what, data))
+        ended[j] = ended[j] or what != "event"
+        if bridging and what == "done":
+            jobs[j].seen = _part_labels(jobs[j], (data[0] or {}).pop("_rim_evidence", None))
+            known.extend((lab, rows) for lab, rows, _, _ in jobs[j].seen)
+
+    def told(j, kind, value):
+        """(DESIGN_OFFRAMP, restart.tell) A part's finding: the parts in work that it makes useless are ended now and go
+        back to the head of the line, to be made with it; what they had made that it doesn't touch is on disk
+        (stages.Ahead). A part already done is looked at when all are (_bridged_again)."""
+        for i, why in sorted(RULES[kind](jobs, j, value).items(), reverse=True):
+            if i not in procs or ended[i] or stops[i] >= restart.MOST:
+                continue
+            stops[i] += 1
+            _stop_part(procs.pop(i), lines.pop(i))
+            if getattr(jobs[i], "seen", None):
+                jobs[i].rims, jobs[i].seen = [(lab, rows) for lab, rows, _, _ in jobs[i].seen], None
+            said[i].clear()
+            waiting.insert(0, i)
+            report.log(f"{why}. What is being made of it now would not be used, so it is stopped here and started again with "
+                       "that known; its mended mesh and its features are kept")
     try:
         while cur < len(jobs):
             while waiting and sum(1 for i in procs if not ended[i]) < at_once:
                 i = waiting.pop(0)
-                job = jobs[i]
-                procs[i] = ctx.Process(target=_part_process, args=(queue, i, job.src, job.dest, quality_, preset, job.sub,
-                                                                   report.json_mode, report.quiet, at_once, numbers))
-                procs[i].start()
-                workers._guard(SimpleNamespace(_processes={procs[i].pid: procs[i]}))    # (ends with this process)
-            try:
-                i, what, data = queue.get(timeout=0.2)
-                said[i].append((what, data))
-                ended[i] = ended[i] or what != "event"
-            except queues.Empty:
-                # (a part's process that ended without a last word: stopped from outside, or out of memory)
-                for i, proc in procs.items():
-                    if not ended[i] and not proc.is_alive():
-                        proc.join()
-                        try:
-                            while True:
-                                j, what, data = queue.get(timeout=0.2)
-                                said[j].append((what, data))
-                                ended[j] = ended[j] or what != "event"
-                        except queues.Empty:
-                            pass
+                units = units or _units_said(known, report)
+                start(i)
+            for conn in wait(list(lines.values()), timeout=0.2) if lines else ():
+                i = next((k for k, c in lines.items() if c is conn), None)
+                while i is not None and lines.get(i) is conn:
+                    try:
+                        _, what, data = conn.recv()
+                    except (EOFError, OSError):
+                        # (a part's process that ended; without a last word: stopped from outside, or out of memory)
+                        lines.pop(i).close()
                         if not ended[i]:
-                            said[i].append(("failed", ("RuntimeError", f"its process ended early (exit code "
-                                                                       f"{proc.exitcode})", None)))
-                            ended[i] = True
+                            procs[i].join()
+                            heard(i, "failed", ("RuntimeError", f"its process ended early (exit code {procs[i].exitcode})", None))
+                        break
+                    if what == "told":
+                        told(i, *data)
+                    else:
+                        heard(i, what, data)
+                    if lines.get(i) is not conn or not _more_on(conn):
+                        break
             while cur < len(jobs) and said[cur]:
                 what, data = said[cur].popleft()
                 if what == "event":
-                    reps[cur]._emit(data)
+                    again = data.get("event") == "warning" and stops[cur] and data["message"] in warned[cur]
+                    if data.get("event") == "warning":
+                        warned[cur].add(data["message"])
+                    if not again:
+                        reps[cur]._emit(data)
                     continue
                 if what == "other numbers":
                     # (every process of its own would say the same, and none has converted anything)
@@ -1733,7 +2572,7 @@ def _parts_in_processes(jobs, at_once, quality_, preset, report):
                         proc.terminate()
                     report.log("The parts are converted one after another after all: a process of its own doesn't "
                                "compute the same numbers as this one")
-                    yield from _parts_in_turn(jobs[cur:], quality_, preset, report)
+                    yield from _parts_in_turn(jobs[cur:], quality_, preset, report, forward=forward, known=known)
                     return
                 cur += 1
                 if what == "done":
@@ -1750,6 +2589,54 @@ def _parts_in_processes(jobs, at_once, quality_, preset, report):
                 proc.terminate()
         for proc in procs.values():
             proc.join()
+        for conn in lines.values():
+            conn.close()
+
+
+def _more_on(line):
+    """Whether a part's process has said more than was read. On Windows a line whose other end has closed can't be asked (poll
+    raises BrokenPipeError): there is nothing on it, and the next wait hands it on as ended. Asked bare, a process that
+    had ended by the time its last word was read took the whole project's conversion with it (2026-12-31)."""
+    try:
+        return line.poll()
+    except OSError:
+        return False
+
+
+def _stop_part(proc, line):
+    """End a part's process, and with it the worker processes it started (workers._guard and _watch_parent tie them to it)."""
+    if proc.is_alive():
+        proc.terminate()
+    proc.join()
+    line.close()
+
+
+def _rows_known(jobs, job=None):
+    """Every part's evidence of the file's units known by now, in the parts' order: [(label, rows)]. (A part that was
+    read and then not built, or stopped, still says what its rims are.) job: the part it is for; its own is in it too, which
+    changes nothing for a radius by itself (features._bridge_decide) and keeps what a body of it said late."""
+    return [(e[0], e[1]) for q in sorted(jobs, key=lambda q: q.p) for e in getattr(q, "seen", None) or getattr(q, "rims", None) or []]
+
+
+def _units_rule(jobs, j, entries):
+    """(restart.tell's "units") Part j has read its rims (entries: features.bridge_take's). Which parts were made, up to
+    now, with radii that the evidence known now reads otherwise: {part's place in jobs: the words for the user}. The sum is
+    _bridged_again's; j itself is among them where another part spoke after j was started."""
+    fm = convert.features_mod
+    jobs[j].seen = _part_labels(jobs[j], entries)
+    full, out = _rows_known(jobs), {}
+    for i, job in enumerate(jobs):
+        if not getattr(job, "seen", None):
+            continue
+        changed, why = fm.bridge_changes(job.seen, full)
+        if changed:
+            who = f"Part {jobs[j].p + 1} (“{jobs[j].name}”) shows" if i != j else "The other parts show"
+            out[i] = (f"{who} this file's radii in {'inches' if any(n.startswith('inches') for n in why) else 'mm'}, which "
+                      f"changes part {job.p + 1} (“{job.name}”)")
+    return out
+
+
+RULES = {"units": _units_rule}      # restart.tell's kinds: (jobs, the teller's place, the finding) -> {place of a part made useless: why}
 
 
 def _convert_parts(path, out, quality_, report, preset, base):
@@ -1767,8 +2654,27 @@ def _convert_parts(path, out, quality_, report, preset, base):
     if info.parts < 2:
         return None
     report.log(f"Split into {info.parts} parts: each is converted on its own with the merged engine")
+    if PARTS_MM and base.unit != "mm":
+        report.log("3MF files carry their own unit, so the STEP file is in millimeters")     # (as pipeline.convert says it)
     tmp = tempfile.mkdtemp(prefix="mms2c_parts_")
     used = set(o for o in base.part_outputs if o)
+    steps, stated, own, left = [], [], {}, collections.Counter()
+    try:
+        objects, raws = convert.read_3mf(path, with_raw=True, left=left)
+        stated = [w for elems in raws for w in _stated(elems)]
+        file_reading = _plate_reading(objects, raws, steps=steps, own=own if PART_STEP else None)
+        del objects, raws   # (the project's values aren't kept while its parts are converted)
+    except Exception as e:  # (the reading only sets the floor; without it each part reads its own copy)
+        faults.caught(e)
+        file_reading = None
+    threemf.tell_left_out(report, left, once=True)
+    try:
+        # (the file's case is made here, on the project's own header; each part's process gets it,
+        # and its object's, since it reads a copy of the part whose header is ours)
+        file_case = booking.file_case(path, file_reading, stated)
+    except Exception as e:
+        faults.caught(e)
+        file_case = None
     results = []
     try:
         jobs = []
@@ -1780,32 +2686,82 @@ def _convert_parts(path, out, quality_, report, preset, base):
             V = np.vstack([sh.V for sh in shells])
             tris = np.vstack([sh.F + o for sh, o in zip(shells, offsets)])
             src = os.path.join(tmp, f"part{p + 1}.stl")
-            _write_stl(src, V, tris)
+            (_write_exact if mio.PART_EXACT else _write_stl)(src, V, tris)
             dest = (base.part_outputs[p] if p < len(base.part_outputs) and base.part_outputs[p]
                     else mpipe._part_output_path(str(out), name, used))
             sub = mpipe.Options(**base.__dict__)
             sub.split, sub.part_outputs, sub.part_previews = False, [], []
+            sub.merge_overlaps, sub.touching_parts = False, "ask"      # (joined by the reader just now: not asked for again of each part)
+            if PARTS_MM:
+                # (the reader made it mm; the part goes on as an STL, which would be taken for the setting's unit)
+                sub.unit, sub.stated_unit = "mm", True
             sub.preview = base.part_previews[p] if p < len(base.part_previews) and base.part_previews[p] else None
             sub.product_name = name
             lo, hi = 0.05 + 0.95 * p / info.parts, 0.05 + 0.95 * (p + 1) / info.parts
-            jobs.append(SimpleNamespace(p=p, name=name, src=src, dest=dest, sub=sub, lo=lo, hi=hi, triangles=len(tris)))
-        at_once = _parts_at_once(jobs) if PARTS_AT_ONCE else 1
+            writer = _part_reading(file_reading, V, steps, exact=mio.PART_EXACT, F=tris,
+                                   made_of=info.part_made_of[p], own=own if PART_STEP else None)
+            jobs.append(SimpleNamespace(p=p, name=name, src=src, dest=dest, sub=sub, lo=lo, hi=hi, triangles=len(tris),
+                                        writer=writer,
+                                        cases=None if file_case is None else
+                                        {"file": file_case.as_dict(),
+                                         "object": booking.object_case(file_case, name, writer, info.part_stated[p]).as_dict()}))
+        work = _work_order(jobs)
+        share = 1 + workers.others() if PARTS_AT_ONCE else 1
+        at_once = _parts_at_once(jobs, share) if PARTS_AT_ONCE else 1
         if at_once > 1:
-            report.log(f"{at_once} parts are converted at a time, each in a process of its own")
-            outcomes = _parts_in_processes(jobs, at_once, quality_, preset, report)
+            for job in jobs:
+                job.share = share
+            report.log(f"{at_once} parts are converted at a time, each in a process of its own (one for every {PARTS_PER_CORES} of {os.cpu_count()} processors, as far as the "
+                       "memory goes" + (f"; shared with {share - 1} other conversion{'s' if share > 2 else ''}" if share > 1 else "") + ")")
+        elif PARTS_AT_ONCE and len(jobs) > 1:
+            report.log("The parts are converted one after another: there is room for one at a time")
+        if restart.ON:
+            for job in jobs:        # (a part stopped, or converted again at the end, takes up its mesh and features)
+                job.ahead = (os.path.join(tmp, f"ahead{job.p + 1}"), False)
+        two = PARTS_FRONTS_FIRST and len(work) > 1 and convert.features_mod._bridging(None)
+        if two:
+            _read_first(work, at_once, quality_, preset, report, tmp)
+        told = {}       # the parts told of as they finished: place in the project -> the result told
+
+        def tell(job, got, seconds):
+            p, name = job.p, job.name
+            r = {k: got.get(k) for k in PART_KEYS}
+            r.update({"index": len(told), "part": p, "name": name, "output": job.dest, "preview": job.sub.preview,
+                      "seconds": seconds,
+                      "triangles": info.part_triangles[p] if p < len(info.part_triangles) else job.triangles})
+            r["presets"] = r["presets"] or ([r["preset"]] if r["preset"] else [])
+            report.part(r)
+            told[p] = (got, r)
+            return r
+
+        def as_they_come(outcomes):
+            # (told at once where nothing later can change a part: every part's rims were read before any was built, or they
+            # aren't weighed at all. Stopped after 15 parts of 20, 15 are there. A part converted again after all is told again)
+            for job, (got, seconds, e) in zip(work, outcomes):
+                if e is None and (two or not convert.features_mod._bridging(None)):
+                    tell(job, got, seconds)
+                yield got, seconds, e
+
+        if at_once > 1:
+            outcomes = _parts_in_processes(work, at_once, quality_, preset, report, forward=not two)
         else:
-            outcomes = _parts_in_turn(jobs, quality_, preset, report)
+            outcomes = _parts_in_turn(work, quality_, preset, report, forward=not two)
+        outcomes = list(as_they_come(outcomes))
+        if work is not jobs:
+            # (back in the parts' own order: what is weighed, reported and named below goes by it)
+            done = {job.p: outcome for job, outcome in zip(work, outcomes)}
+            outcomes = [done[job.p] for job in jobs]
+        if convert.features_mod._bridging(None):
+            # (DESIGN_RIM_BRIDGED: every part converted before any is reported, then weighed with the whole file's
+            # evidence: _bridged_again)
+            outcomes = _bridged_again(jobs, list(outcomes), quality_, preset, report)
         for job, (got, seconds, e) in zip(jobs, outcomes):
             p, name = job.p, job.name
             if e is not None:
                 report.warn(f"The part “{name}” couldn't be converted and was left out ({type(e).__name__}: {e}).")
                 continue
-            r = {k: got.get(k) for k in PART_KEYS}
-            r.update({"index": len(results), "part": p, "name": name, "output": job.dest, "preview": job.sub.preview,
-                      "seconds": seconds,
-                      "triangles": info.part_triangles[p] if p < len(info.part_triangles) else job.triangles})
-            r["presets"] = r["presets"] or ([r["preset"]] if r["preset"] else [])
-            report.part(r)
+            r = told[p][1] if p in told and told[p][0] is got else tell(job, got, seconds)
+            r["index"] = len(results)
             results.append(r)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -1829,6 +2785,8 @@ def _convert_parts(path, out, quality_, report, preset, base):
         "checks": [{**i, "message": f"{r['name']}: {i.get('message', '')}"} for r in results for i in r.get("checks") or []],
         "repaired": mpipe.repair_steps(results),
         "fidelity": mpipe.fidelity_summary([r["fidelity"] for r in results if r.get("fidelity")]),
+        "route": {"file": file_case.line(booking.LINE_KEYS) if file_case is not None else None,
+                  "parts": [r.get("route") for r in results]},
     }
     for k in ("solids", "shells", "faces", "edges", "volume", "mesh_volume", "file_size"):
         res[k] = sum(r[k] or 0 for r in results)
@@ -1844,15 +2802,223 @@ def _convert_other(path, out, quality_, report, preset, base=None):
     tmp = tempfile.mkdtemp(prefix="mms2c_mesh_")
     try:
         T = mio.read_any(str(path))
+        # (the STL written below holds float32 casts of the file's numbers; how the file itself wrote them is read here
+        # and held through the conversion, so a 6-decimal OBJ keeps its own floor: precision.set_file)
+        V = T.reshape(-1, 3)
+        precision.set_file(_soup_reading(V), pin=True)
         src = os.path.join(tmp, os.path.splitext(os.path.basename(str(path)))[0] + ".stl")
-        _write_stl(src, T.reshape(-1, 3), np.arange(3 * len(T)).reshape(-1, 3))
+        if OTHER_EXACT:
+            # (a 6-decimal OBJ's corners moved by up to 17 of its own steps in the STL)
+            _write_exact(src, V, np.arange(len(V)).reshape(-1, 3), mio.COPY_HEAD)
+        else:
+            _write_stl(src, V, np.arange(len(V)).reshape(-1, 3))
         sub = mpipe.Options(**(base.__dict__ if base is not None else {}))
         sub.product_name = sub.product_name or os.path.splitext(os.path.basename(str(path)))[0]
         return convert_file(src, out, quality_, report, preset=preset, base=sub)
     finally:
+        precision.set_file(None, pin=False)
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+JOINED = ("overlaps", "touching_parts")     # the mesh check's words on the pieces a user can have joined (meshcheck.prepare_part, touching_issue)
+
+
+def _aside(tris, lone):
+    """A part's triangles in two, for the mesh check to mend and join: those it may, and beside them those it would join although nobody asked (None: none).
+    - The open surfaces lying loose in it: the check closes every open piece, and what it closed it would join: a lid over a construction face, and a solid
+      nobody drew.
+    - lone: where some bodies overlap, the closed ones that overlap nothing. One that only touches another along a wall was joined to it all the same: the check
+      takes the wall for one left inside the part, before it looks for overlaps; two bodies that touch stay two."""
+    from . import repair
+    from mmm.meshcheck import _to_manifold, overlapping_bodies
+    T = F.one_value(tris)
+    rows = np.nonzero(np.isfinite(T).all(axis=(1, 2)))[0]
+    pts, corner = np.unique(T[rows].reshape(-1, 3), axis=0, return_inverse=True)
+    corner = corner.reshape(-1, 3)
+    whole = (corner[:, 0] != corner[:, 1]) & (corner[:, 1] != corner[:, 2]) & (corner[:, 2] != corner[:, 0])
+    rows, corner = rows[whole], corner[whole]
+    out = np.zeros(len(tris), bool)
+    if repair.LOOSE and len(repair._open_edges(corner)):
+        mask, _ = repair._loose_pieces(pts, repair._orient(pts, corner)[0])
+        if mask is not None:
+            out[rows[mask]] = True
+            rows, corner = rows[~mask], corner[~mask]
+    if lone:
+        body = bodies_mod.body_of(pts, corner)
+        pieces = [(shell, np.nonzero(body == k)[0][on]) for k in range(int(body.max(initial=-1)) + 1) for shell, on in _shells_of(pts, corner[body == k])]
+        made = _nest([p[0] for p in pieces], [[] for _ in pieces])
+        overlap = {k for g in overlapping_bodies([b.shells for b in made]) for k in g}
+        for k, b in enumerate(made):
+            # (a body the test for overlaps can't read is left to the check, which mends it first: a mount's 11,848 triangles, one body with pinched corners,
+            # passed for one that overlaps nothing, and stayed apart from the clips that stand in it)
+            if overlap and k not in overlap and all(s.closed for s in b.shells) and _to_manifold(b.shells) is not None:
+                out[rows[np.concatenate([pieces[p][1] for p in b.pieces])]] = True
+    return (tris[~out], T[out]) if out.any() else (tris, None)      # (corners that are one written as one, so that these pieces are closed as they stand)
+
+
+def _pieces(T):
+    """Triangles (n, 3, 3) as shells, corners of equal value made one."""
+    V, F_ = np.unique(T.reshape(-1, 3), axis=0, return_inverse=True)
+    return mio.split_shells(V, F_.reshape(-1, 3))
+
+
+def _convert_joined(path, out, quality_, report, preset, base):
+    """An STL or a whole 3MF whose pieces the user asked to have as one solid: the pieces of a part that overlap (base.merge_overlaps), the parts of an
+    object that touch (base.touching_parts "merge"). Our front end builds every body by itself and knows nothing of that wish, so the STEP file still held
+    two solids. The pieces are joined in the mesh, by the mesh check that told the user of them, and the joined mesh is converted in the file's place, as
+    each part of a split project goes in as its mended mesh (_convert_parts) and a part without its thread does (placed.py): how the file wrote its numbers
+    and what program made it are still read from the file. None: the file goes on as it is, its pieces apart, because there was nothing to join or because no
+    sound solid came of it. A wish that fails must not leave the user with less than no wish: a mount of 15 pieces, 15 solids without it, was saved as two
+    open surfaces."""
+    plate = str(path).lower().endswith(PLATE_FORMATS)
+    writer = precision.file_writer() if plate or precision._FILE[1] else _soup_reading(mio.read_stl(str(path)).reshape(-1, 3))
+    left, stated = _PLATE_LEFT[0] if plate else None, [w for o in (_PLATE_OBJECTS[0] or [] if plate else []) for w in o[4]]
+    report.stage("Joining the pieces into one solid", 0.0, 0.01)
+    try:
+        # (a plate shown whole counts every two things that touch on it; else only the parts of one object: PLATE_FALLBACK)
+        bodies, info = mio.load_and_prepare(path, repair=base.repair, remove_debris=base.remove_debris, report=NULL,
+                                            layout="plate" if base.layout == "plate" else "objects", merge=base.merge_overlaps,
+                                            touching=base.touching_parts, aside=lambda T: _aside(T, base.touching_parts != "merge"), verify=False)
+    except MemoryError:
+        raise
+    except Exception as e:
+        faults.caught(e)
+        report.warn(f"The pieces of this file couldn't be joined ({type(e).__name__}: {e}), so they stay separate solids.")
+        return None
+    said = [i for i in info.mesh_check["issues"] if i["code"] in JOINED]
+    if not info.joined:
+        if said:
+            report.warn("The pieces of this file couldn't be joined in its mesh, so they stay separate solids.")
+        else:
+            report.log("No pieces of this file overlap or touch each other, so there is nothing to join")
+        return None
+    parts = [(name, [b for b, p in zip(bodies, info.body_part) if p == k] + [[s] for T in info.loose[k] for s in _pieces(T)])
+             for k, name in enumerate(info.part_names)]
+    sub = copy.copy(base)
+    sub.merge_overlaps, sub.touching_parts, sub.split, sub.part_outputs, sub.part_previews = False, "ask", False, [], []
+    sub.open_before = sum(not all(s.closed for s in b) for b in bodies)
+    sub.mended_before = [w for w in [_mended_words([i for i in info.mesh_check["issues"] if i["code"] not in JOINED])] if w]
+    precision.set_file(writer)
+    try:
+        case = booking.file_case(path, writer, stated)
+    except Exception as e:
+        faults.caught(e)
+        case = None
+    tmp = tempfile.mkdtemp(prefix="mms2c_joined_")
+    try:
+        src = os.path.join(tmp, os.path.basename(str(path)))
+        if plate:
+            # (a plate again, not an STL: its objects are mended and built apart, and two that lie against each other stay two)
+            held = [k for k, (_, bodies_) in enumerate(parts) if bodies_]
+            _COPY_OF[0] = src, _object_readings(path, [mio._body_mesh(parts[k][1]) for k in held], [info.part_made_of[k] for k in held], [info.part_stated[k] for k in held])
+            mio.write_3mf(src, [parts[k] for k in held])
+        else:
+            V, corners = mio._body_mesh(parts[0][1])
+            # (its corners are still to be joined: joining two pieces leaves some a hair apart where two flats lie on one height)
+            if mio.is_exact(path) or writer is not None and not writer.values32:
+                _write_exact(src, V, corners, mio.COPY_HEAD)
+            else:
+                _write_stl(src, V, corners)
+        _JOINED_MESH[0] = src, [b for _, bs in parts for b in bs]
+        held, why = _Withheld(report), None
+        try:
+            with placed._as_the_file(case):
+                res = convert_file(src, out, quality_, held, preset, sub)
+            if not res.get("solids"):
+                why = "it came out without a solid"
+            elif res.get("valid") is False and not any(info.loose):     # (a loose surface saved beside the solid makes a file not valid by itself)
+                why = "the solid came out with errors"
+        except MemoryError:
+            raise
+        except _NotClosed as e:
+            res, why = None, str(e) or type(e).__name__
+        except Exception as e:
+            faults.caught(e)
+            res, why = None, str(e) or type(e).__name__
+        if why is None:
+            for i in said:
+                (report.warn if i["status"] == "not_fixed" else report.log)(f"{i['problem']}: {i['result'][:1].lower()}{i['result'][1:]}")
+            if left:
+                threemf.tell_left_out(report, left)
+            held.release()
+            return res
+        workers.stop()
+        record = os.path.splitext(str(out))[0] + ".faults.json"
+        if res is not None and res.get("faults_file") and os.path.exists(record):       # (kept, under a name of its own: the file saved now has its own record)
+            os.replace(record, record[:-len(".faults.json")] + ".merging.faults.json")
+        report.warn(f"The pieces were joined in the mesh, but no sound part could be made of it ({why}), so they stay separate solids.")
+        return None
+    finally:
+        _COPY_OF[0] = _JOINED_MESH[0] = None
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+class _Withheld(placed._Through):
+    """The report of a conversion that may yet be given up: its stages and its log are handed on, its warnings and its result only when it is kept (release)."""
+
+    def __init__(self, report):
+        super().__init__(report, (placed._so_far(report), 1.0))
+        self.warned, self.res = [], []
+
+    def warn(self, m, *a):
+        self.warned.append((m, *a))
+
+    def result(self, res):
+        self.res.append(res)
+
+    def release(self):
+        for m in self.warned:
+            self._report.warn(*m)
+        for res in self.res[-1:]:
+            self._report.result(res)
+
+
+def _object_readings(path, meshes, made_of, stated):
+    """For each object of the joined copy of the plate at path (meshes: their corners and triangles; made_of: the written meshes each is made of): how the
+    user's file wrote it, as for a split project's parts (_part_reading), and the units it states. The copy's own numbers say nothing of that."""
+    try:
+        objects, raws = convert.read_3mf(path, with_raw=True)
+        steps, own = [], {}
+        whole = _plate_reading(objects, raws, steps=steps, own=own if PART_STEP else None)
+        return [(_part_reading(whole, V, steps, exact=True, F=F_, made_of=m, own=own if PART_STEP else None), s) for (V, F_), m, s in zip(meshes, made_of, stated)]
+    except Exception as e:      # (the reading only sets the floor: then each object has the whole file's)
+        faults.caught(e)
+        return [(precision.file_writer(), s) for s in stated]
+
+
+@contextlib.contextmanager
+def _keeping():
+    """(DESIGN_OFFRAMP) Round one part's conversion: what its front makes is kept on disk, for a run started again
+    (stages.Ahead), and what its bodies' radii were decided by is recorded. A split project's part has both already
+    (_convert_parts). Gives restart.run's `kept`."""
+    fm, folder = convert.features_mod, None
+    if not restart.ON:
+        yield None
+        return
+    recording = fm._bridge_recording
+    if stages.AHEAD[0] is None:
+        folder = tempfile.mkdtemp(prefix="mms2c_parts_")
+        stages.AHEAD[0] = stages.Ahead(folder, False, keep=True)
+    if not recording:
+        fm.bridge_hand([])
+    try:
+        yield stages.AHEAD[0].words
+    finally:
+        if not recording:
+            fm.bridge_hand(None)
+        if folder is not None:
+            stages.AHEAD[0] = None
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def _run_left():
+    """What a run that was left leaves behind in this process, cleared before the next: its workers, still at its work, and
+    what its bodies' radii were decided by."""
+    workers.stop()
+    convert.features_mod._bridge_seen.clear()
+
+
+@workers.converting(PARTS_AT_ONCE)
 def convert_file(path, out, quality_=None, report=None, preset="auto", base=None):
     """Convert one mesh file with the merged engine into the STEP file out: MMM's result
     dict (faces, validity, how closely it follows the mesh...). preset: "auto" (the
@@ -1862,34 +3028,66 @@ def convert_file(path, out, quality_=None, report=None, preset="auto", base=None
     base: the settings the engine's command line was given (mmm.pipeline.Options: unit, tolerance,
     repair, preview, a 3MF split into parts...), which the merged pipeline keeps."""
     report = report or Reporter()
+    tell_engine(report)
     faults.reset()
     meshguard.start()
     if base is not None and base.split and str(path).lower().endswith(PLATE_FORMATS):
         res = _convert_parts(path, out, quality_, report, preset, base)
         if res is not None:
-            return _mark_repair_moved(res, report)
+            return _mark_repair_moved(res, report, _said_unit(path, base))
     if quality_ is not None:
         mpipe.Options(quality=quality_)     # (refuses NaN and out of range: OptionError)
     if str(path).lower().endswith(OTHER_FORMATS) and preset in ("auto", "cad") + mpipe.RETIRED_PRESETS:
         return _convert_other(path, out, quality_, report, preset, base)
     stl, n, diag = _entrance(path, out)
+    if stl and base is not None and (base.merge_overlaps or base.touching_parts == "merge"):
+        t0 = time.time()
+        res = _convert_joined(path, out, quality_, report, preset, base)
+        if res is not None:
+            return res
+        base = copy.copy(base)
+        base.merge_overlaps, base.touching_parts = False, "ask"     # (tried, and not asked for again on the way)
+        report = placed._Counted(report, time.time() - t0)
     if stl and not FRONT_SIZES[0] <= diag <= FRONT_SIZES[1]:
         # (MMM's mesh check then gives its own note on the unit)
         report.warn(f"This model is {diag:.3g} units across, outside the sizes feature finding "
                     "works at, so it is converted without it")
         stl = False
     elif stl and not UNIT_NOTE[0] <= diag <= UNIT_NOTE[1]:
-        report.warn(f"The model is {diag:,.3g} units across. If it was made in "
-                    + ("inches or meters" if diag < UNIT_NOTE[0] else "a smaller unit than millimeters")
-                    + ", change Units in the settings.")
+        if PARTS_MM and (str(path).lower().endswith(PLATE_FORMATS) or getattr(base, "stated_unit", False)):
+            report.warn(f"The model is {diag:,.3g} mm across, by the unit the 3MF file states.")      # (the Units setting has no say there)
+        else:
+            report.warn(f"The model is {diag:,.3g} units across. If it was made in "
+                        + ("inches or meters" if diag < UNIT_NOTE[0] else "a smaller unit than millimeters")
+                        + ", change Units in the settings.")
+    if not stl and stages.AHEAD[0] is not None and stages.AHEAD[0].reading:
+        return None     # (no features are looked for in this part: nothing to read ahead)
     q = quality_ if quality_ is not None else quality(n)
-    opts = mpipe.Options(**(base.__dict__ if base is not None else {}))
-    opts.preset, opts.quality, opts.judge_floor, opts.fewest_faces = preset, q, JUDGE_FLOOR, True
+    if placed.ON and stl and preset in ("auto", "cad"):
+        return placed.convert(path, out, q, report, lambda p, o, r, b: _convert_usual(p, o, q, r, preset, b, True, _entrance(p, o)[1]), base)      # (q: the whole part's, for its plain part too)
+    return _convert_usual(path, out, quality_, report, preset, base, stl, n)
+
+
+def _convert_usual(path, out, quality_, report, preset, base, stl, n):
+    """convert_file for one file that is no split project, past the entrance (stl: our front end reads it; n: its triangles)."""
+    q = quality_ if quality_ is not None else quality(n)
+
+    def go():
+        opts = mpipe.Options(**(base.__dict__ if base is not None else {}))
+        opts.preset, opts.quality, opts.judge_floor, opts.fewest_faces = preset, q, JUDGE_FLOOR, True
+        if PLATE_FALLBACK and str(path).lower().endswith(PLATE_FORMATS):
+            # (a 3MF that comes here is converted as its whole plate, in one file. Where our front end fails on it, or isn't asked,
+            # MMM's reader takes over, and it gave one copy of each part, moved off its place. "objects": two objects that lie against
+            # each other on the plate stay two, as with our front end, also where touching parts are to be merged)
+            opts.layout, opts.split = "objects", False
+        return mpipe.convert(str(path), str(out), opts, report, front=front if stl else None)
     try:
-        return _mark_repair_moved(mpipe.convert(str(path), str(out), opts, report, front=front if stl else None), report)
+        with _keeping() as kept:
+            return _mark_repair_moved(restart.run("part", go, report, kept, _run_left), report, _said_unit(path, base))
     finally:
         workers.finish()
         workers.stop()      # (the conversion's one pool: each worker holds a copy of the mesh)
+        seedkeep.forget()   # (EFF_SEEDS_KEPT)
 
 
 _job = None     # the job object of _end_with_me (its handle must live as long as the process)
@@ -1947,7 +3145,12 @@ EXIT_POOR = 3           # saved, but not sound or valid, or it doesn't follow th
 EXIT_FAULT = 4          # saved, but a bug in the engine got in the way (the result's "code_errors")
 
 
-def _mark_repair_moved(res, report):
+def _said_unit(path, base):
+    """The unit a result's numbers are in: a 3MF is saved in millimetres, any other file in the unit chosen for it."""
+    return "mm" if str(path).lower().endswith(PLATE_FORMATS) else getattr(base, "unit", "mm")
+
+
+def _mark_repair_moved(res, report, unit="mm"):
     """(DESIGN_VERDICT_FACE) A result whose mesh repair moved the surface farther than fidelity.FACE_OFF_LIMIT to patch a
     self-crossing knot is poor, as a face standing that far off would be: the faces follow the mended mesh, and the judge,
     measuring that, calls them close (00008697: a speck patch moved a true surface 0.255 mm, 00000492 0.25, tc-hotend
@@ -1959,9 +3162,9 @@ def _mark_repair_moved(res, report):
     moved = max((c.get("repair_moved") for c in checks if c.get("repair_moved")), key=lambda m: m["distance"], default=None)
     if moved is None or moved["distance"] <= _fid.FACE_OFF_LIMIT:
         return res
-    words = (f"mending the mesh moved its surface {moved['distance']:.2f} mm near ("
+    words = (f"mending the mesh moved its surface {moved['distance']:.2f} {unit} near ("
              + ", ".join(f"{x:.1f}" for x in moved["at"]) + f") to patch a spot where it crosses itself, more than "
-             f"{_fid.FACE_OFF_LIMIT:g} mm")
+             f"{_fid.FACE_OFF_LIMIT:g} {unit}")
     fit = res.get("fidelity")
     if isinstance(fit, dict):
         fit["ok"] = False
@@ -1996,14 +3199,24 @@ def main(argv=None):
     ap.add_argument("--preset", choices=("auto", "cad", "smooth", "precise"), default="auto",
                     help="cad: a mechanical part; smooth: an artistic model; auto (default): chosen for each "
                          "body by its shape; precise: retired, converts with auto")
+    ap.add_argument("--merge-overlaps", action="store_true", help="join overlapping pieces of a part into one solid")
+    ap.add_argument("--touching-parts", choices=("ask", "split", "merge"), default="ask",
+                    help="3MF: merge joins the parts of an object that touch into one solid; else they stay separate")
+    ap.add_argument("--keep-debris", action="store_true", help="keep tiny loose pieces")
+    if threadnames.ON:
+        threadnames.option(ap)
     a = ap.parse_args(argv)
     out = a.output or os.path.splitext(a.input)[0] + ".step"
     report = Reporter(json_mode=a.json)
     global _job
     if argv is None:            # (the command line, not a script or a test calling main)
         _job = _end_with_me()
+        convert.small_meshes_too()
     try:
-        res = convert_file(a.input, out, a.quality, report, a.preset)
+        asked = {k: v for k, v, usual in (("threads", getattr(a, "threads", "real"), "real"), ("merge_overlaps", a.merge_overlaps, False),
+                                          ("touching_parts", a.touching_parts, "ask"), ("remove_debris", not a.keep_debris, True)) if v != usual}
+        base = mpipe.Options(**asked) if asked else None
+        res = convert_file(a.input, out, a.quality, report, a.preset, base)
     except Exception as e:  # not engine work: the top, where a failure is reported
         # (the same messages as MMM's command line, and a JSON error event with --json)
         from mmm.cli import failure
@@ -2014,4 +3227,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # (the package's own module runs the conversion: functions and classes are then stl2curves.merged's, the name every other
+    # module, the workers and a saved stage know them by, not __main__'s)
+    from mms2c import merged as _merged
+    raise SystemExit(_merged.main())

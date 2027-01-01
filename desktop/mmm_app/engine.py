@@ -61,8 +61,11 @@ class EngineTask(QObject):
     finished = Signal(object, str)
     _relay = Signal(object)
 
-    def __init__(self, arguments, parent=None):
+    def __init__(self, arguments, parent=None, files_at_once=None):
+        """files_at_once: how many files are converted at this time, this one counted. An engine starts its helpers by the memory it
+        finds free and can't see the other engines, so each is told among how many it shares (engine/mms2c/workers.py)."""
         super().__init__(parent)
+        self.files_at_once = files_at_once
         cmd = engine_command()
         if cmd is None:
             raise EngineMissing()
@@ -84,6 +87,8 @@ class EngineTask(QObject):
         env = clean_env({"PYTHONUNBUFFERED": "1"})
         env.setdefault("OMP_NUM_THREADS", "4")
         env.setdefault("PYTHONIOENCODING", "utf-8")
+        if self.files_at_once is not None:
+            env["MM_S2C_FILES_AT_ONCE"] = str(self.files_at_once)
         kw = dict(stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, close_fds=True)
         if IS_WINDOWS:
             kw["creationflags"] = 0x08000000  # CREATE_NO_WINDOW: no console window pops up

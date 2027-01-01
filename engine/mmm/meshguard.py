@@ -1,3 +1,14 @@
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): a face taken for one that doesn't finish (_learned) is, where it is another face,
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-09: valid() runs BRepCheck_Analyzer(shape).IsValid() in the watched child (DESIGN_CHECK_GUARD, on by default on the development version since 12-09), so a crash in OCC's check fails only that shape.
+# Modified 2026-12-12: mesh() also reports the faces BRepMesh leaves with no
+# triangles while finishing (Result.bare), which it used to report as meshed, and with status=True each one's BRepMesh
+# status alone (an outline crossing itself in (u, v): the funnel's B-spline faces). Result's truth value is unchanged, so
+# the engine's callers do as before.
+# Modified 2026-12-01: a child that can't be started is remembered for the rest of the conversion (_Child.failed),
+# instead of being started again, and a shape file written, at every call (the installed
+# 3.0.0 program refuses --mesh-child, about a quarter of a second each time). The flags the engine starts itself with are listed
+# in children.py for the program's entry point.
 """OpenCascade's mesher, with a time limit it can't hold up.
 
 BRepMesh_IncrementalMesh holds Python's lock while it works, so no timer in the same process
@@ -59,10 +70,12 @@ import threading
 import time
 
 from . import faults
+from . import keptcheck
 from . import remesh_guard
 from .report import NULL
 
 GUARD = True            # False: call OCC directly, as before (for timing the guard against)
+CHECK_GUARD = os.environ.get("DESIGN_CHECK_GUARD", "1") == "1"   # (12-09) whole-shape validity checks (valid()) in the watched child too; on: measured free on the 16 guards (782.0 vs 780.6 s)
 SECONDS = 120.0         # s a whole call gets at least, as the judge's limit has been
 SECONDS_FACE = 0.1      # s per face it gets, if that's more
 FACE_SECONDS = 20.0     # s one face alone gets (one of 1,224 took 0.9 s at most on the axle, 1M triangles in all)
@@ -79,17 +92,22 @@ CHILD_CPU_S = 1800      # s of CPU the child may use on one job (POSIX self-limi
 
 _report = NULL
 _learned = {}           # face's signature -> (asked this fine it doesn't finish, the way it does, or None)
+_learned_of = {}        # (MM_S2C_KEPT_CHECK) face's signature -> what the face learned about was, exactly
 _lock = threading.Lock()
 
 
 class Result:
     """What a call did besides the plain mesh: faces (their index in the order TopExp_Explorer
     goes through the shape's faces) meshed coarser than asked, and left with no triangles."""
-    __slots__ = ("coarse", "unmeshed")
+    __slots__ = ("coarse", "unmeshed", "bare")
 
     def __init__(self):
         self.coarse = {}        # index -> deflection used (the one asked for, with the surface's distance not controlled)
         self.unmeshed = []      # indices
+        # index -> BRepMesh's status flags for that face meshed alone (BARE_* below; None unless asked for): faces the
+        # mesher finished on and left with no triangles, not in unmeshed. Not part of the truth value, which the engine's
+        # callers read as "stopped or coarser": a face left bare was never reported, and they do as before.
+        self.bare = {}
 
     def __bool__(self):
         return bool(self.coarse or self.unmeshed)
@@ -109,11 +127,13 @@ def use(report):
     global _report
     _report = report or NULL
     _learned.clear()
+    _learned_of.clear()
+    _Child.failed = False           # (a new conversion tries the child again: the machine may have changed)
 
 
 def start():
     """Start the child now, in the background of a conversion, where its start-up costs nothing."""
-    if GUARD and not _in_worker():
+    if GUARD and not _in_worker() and not _Child.failed:
         with _lock:
             _Child.get()
 
@@ -158,6 +178,11 @@ def child_main(argv=None):
             BinTools.Read_s(shape, job["path"])
             if job.get("kind") == "check":
                 _check_faces(shape, job.get("from", 0), job.get("flag", False), out)
+                out.write("done\n")
+                continue
+            if job.get("kind") == "valid":
+                from OCP.BRepCheck import BRepCheck_Analyzer
+                out.write(f"v {int(bool(BRepCheck_Analyzer(shape).IsValid()))}\n")
                 out.write("done\n")
                 continue
             args = (job["deflection"], job["relative"], job["angle"], job["parallel"], job.get("control", True))
@@ -251,7 +276,7 @@ def self_crossings(faces, flag=False):
                     out[i].append(Crossing(wire, *hit))
         return out
     found = {}                          # face -> [(wire place, edge place, edge place)]
-    path = _write(_compound(faces))
+    path = None if _Child.failed else _write(_compound(faces))     # (no child to read it: _watch answers "nochild" at once)
     try:
         first = 0
         while first < len(faces):
@@ -296,6 +321,32 @@ def self_crossings(faces, flag=False):
     return out
 
 
+def valid(shape):
+    """BRepCheck_Analyzer(shape).IsValid(), run in the watched child (DESIGN_CHECK_GUARD=1), so that a crash inside OCC's
+    check fails only this shape: it counts as invalid, and the conversion goes on. On test part 14 an outer shell with
+    overlapping cavities ended the conversion in an access violation inside the solid check.
+    The child's answer is the check's own (the same call on an exact copy), so it is used as it is. In a worker, with the
+    guard off, or with no child to be had: here, as before."""
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    if not (GUARD and CHECK_GUARD) or _in_worker() or _Child.failed:
+        return bool(BRepCheck_Analyzer(shape).IsValid())
+    got = []
+    path = _write(shape)
+    try:
+        why = _try(path, None, None, None, None, max(SECONDS, SECONDS_FACE * len(_faces(shape))), tell=False,
+                   kind="valid", on_line=lambda text: got.append(text == "v 1"))
+    finally:
+        _remove(path)
+    if why == "nochild":
+        faults.event("the validity check couldn't be watched, so a crash in it could end the conversion")
+        return bool(BRepCheck_Analyzer(shape).IsValid())
+    if why is not None or not got:
+        _report.note(f"OpenCascade's validity check failed on a shape ({why}); it counts as invalid, and the conversion goes on")
+        faults.event("OpenCascade's validity check crashed or hung on a shape, which failed only itself")
+        return False
+    return got[0]
+
+
 _BOOT = ("import sys, json, site\n"
          "paths = json.loads(sys.argv[1])\n"
          "sys.path[:0] = paths\n"
@@ -313,6 +364,15 @@ def _command():
 class _Child:
     """The child process, and the lines it has sent."""
     current = None
+    failed = False      # no child could be had in this conversion: not tried again until the next (use())
+
+    @classmethod
+    def unavailable(cls):
+        """A child that never came up: remembered, so the rest of the conversion doesn't start the program again at every
+        call (the installed 3.0.0 program answered --mesh-child with a usage error in a quarter of a second, each time)."""
+        cls.failed = True
+        cls.drop()
+        return "nochild"
 
     @classmethod
     def get(cls):
@@ -385,10 +445,14 @@ def _watch(path, deflection, relative, angle, parallel, limit, first=None, on_st
     child could be had at all, which says nothing about the shape. on_start(i) is called as face
     i starts, and the limit counts from then (from=first). kind "check" is the wire check
     (self_crossings), whose answers go to on_line."""
+    if _Child.failed:
+        return "nochild"
     try:
         child = _Child.get()
         if kind == "check":
             job = {"kind": "check", "path": path, "flag": flag}
+        elif kind == "valid":
+            job = {"kind": "valid", "path": path}
         else:
             job = {"path": path, "deflection": deflection, "relative": relative, "angle": angle,
                    "parallel": parallel, "control": control}
@@ -397,8 +461,10 @@ def _watch(path, deflection, relative, angle, parallel, limit, first=None, on_st
         child.send(job)
     except (OSError, ValueError):
         ready = _Child.current is not None and _Child.current.ready
+        if not ready:
+            return _Child.unavailable()
         _Child.drop()
-        return "died" if ready else "nochild"
+        return "died"
     began = time.time()
     cpu0 = remesh_guard._usage(child.p)[0]
     told = False
@@ -408,9 +474,10 @@ def _watch(path, deflection, relative, angle, parallel, limit, first=None, on_st
         except queue.Empty:
             line = ""
         if line is None:
-            ready = child.ready
+            if not child.ready:
+                return _Child.unavailable()
             _Child.drop()
-            return "died" if ready else "nochild"
+            return "died"
         if line == "ready":
             child.ready = True
             began, cpu0 = time.time(), remesh_guard._usage(child.p)[0]     # (the limit is for the mesher)
@@ -423,7 +490,7 @@ def _watch(path, deflection, relative, angle, parallel, limit, first=None, on_st
             except ChildFault as e:
                 faults.caught(e)
             return "nochild"
-        if line.startswith("x ") and on_line is not None:
+        if (line.startswith("x ") or line.startswith("v ")) and on_line is not None:
             on_line(line)
             continue
         if line.startswith("start "):
@@ -472,6 +539,32 @@ def _signature(face):
         n += 1
         ex.Next()
     return n, round(float(props.Mass()), 3)
+
+
+def _exactly(face, relative, angle):
+    """(MM_S2C_KEPT_CHECK) What _learned's answer was given about: the face's own bytes, its triangles left out, and how
+    the call measured."""
+    import hashlib
+    import io
+    from OCP.BinTools import BinTools, BinTools_FormatVersion
+
+    s = io.BytesIO()
+    BinTools.Write_s(face, s, False, False, BinTools_FormatVersion.BinTools_FormatVersion_CURRENT)
+    return hashlib.blake2b(s.getvalue(), digest_size=20).digest(), bool(relative), float(angle)
+
+
+def _ask_again(face, sig, deflection, relative, angle, parallel):
+    """(MM_S2C_KEPT_CHECK) The face was taken for one that doesn't finish at this deflection. The very face learned about,
+    asked the same way, is that one, and isn't given its time limit again; any other is tried."""
+    fails = True
+    if _learned_of.get(sig) != _exactly(face, relative, angle):
+        path = _write(face)
+        try:
+            fails = _try(path, deflection, relative, angle, parallel, FACE_SECONDS, tell=False) not in (None, "nochild")
+        finally:
+            _remove(path)
+    keptcheck.same("faces the mesher doesn't finish", "doesn't finish", "doesn't finish" if fails else "finishes",
+                   f"{sig[0]} edges, area {sig[1]}, at {deflection:.3g}")
 
 
 def _native(shape, deflection, relative, angle, parallel, control=True):
@@ -557,6 +650,8 @@ def _one_by_one(faces, deflection, relative, angle, parallel, signatures):
                 _remove(one)
             stuck[k] = way
             _learned[signatures(k)] = (deflection, way) if way else (deflection * COARSER ** COARSER_TRIES, None)
+            if keptcheck.ON:
+                _learned_of[signatures(k)] = _exactly(faces[k], relative, angle)
             _say_stuck(signatures(k), deflection, way)
             i = k + 1
             if len(stuck) >= MOST_STUCK and i < len(faces):
@@ -568,24 +663,64 @@ def _one_by_one(faces, deflection, relative, angle, parallel, signatures):
 
 
 def _remove(path):
+    if path is None:
+        return
     try:
         os.remove(path)
     except OSError:
         pass
 
 
-def mesh(shape, deflection, relative=False, angle=0.5, parallel=True):
+def mesh(shape, deflection, relative=False, angle=0.5, parallel=True, status=False):
     """What BRepMesh_IncrementalMesh(shape, deflection, relative, angle, parallel) does, the
     triangles left on the shape's faces, in bounded time. A Result (false when every face was
-    meshed as asked)."""
+    meshed as asked; its bare lists the faces the mesher finished on but left with no triangles,
+    with status=True each one's BRepMesh status flags, meshed alone)."""
     res = Result()
     deflection = float(deflection)
     if not GUARD or _in_worker():
         _native(shape, deflection, relative, angle, parallel)
+        res.bare = _bare(_faces(shape), (), deflection, relative, angle, status)
         return res
     faces = _faces(shape)
     if not faces:
         return res
+    _mesh(res, shape, faces, deflection, relative, angle, parallel)
+    res.bare = _bare(faces, res.unmeshed, deflection, relative, angle, status)
+    return res
+
+
+BARE_OPEN, BARE_SELF_CROSSING, BARE_FAILURE = 1, 2, 4    # BRepMesh_Status's flags: an open outline, one crossing itself in
+                                                         # (u, v), the mesher's failure
+
+
+def _bare(faces, unmeshed, deflection, relative, angle, status):
+    """{index: flags or None} of the faces with no triangles that aren't in unmeshed. The flags come from the face meshed
+    alone, on a copy, in this process: it is one the whole call just finished on."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+
+    out = {}
+    skip = set(unmeshed)
+    for k, f in enumerate(faces):
+        if k in skip or BRep_Tool.Triangulation_s(TopoDS.Face(f), TopLoc_Location()) is not None:
+            continue
+        out[k] = _status_alone(f, deflection, relative, angle) if status else None
+    return out
+
+
+def _status_alone(face, deflection, relative, angle):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+
+    c = BRepBuilderAPI_Copy(face).Shape()
+    BRepTools.Clean_s(c)
+    return int(BRepMesh_IncrementalMesh(c, deflection, relative, angle, False).GetStatusFlags())
+
+
+def _mesh(res, shape, faces, deflection, relative, angle, parallel):
     cache = {}
 
     def signature(k):
@@ -599,6 +734,8 @@ def mesh(shape, deflection, relative=False, angle=0.5, parallel=True):
         for k in range(len(faces)):
             seen = _learned.get(signature(k))
             if seen is not None and deflection <= seen[0]:
+                if keptcheck.ON:
+                    _ask_again(faces[k], signature(k), deflection, relative, angle, parallel)
                 # (without the control, at what is asked now; coarser as it was found, or none)
                 known[k] = (deflection, False) if seen[1] is not None and not seen[1][1] else seen[1]
     rest = [f for k, f in enumerate(faces) if k not in known]
@@ -607,7 +744,7 @@ def mesh(shape, deflection, relative=False, angle=0.5, parallel=True):
     stopped = False
     later = []                  # (faces the search didn't reach: see MOST_STUCK)
     if rest:
-        path = _write(target)
+        path = None if _Child.failed else _write(target)     # (no child to read it: _watch answers "nochild" at once)
         try:
             why = _try(path, deflection, relative, angle, parallel, max(SECONDS, SECONDS_FACE * len(rest))
                        if len(rest) > 1 else FACE_SECONDS)

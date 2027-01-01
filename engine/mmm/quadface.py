@@ -1,3 +1,7 @@
+# Modified 2026-12-26 (with MM_S2C_KEPT_CHECK set, off in use): a fit kept (DESIGN_QF_CACHE) is
+# worked out afresh on every hit and compared (keptcheck.py). Unset, nothing changes.
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the two long products of curve_fit summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
 # Modified 2026-11-22 (efficiency group A; with EFF_EXCESS=1): the second layout's surface excess is kept for rule B, and a cluster's proximity mesh is built once (_proximity).
 # Modified 2026-11-22 (efficiency group A; with EFF_BASIS=1): _correct builds each point basis once per Newton step (_evaluate3).
 # Modified 2026-11-22 (efficiency group A; with EFF_SPLU=1): one LU factorisation for the solves that share a matrix (_point_fit, square_map).
@@ -39,6 +43,8 @@ from scipy.interpolate import BSpline
 from scipy.sparse.linalg import splu, spsolve
 
 from . import faults
+from . import keptcheck
+from mms2c.longsum import product
 
 ON = os.environ.get("DESIGN_QUADFACE", "0") == "1"
 TRACE = os.environ.get("DESIGN_QUADFACE_TRACE")     # a .jsonl file: one row per cluster tried (a measurement switch)
@@ -75,6 +81,7 @@ SIMPLE = ("plane", "cylinder", "cone", "sphere", "torus")
 # its rerun after loose pieces join, and the second segmentation each fit every cluster from scratch; 8 of 73 fits on
 # the 93 freeform parts were exact repeats. Kept for the last CACHE_KEEP clusters.)
 _CACHE = {}
+_AGAIN = [False]     # (MM_S2C_KEPT_CHECK) a cluster whose fit was kept is being fitted afresh
 CACHE_KEEP = 256
 # (efficiency group A, second efficiency review: the same output, each behind its switch)
 EFF_SPLU = os.environ.get("EFF_SPLU") == "1"      # G-e: one LU factorisation for the solves that share a matrix
@@ -253,7 +260,7 @@ def curve_fit(t, P, kn, a, b, lam=None):
         # (fewer than two points per coefficient: more smoothing keeps the curve determined between them)
         lam = 1e-6 * len(t) if len(t) >= 2 * n else 1e-5 * len(t)
     dend = np.outer(Dfull[:, 0], a) + np.outer(Dfull[:, -1], b)
-    c = np.linalg.solve(inner.T @ inner + lam * D.T @ D + 1e-12 * np.eye(n - 2), inner.T @ rhs - lam * D.T @ dend)
+    c = np.linalg.solve(product(inner.T, inner) + lam * D.T @ D + 1e-12 * np.eye(n - 2), product(inner.T, rhs) - lam * D.T @ dend)
     C = np.vstack([a, c, b])
     return C, np.linalg.norm(B @ C - P, axis=1)
 
@@ -923,7 +930,7 @@ def _try(seg, faces, regs, lab):
     Lc, est = lifted_centres(X, T)
     Xa, uva = np.vstack([X, Lc]), np.vstack([uv, uv[T].mean(1)])
     mesh = (X, T, est)
-    if RULED_HOOK is not None:
+    if RULED_HOOK is not None and not _AGAIN[0]:
         info = dict(seg=seg, faces=faces, members=members, X=X, T=T, N=N, loop=loop, own=own, across=across, cs=cs,
                     uv=uv, sides=sides, cor=cor, kinds=kinds, Lc=Lc, est=est, mesh=mesh, Xa=Xa, uva=uva)
         # (an exception here is the cluster's failure, caught by run: it is left as it was, not handed to the fit)
@@ -931,12 +938,20 @@ def _try(seg, faces, regs, lab):
         if claimed is not None:
             row["left"] = "claimed by the ruled test"
             return claimed, row
-    use_cache = _os.environ.get("DESIGN_QF_CACHE") == "1"
+    use_cache = _os.environ.get("DESIGN_QF_CACHE") == "1" and not _AGAIN[0]
     if use_cache:
         key = _cache_key(seg, faces, across, exact_keys)
         hit = _CACHE.get(key)
         if hit is not None:
             qs_c, row_c = hit
+            if keptcheck.ON:
+                _AGAIN[0] = True
+                try:
+                    reg_f = _try(seg, faces, regs, lab)[0]
+                finally:
+                    _AGAIN[0] = False
+                keptcheck.same("quad faces", *(None if q is None else (q.G, q.tu, q.tv, q.dev)
+                                               for q in (qs_c, None if reg_f is None else reg_f.prim)), f"{len(faces)} triangles")
             row.update({k: v for k, v in row_c.items() if k not in row})
             row["cached"] = True
             if qs_c is None:

@@ -138,3 +138,33 @@ begin
     end;
   end;
 end;
+
+{ the same when the app is removed: while it was open, the files in use stayed behind and its entry in Windows' list was gone }
+function InitializeUninstall(): Boolean;
+var
+  Tries: Integer;
+begin
+  Result := True;
+  if UninstallSilent() then
+  begin
+    Tries := 0;
+    while CheckForMutexes('{#AppMutex}') and (Tries < 120) do
+    begin
+      Sleep(500);
+      Tries := Tries + 1;
+    end;
+    if CheckForMutexes('{#AppMutex}') then
+      Result := False;
+  end
+  else
+  begin
+    while CheckForMutexes('{#AppMutex}') do
+    begin
+      if MsgBox('{#AppName} is open. Close it, then click OK to continue.', mbError, MB_OKCANCEL) = IDCANCEL then
+      begin
+        Result := False;
+        Exit;
+      end;
+    end;
+  end;
+end;

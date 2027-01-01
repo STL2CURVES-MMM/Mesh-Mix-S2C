@@ -25,7 +25,7 @@ struct ExportSheet: View {
 
     var body: some View {
         ZStack {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Theme.edge) {
                 header
                 fileList
                 destination
@@ -33,7 +33,7 @@ struct ExportSheet: View {
                 if !failures.isEmpty { failureCard }
                 footer
             }
-            .padding(20)
+            .padding(Theme.edge)
             .disabled(clash != nil)
             if let c = clash { clashPrompt(c) }
         }
@@ -60,39 +60,47 @@ struct ExportSheet: View {
                 Text(items.count == 1 ? "Export STEP File" : "Export \(items.count) STEP Files")
                     .font(.system(size: 16, weight: .bold))
                 Text("Check the names and where the files go, then press Export.")
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
+                    .font(.system(size: 12)).foregroundStyle(Theme.textDim)
             }
             Spacer()
         }
     }
 
+    /// The folders these files go to. While it is the same one for all it stands once, under Save to; in each row only where
+    /// they differ (the same long path stood in every row).
+    private var folders: Set<String> {
+        Set(items.map { model.exportURL(for: $0).deletingLastPathComponent().path })
+    }
+
     var fileList: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let differ = folders.count > 1
+        let few = items.count <= (differ ? 3 : 4)       // (more of them scroll)
+        return VStack(alignment: .leading, spacing: Theme.gap) {
             SectionLabel(text: items.count == 1 ? "File" : "Files")
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(spacing: Theme.gap) {
                     ForEach($items) { $item in
-                        fileRow($item)
+                        fileRow($item, showFolder: differ)
                     }
                 }
             }
-            .frame(maxHeight: items.count > 3 ? 230 : nil)
-            .fixedSize(horizontal: false, vertical: items.count <= 3)
+            .frame(maxHeight: few ? nil : 204)
+            .fixedSize(horizontal: false, vertical: few)
         }
         .id(tick)
     }
 
-    func fileRow(_ item: Binding<ExportItem>) -> some View {
+    func fileRow(_ item: Binding<ExportItem>, showFolder: Bool) -> some View {
         let dest = model.exportURL(for: item.wrappedValue)
         let exists = FileManager.default.fileExists(atPath: dest.path)
         let folder = (dest.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: Theme.tight) {
+            HStack(spacing: Theme.gap) {
                 Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(Theme.textDim)
                 TextField("File name", text: item.name)
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 12))
-                Text(".step").font(Theme.mono(11)).foregroundStyle(Theme.textDim)
+                Text(".step").font(.system(size: 12)).foregroundStyle(Theme.textDim)
                 if exists {
                     Pill(text: settings.replaceExisting ? "Will be replaced" : "Name taken",
                          color: Theme.warn, icon: "exclamationmark")
@@ -102,11 +110,13 @@ struct ExportSheet: View {
                               : "A file with this name is already in the folder. You'll be asked whether to replace it or use another name.")
                 }
             }
-            Text("→ " + folder)
-                .font(Theme.mono(10)).foregroundStyle(Theme.textFaint)
-                .lineLimit(1).truncationMode(.head)
-                .helpIfTruncated(dest.deletingLastPathComponent().path)
-                .padding(.leading, 18)
+            if showFolder {
+                Text("→ " + folder)
+                    .font(.system(size: 11)).foregroundStyle(Theme.textFaint)
+                    .lineLimit(1).truncationMode(.head)
+                    .helpIfTruncated(dest.deletingLastPathComponent().path)
+                    .padding(.leading, 18)
+            }
         }
         .card(padding: 8)
     }
@@ -134,7 +144,7 @@ struct ExportSheet: View {
             } else if settings.outputMode == .custom {
                 HStack {
                     Text(missingFolder ? "No folder chosen yet" : (settings.outputFolder as NSString).abbreviatingWithTildeInPath)
-                        .font(Theme.mono(10.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(missingFolder ? Theme.warn : Theme.textDim)
                         .lineLimit(1).truncationMode(.head)
                         .helpIfTruncated(settings.outputFolder)
@@ -142,6 +152,12 @@ struct ExportSheet: View {
                     Button("Choose…") { if model.chooseOutputFolder() { tick += 1; failures = [] } }
                         .buttonStyle(GhostButtonStyle())
                 }
+            }
+            if settings.outputMode != .custom, folders.count == 1, let f = folders.first {
+                Text("→ " + (f as NSString).abbreviatingWithTildeInPath)
+                    .font(.system(size: 11)).foregroundStyle(Theme.textDim)
+                    .lineLimit(1).truncationMode(.head)
+                    .helpIfTruncated(f)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,8 +170,8 @@ struct ExportSheet: View {
                 .font(.system(size: 12))
             Text(settings.replaceExisting
                  ? "A file with the same name in the folder is overwritten."
-                 : "If a file with the same name is already there, you'll be asked whether to replace it or give the new file another name.")
-                .font(.system(size: 10.5)).foregroundStyle(Theme.textFaint)
+                 : "If a file with that name is already there, you'll be asked to replace it or to rename the new one.")
+                .font(.system(size: 11)).foregroundStyle(Theme.textFaint)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 20)
             Toggle("Show in Finder after exporting", isOn: $settings.revealWhenDone)
@@ -167,9 +183,9 @@ struct ExportSheet: View {
         let permission = failures.contains { $0.isPermission }
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(failures.enumerated()), id: \.offset) { _, f in
-                HStack(alignment: .top, spacing: 7) {
+                HStack(alignment: .top, spacing: Theme.gap) {
                     Image(systemName: "xmark.octagon.fill").font(.system(size: 11)).foregroundStyle(Theme.bad).padding(.top, 1)
-                    Text(f.message).font(.system(size: 11.5)).fixedSize(horizontal: false, vertical: true)
+                    Text(f.message).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if permission {
@@ -191,7 +207,7 @@ struct ExportSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(Theme.pad)
         .background(RoundedRectangle(cornerRadius: Theme.rMed).fill(Theme.bad.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: Theme.rMed).strokeBorder(Theme.bad.opacity(0.4)))
     }
@@ -200,9 +216,9 @@ struct ExportSheet: View {
         HStack {
             if exporting {
                 ProgressView().controlSize(.small)
-                Text("Exporting…").font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
+                Text("Exporting…").font(.system(size: 12)).foregroundStyle(Theme.textDim)
             } else if missingFolder {
-                Text("Choose a folder first").font(.system(size: 11.5)).foregroundStyle(Theme.warn)
+                Text("Choose a folder first").font(.system(size: 12)).foregroundStyle(Theme.warn)
             }
             Spacer()
             Button("Cancel") { model.exportRequest = nil }
@@ -227,18 +243,24 @@ struct ExportSheet: View {
         let candidate = ExportItem(job: item.job, part: item.part, source: item.source, name: newName)
         let stillTaken = isTaken(candidate)
         let emptyName = newName.trimmingCharacters(in: .whitespaces).isEmpty
+        let mine = inThisExport(item)
+        let folder = dest.deletingLastPathComponent().lastPathComponent
+        let title = mine ? "Two files are named “\(dest.lastPathComponent)”" : "“\(dest.lastPathComponent)” already exists"
+        let text = mine
+            ? "Another file of this export has the same name and goes to the same folder. Give this one another name, or keep only this one?"
+            : "There is already a file with this name in “\(folder)”. Replace it, or save the new file under another name?"
         return ZStack {
             Color.black.opacity(0.45)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "doc.on.doc.fill").font(.system(size: 20)).foregroundStyle(Theme.warn)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("“\(dest.lastPathComponent)” already exists")
-                            .font(.system(size: 14, weight: .bold))
+                        Text(title)
+                            .font(.system(size: 16, weight: .bold))
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("There is already a file with this name in “\(dest.deletingLastPathComponent().lastPathComponent)”. Replace it, or save the new file under another name?")
-                            .font(.system(size: 11.5)).foregroundStyle(Theme.textDim)
+                        Text(text)
+                            .font(.system(size: 12)).foregroundStyle(Theme.textDim)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -249,26 +271,26 @@ struct ExportSheet: View {
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 12))
                             .onSubmit { if !stillTaken && !emptyName { renameClash() } }
-                        Text(".step").font(Theme.mono(11)).foregroundStyle(Theme.textDim)
+                        Text(".step").font(.system(size: 12)).foregroundStyle(Theme.textDim)
                     }
                     if stillTaken && !emptyName {
-                        Text("That name is taken too.").font(.system(size: 10.5)).foregroundStyle(Theme.warn)
+                        Text("That name is taken too.").font(.system(size: 11)).foregroundStyle(Theme.warn)
                     }
                 }
                 HStack {
                     Button("Cancel Export") { cancelClash() }
                         .buttonStyle(GhostButtonStyle())
                     Spacer()
-                    Button("Replace") { replaceClash() }
+                    Button(mine ? "Keep Only This One" : "Replace") { replaceClash() }
                         .buttonStyle(GhostButtonStyle(tint: Theme.bad))
-                        .help("Overwrite the file that is already there")
+                        .help(mine ? "Leaves the other file of this export out" : "Overwrite the file that is already there")
                     Button { renameClash() } label: { Text("Save as New Name").padding(.horizontal, 6) }
                         .buttonStyle(AccentButtonStyle(accent: accent))
                         .fixedSize()
                         .disabled(stillTaken || emptyName)
                 }
             }
-            .padding(18)
+            .padding(Theme.edge)
             .frame(width: 440)
             .background(RoundedRectangle(cornerRadius: Theme.rBig, style: .continuous).fill(Theme.card))
             .overlay(RoundedRectangle(cornerRadius: Theme.rBig, style: .continuous).strokeBorder(Theme.strokeStrong))
@@ -279,15 +301,18 @@ struct ExportSheet: View {
     /// The file's destination is already used: by a file in the folder, or
     /// by a file earlier in this export.
     private func isTaken(_ item: ExportItem) -> Bool {
-        let dest = model.exportURL(for: item)
-        let key = dest.path.lowercased()
-        if settled.contains(where: { model.exportURL(for: $0).path.lowercased() == key }) { return true }
-        return FileManager.default.fileExists(atPath: dest.path)
+        inThisExport(item) || FileManager.default.fileExists(atPath: model.exportURL(for: item).path)
+    }
+
+    /// Whether a file earlier in this export goes to the same place.
+    private func inThisExport(_ item: ExportItem) -> Bool {
+        let key = model.exportURL(for: item).path.lowercased()
+        return settled.contains(where: { model.exportURL(for: $0).path.lowercased() == key })
     }
 
     /// "Part 2", "Part 3", … — the first name that's free.
     private func freeName(for item: ExportItem) -> String {
-        let base = item.name
+        let base = AppModel.withoutStep(item.name)
         var n = 2
         while true {
             let c = ExportItem(job: item.job, part: item.part, source: item.source, name: "\(base) \(n)")
@@ -310,8 +335,7 @@ struct ExportSheet: View {
     private func nextClash() {
         while let item = pending.first {
             let inFolder = FileManager.default.fileExists(atPath: model.exportURL(for: item).path)
-            let inExport = settled.contains { model.exportURL(for: $0).path.lowercased() == model.exportURL(for: item).path.lowercased() }
-            if inExport || (inFolder && !settings.replaceExisting) {
+            if inThisExport(item) || (inFolder && !settings.replaceExisting) {
                 newName = freeName(for: item)
                 clash = item
                 return
@@ -334,7 +358,7 @@ struct ExportSheet: View {
 
     private func renameClash() {
         guard var item = clash else { return }
-        item.name = AppModel.safeFileName(newName)
+        item.name = AppModel.safeFileName(AppModel.withoutStep(newName))
         if let i = items.firstIndex(where: { $0.id == item.id }) { items[i].name = item.name }
         pending[0] = item
         clash = nil

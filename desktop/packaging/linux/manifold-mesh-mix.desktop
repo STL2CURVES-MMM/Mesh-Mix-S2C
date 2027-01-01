@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Mesh Mix-S2C
-GenericName=Mesh to STEP Converter
+GenericName=STL, 3MF and OBJ to STEP Converter
 Comment=Convert 3D-printing meshes (STL, 3MF, OBJ, PLY) into editable STEP files
 Exec=ManifoldMeshMix %F
 Icon=manifold-mesh-mix

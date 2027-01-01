@@ -1,3 +1,8 @@
+# Modified 2026-12-30 (EFF_FIT_ONCE, standing on; the same surfaces): while one seed is solved, a fit asked again with the very same numbers is not made again (once).
+# Modified 2026-12-30 (EFF_FIT_LEAN, standing on, speed only): the torus fit's 90 circle fits and a refit's many looks at the points
+# work out once what they worked out over and over (_circles, _kept), and the solver is called without the layers round it (_solved).
+# Modified 2026-12-26 (with DESIGN_SUM_PIECES=1, standing on): the long products of Cylinder.axis_from_normals and Cone._fit_from_normals summed in pieces (longsum.product), so that
+# neither the number of threads nor the library's block length changes a digit.
 """Weighted least squares fitting of analytic surface primitives.
 
 Every primitive exposes:
@@ -22,10 +27,36 @@ axis too, and that neighbourhood takes in the faces beside a narrow band.
 # axis are the same surface when their profiles agree (Segmenter._axis_hypotheses).
 import numpy as np
 # Modified 2026-11-02: broad handlers call faults.caught.
+# Modified 2026-12-05 (with DESIGN_HORN_TORUS=1, off by default): ring_radius, the one spindle test every place
+# that refuses spindle tori shares (merged.mmm_surface, pipes._exact_fit, cad._sweep_simple, cad's pooled joins): a torus
+# whose ring and tube radii agree within what the file can state is a horn torus (R = r) and kept.
+import os
 from . import faults
-from scipy.optimize import least_squares
+from . import keptcheck
+from mms2c.longsum import product
+from scipy.optimize import least_squares, leastsq
 
 EPS = 1e-12
+FIT_LEAN = os.environ.get("EFF_FIT_LEAN", "0") == "1"     # (2026-12-30, standing on, speed only: the same surfaces to the last bit) see _circles, _solved, _kept
+HORN_TORUS = os.environ.get("DESIGN_HORN_TORUS") == "1"   #  ring and tube radii within the file's floor of each other make a horn torus (R = r), kept; off: R > r as before
+
+
+def ring_radius(R, r, floor):
+    """The ring radius R a torus with tube radius r keeps, or None when it is a spindle (its centre circle inside its
+    tube). Every place that refuses spindles asks this, so they can't disagree.
+
+    Why: a spindle can't be saved (OCC's writer makes it a SURFACE_OF_REVOLUTION Fusion misreads, stepio converts it),
+    so each place refused R <= r. A horn torus, R = r exactly, is a stated design (a fillet of half a boss's radius,
+    test part 36's 0.5 on 1.0) and saves as a plain TOROIDAL_SURFACE that reads back valid (2026-12-05). Fitted, its
+    R lands on either side of r by noise (test part 36: 2e-6 to 6e-6 below, so one of its two tori was kept and the other
+    refused; with r snapped to 0.5 both were refused). floor is what the file can state (precision.MeshPrecision.floor:
+    its decimal grid's half step or its number format's spacing at the part's size). R moved onto r moves no point of the
+    surface by more than |R - r|, so within the floor the file can't tell the two apart and the design value, R = r, is
+    taken. A spindle further below than that stays refused. With the switch off: R > r, as every place asked before (their
+    factors were all 1.0)."""
+    if HORN_TORUS and abs(R - r) <= floor:
+        return float(r)
+    return float(R) if R > r else None
 
 
 def unit(v):
@@ -100,21 +131,112 @@ def fit_circle_2d(Q, refine=True, W=None):
         return (np.hypot(x - p[0], y - p[1]) - p[2]) * w
 
     try:
-        out = least_squares(res, [cx, cy, r], method="lm", max_nfev=60)
-        cx, cy, r = out.x
+        x = _solved(res, [cx, cy, r], None, 60) if FIT_LEAN else least_squares(res, [cx, cy, r], method="lm", max_nfev=60).x
+        if x is not None:
+            cx, cy, r = x
     except Exception as fault:
         faults.caught(fault)
     return np.array([cx, cy]), abs(r)
 
 
+def _solved(res, x0, jac, nfev):
+    """(EFF_FIT_LEAN) least_squares(res, x0, jac=jac, method="lm", max_nfev=nfev).x, or None where it refuses (it raises). It asks MINPACK's lmder, and so does
+    leastsq, with the same settings and here the same differences where there is no jac; what is left out is the layer that counts, checks and copies on every
+    look (a third to a half of a refit's time). MINPACK sees the same numbers, so x is the same to the last bit (tests/engine/test_fit_lean.py)."""
+    x0 = np.asarray(x0, dtype=float)
+    at = [None, None]
+
+    def misses(x):
+        key = x.tobytes()
+        if at[0] != key:
+            at[:] = key, res(x)
+        return at[1].copy()
+
+    f0 = misses(x0)
+    if len(f0) < len(x0) or not np.isfinite(f0).all():
+        return None
+
+    def differences(x):
+        f = misses(x)
+        h = STEP * np.where(x >= 0, 1.0, -1.0) * np.maximum(1.0, np.abs(x))
+        J = np.empty((len(x), len(f)))
+        for i in range(len(x)):
+            y = x.copy()
+            y[i] = x[i] + h[i]
+            J[i] = (res(y) - f) / (y[i] - x[i])
+        return J.T
+
+    last = [None, None]
+
+    def slopes(x):          # (leastsq looks at the first place twice)
+        key = x.tobytes()
+        if last[0] != key:
+            last[:] = key, (jac or differences)(x)
+        return last[1].copy()
+
+    # (full_output: without it a solve that runs out of tries prints a warning)
+    return leastsq(misses, x0, Dfun=slopes, full_output=True, ftol=1e-8, xtol=1e-8, gtol=1e-8, maxfev=nfev)[0]
+
+
+STEP = np.finfo(float).eps ** 0.5       # share of a number (or of one, if it is smaller) it is moved by for a difference: least_squares' own
+
+
+def _kept(look):
+    """(EFF_FIT_LEAN) look, with its last answer kept: the solver asks for the misses at a place, and then for the slopes at the same place."""
+    if not FIT_LEAN:
+        return look
+    at = [None, None]
+
+    def kept(x):
+        key = x.tobytes()
+        if at[0] != key:
+            at[:] = key, look(x)
+        return at[1]
+    return kept
+
+
 def _lsq(res, x0, nfev, jac=None):
     try:
+        if FIT_LEAN:
+            return _solved(res, x0, jac, nfev)
         if jac is None:
             return least_squares(res, x0, method="lm", max_nfev=nfev).x
         return least_squares(res, x0, jac=jac, method="lm", max_nfev=nfev).x
     except Exception as fault:
         faults.caught(fault)
         return None
+
+
+def _circles(W, n):
+    """(EFF_FIT_LEAN) Torus._circle3d for many clouds of n points with the same weights: every number is made by the same operations in the same order, so the answer
+    is the same to the last bit; the weights, their roots and their sum are worked out once and not 90 times a fit, and the points in the circle's plane aren't
+    copied together and apart again."""
+    ww = _norm_w(W, n)
+    total = ww.sum()
+    col = ww[:, None]
+    root = np.sqrt(ww)
+    root_col = root[:, None]
+    ones = np.ones(n) * root
+
+    def circle3d(Q):
+        c = (Q * col).sum(0) / total
+        Y = Q - c
+        _, _, vt = np.linalg.svd(Y * root_col, full_matrices=False)
+        u, v, d = vt[0], vt[1], vt[2]
+        x, y = Y @ u, Y @ v
+        A = np.empty((n, 3))
+        A[:, 0], A[:, 1], A[:, 2] = 2 * x * root, 2 * y * root, ones
+        (cx, cy, k), *_ = np.linalg.lstsq(A, (x * x + y * y) * root, rcond=None)
+        r2 = k + cx * cx + cy * cy
+        if r2 <= 0:
+            return None
+        R = abs(np.sqrt(r2))
+        center = c + cx * u + cy * v
+        res = np.hypot(x - cx, y - cy) - R
+        planar = (Q - center) @ d
+        err = np.sqrt(((res ** 2 + planar ** 2) * ww).sum() / total)
+        return center, d, R, err
+    return circle3d
 
 
 # ----------------------------------------------------------------------------
@@ -248,7 +370,7 @@ class Cylinder:
     @staticmethod
     def axis_from_normals(N, W=None):
         w = _norm_w(W, len(N))
-        M = (N * w[:, None]).T @ N
+        M = product((N * w[:, None]).T, N)
         ev, v = np.linalg.eigh(M)
         return v[:, 0], ev / max(ev.sum(), EPS)
 
@@ -282,18 +404,21 @@ class Cylinder:
         def unpack(p):
             return a0 + p[2] * u + p[3] * v, dir_from_angles(p[0], p[1]), p[4]
 
-        def res(p):
-            a, d, r = unpack(p)
-            rel = Ps - a
-            h = rel @ d
-            return (np.linalg.norm(rel - np.outer(h, d), axis=1) - r) * w
-
-        def jac(p):
+        @_kept
+        def look(p):
             a, d, r = unpack(p)
             rel = Ps - a
             h = rel @ d
             wv = rel - np.outer(h, d)
-            rho = np.maximum(np.linalg.norm(wv, axis=1), EPS)
+            return r, h, wv, np.linalg.norm(wv, axis=1)
+
+        def res(p):
+            r, _, _, rho = look(p)
+            return (rho - r) * w
+
+        def jac(p):
+            _, h, wv, rho = look(p)
+            rho = np.maximum(rho, EPS)
             wh = wv / rho[:, None]
             dth, dph = ddir_dangles(p[0], p[1])
             J = np.empty((len(Ps), 5))
@@ -403,7 +528,7 @@ class Cone:
             return None
         w = _norm_w(W, len(N))
         mu = (N * w[:, None]).sum(0) / w.sum()
-        C = ((N - mu) * w[:, None]).T @ (N - mu)
+        C = product(((N - mu) * w[:, None]).T, N - mu)
         ev, v = np.linalg.eigh(C)
         if ev[1] < 1e-9 * max(ev[2], EPS):
             return None
@@ -414,7 +539,7 @@ class Cone:
         d = -e if m > 0 else e
         alpha = np.arcsin(min(abs(m), 0.999999))
         # apex: tangent planes pass through it
-        M = (N * w[:, None]).T @ N
+        M = product((N * w[:, None]).T, N)
         b = (N * (w * (N * P).sum(1))[:, None]).sum(0)
         try:
             apex = np.linalg.solve(M, b)
@@ -435,19 +560,21 @@ class Cone:
         def unpack(p):
             return p[:3], dir_from_angles(p[3], p[4]), p[5]
 
-        def res(p):
-            a, d, al = unpack(p)
-            rel = Ps - a
-            h = rel @ d
-            rho = np.linalg.norm(rel - np.outer(h, d), axis=1)
-            return (rho * np.cos(al) - h * np.sin(al)) * w
-
-        def jac(p):
+        @_kept
+        def look(p):
             a, d, al = unpack(p)
             rel = Ps - a
             h = rel @ d
             wv = rel - np.outer(h, d)
-            rho = np.maximum(np.linalg.norm(wv, axis=1), EPS)
+            return d, al, rel, h, wv, np.linalg.norm(wv, axis=1)
+
+        def res(p):
+            _, al, _, h, _, rho = look(p)
+            return (rho * np.cos(al) - h * np.sin(al)) * w
+
+        def jac(p):
+            d, al, rel, h, wv, rho = look(p)
+            rho = np.maximum(rho, EPS)
             wh = wv / rho[:, None]
             ca, sa = np.cos(al), np.sin(al)
             dth, dph = ddir_dangles(p[3], p[4])
@@ -546,10 +673,11 @@ class Torus:
             ext = float(np.linalg.norm(P.max(0) - P.min(0)))
         Ps, Ns, Ws = _subsample(P, N, W, 300)
         best = None
+        circle3d = _circles(Ws, len(Ps)) if FIT_LEAN else lambda Q: Torus._circle3d(Q, Ws)
         for sgn in (1.0, -1.0):
             def cost(lr):
                 r = np.exp(lr)
-                out = Torus._circle3d(Ps - sgn * r * Ns, Ws)
+                out = circle3d(Ps - sgn * r * Ns)
                 return (np.inf, None) if out is None else (out[3], out)
 
             lo, hi = np.log(ext * 1e-3), np.log(ext * 3)
@@ -588,19 +716,21 @@ class Torus:
         def unpack(p):
             return p[:3], dir_from_angles(p[3], p[4]), p[5], p[6]
 
-        def res(p):
-            c, d, R, r = unpack(p)
-            rel = Ps - c
-            h = rel @ d
-            rho = np.linalg.norm(rel - np.outer(h, d), axis=1)
-            return (np.hypot(rho - R, h) - r) * w
-
-        def jac(p):
+        @_kept
+        def look(p):
             c, d, R, r = unpack(p)
             rel = Ps - c
             h = rel @ d
             wv = rel - np.outer(h, d)
-            rho = np.maximum(np.linalg.norm(wv, axis=1), EPS)
+            return d, R, r, rel, h, wv, np.linalg.norm(wv, axis=1)
+
+        def res(p):
+            _, R, r, _, h, _, rho = look(p)
+            return (np.hypot(rho - R, h) - r) * w
+
+        def jac(p):
+            d, R, _, rel, h, wv, rho = look(p)
+            rho = np.maximum(rho, EPS)
             wh = wv / rho[:, None]
             q = np.maximum(np.hypot(rho - R, h), EPS)
             dr = rho - R
@@ -640,6 +770,54 @@ class Torus:
 
 
 CURVED = [Cylinder, Cone, Sphere, Torus]
+
+FIT_ONCE = os.environ.get("EFF_FIT_ONCE") == "1"
+_made = None        # (EFF_FIT_ONCE) the fits made for the seed being solved: what was asked -> the surface or None
+
+
+class once:
+    """(EFF_FIT_ONCE) While this holds, the free fits of CURVED are made once for the same points, normals, weights and size, bit for bit. A seed asks for the same
+    ones again and again: a cone's fit starts with the cylinder's that was tried just before it, and tightening a fit to the points near it often keeps the same
+    points. Of a seed's cylinder fits 30 to 40% were such, of its cone fits 7 to 13% (three parts). From one seed to the next hardly any come back, so nothing is kept longer."""
+
+    def __enter__(self):
+        global _made
+        self.was, _made = _made, {}
+
+    def __exit__(self, *a):
+        global _made
+        _made = self.was
+
+
+def _fit_once(cls):
+    make = cls.fit
+
+    def fit(P, N, ext=None, W=None, **more):
+        made = _made
+        if made is None or more:
+            return make(P, N, ext=ext, W=W, **more)
+        key = (cls.kind, P.shape, P.tobytes(), None if N is None else N.tobytes(), None if W is None else np.asarray(W).tobytes(), ext)
+        if key not in made:
+            got = make(P, N, ext=ext, W=W)
+            made[key] = None if got is None else _twin(got)     # (what is handed out gets marks later)
+            return got
+        got = None if made[key] is None else _twin(made[key])
+        if keptcheck.ON:
+            keptcheck.same("fits of a seed", got, make(P, N, ext=ext, W=W), f"a {cls.kind} on {len(P)} points")
+        return got
+    return staticmethod(fit)
+
+
+def _twin(prim):
+    """The same surface as an object of its own."""
+    new = object.__new__(type(prim))
+    new.__dict__.update({k: v.copy() if isinstance(v, np.ndarray) else v for k, v in prim.__dict__.items()})
+    return new
+
+
+if FIT_ONCE:
+    for _cls in CURVED:
+        _cls.fit = _fit_once(_cls)
 
 
 # ----------------------------------------------------------------------------
