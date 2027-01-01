@@ -400,10 +400,13 @@ def _follow(run, events, step, head, progress, done, total, log):
     if stopped:
         return None, True
     if result is None or not os.path.isfile(step):
-        if not said_error:
+        errors = bytes(run.errors).decode("utf-8", "replace")
+        if not said_error and engine.out_of_memory(errors):
+            log(engine.OUT_OF_MEMORY)
+        elif not said_error:
             code = run.proc.returncode
             log(f"The conversion ended without a result (exit code {code}).")
-            tail = bytes(run.errors).decode("utf-8", "replace").strip().splitlines()[-STDERR_SHOWN:]
+            tail = errors.strip().splitlines()[-STDERR_SHOWN:]
             for line in tail:
                 log("    " + line)
         return None, False

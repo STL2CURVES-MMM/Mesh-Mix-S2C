@@ -11,7 +11,7 @@ from .export_dialog import ExportDialog
 from .model import ACCEPTED_EXTENSIONS, ENGINE_MISSING_MESSAGE, AppModel, JobStatus
 from .preferences import PreferencesDialog
 from .preview import PreviewPanel
-from .settings import PRESETS
+from .settings import PRESETS, UNITS, choice
 from .settings_panel import SettingsPanel
 from .sidebar import Sidebar
 from .update_ui import UpdateController, UpdateDialog, schedule_launch_check
@@ -300,6 +300,31 @@ class MainWindow(QMainWindow):
         box.setEscapeButton(split)
         box.exec()
         return "merge" if box.clickedButton() is merge else "split"
+
+    def ask_whether_the_unit_is_meant(self):
+        """At the first start over an earlier version's settings, where Units isn't millimeters: is it meant? The mouse wheel
+        could change it unnoticed, and every file came out 10, 1,000 or 25.4 times too big. Asked once, whatever the answer."""
+        s = self.settings
+        if s.unitIsMeant:
+            return
+        if s.unit != "mm":
+            name = choice(UNITS, s.unit).title.lower()
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setWindowTitle(APP_NAME)
+            box.setText(f"Are your files in {name}?")
+            box.setInformativeText(f"Units is set to {name}, for STL, OBJ and PLY files. In earlier versions, the mouse "
+                                   "wheel could change this setting without you noticing.\n\n"
+                                   "You can change it later under Advanced > Units.")
+            keep = box.addButton(f"Yes, keep {name}", QMessageBox.ButtonRole.RejectRole)
+            millimeters = box.addButton("No, use millimeters", QMessageBox.ButtonRole.AcceptRole)
+            box.setDefaultButton(keep)
+            box.setEscapeButton(keep)
+            box.exec()
+            if box.clickedButton() is millimeters:
+                s.unit = "mm"
+        s.unitIsMeant = True
+        s.sync()
 
     def ask_unit(self, jobs):
         """Models so small that millimeters are unlikely: which unit were they made in? One answer for all that were added

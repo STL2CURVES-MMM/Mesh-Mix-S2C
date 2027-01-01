@@ -28,6 +28,7 @@ ICON = os.path.join(HERE, "Resources", "icons", "MeshMixS2C.svg")
 PARAMS = "User parameter:BaseApp/Preferences/Mod/MeshMixS2C"
 COMMAND = "MeshMixS2C_Convert"
 TITLE = "Mesh to Curved Solid (Mesh Mix-S2C)"
+TOOLBAR = "Mesh Mix-S2C"      # our toolbar's name, as View > Toolbars lists it
 MESH_FILES = (".stl", ".3mf", ".obj", ".ply", ".off")
 STDERR_KEEP = 32_000          # bytes of the engine's error output kept, for the report when it crashes
 STDERR_SHOWN = 12             # lines of it shown then
@@ -63,6 +64,22 @@ def _remove(folder, tries=5):
 
 def _safe(text):
     return re.sub(r"[^\w\-]+", "_", text).strip("_")[:40] or "mesh"
+
+
+class ComboBox(QtWidgets.QComboBox):
+    """One that the wheel passes over (Qt's own takes it, and the unit changes under the mouse)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFocusPolicy(QtCore.Qt.StrongFocus)      # (nor does the wheel bring the keyboard here)
+
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class Slider(QtWidgets.QSlider):
+    def wheelEvent(self, event):              # (as above)
+        event.ignore()
 
 
 class Job:
@@ -106,7 +123,7 @@ class ConvertDialog(QtWidgets.QDialog):
 
         options = QtWidgets.QGroupBox("Options")
         form = QtWidgets.QFormLayout(options)
-        self.preset = QtWidgets.QComboBox()
+        self.preset = ComboBox()
         for key, name in engine.PRESETS:
             self.preset.addItem(name, key)
         self.preset.setCurrentIndex(max(0, self.preset.findData(engine.known_preset(p.GetString("Method", "")))))
@@ -114,7 +131,7 @@ class ConvertDialog(QtWidgets.QDialog):
                                "smooth freeform faces.\n"
                                "Smooth: for sculpted or organic models. Smooth patches follow the shape, and\n"
                                "clear flat and round areas become true CAD faces.")
-        self.unit = QtWidgets.QComboBox()     # (mm each time, the last choice isn't kept: hardly a file needs another)
+        self.unit = ComboBox()     # (mm each time, the last choice isn't kept: hardly a file needs another)
         for key, name in engine.UNITS:
             self.unit.addItem(name, key)
         self.unit.setToolTip("What one unit in the mesh file is: STL, OBJ and PLY files don't say it.\n"
@@ -122,7 +139,7 @@ class ConvertDialog(QtWidgets.QDialog):
         self.by_hand = QtWidgets.QCheckBox("Set by hand:")
         self.by_hand.setChecked(p.GetBool("QualityByHand", False))
         self.by_hand.setToolTip("Left off, the engine sets the detail by the mesh's size")
-        self.quality = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.quality = Slider(QtCore.Qt.Horizontal)
         self.quality.setRange(0, 100)
         self.quality.setValue(p.GetInt("Quality", 70))
         self.quality_text = QtWidgets.QLabel()
@@ -363,10 +380,13 @@ class ConvertDialog(QtWidgets.QDialog):
                 self.say(line)
         else:
             job.failed = True
-            if not self.said_error:
+            errors = bytes(self.errors).decode("utf-8", "replace")
+            if not self.said_error and engine.out_of_memory(errors):
+                self.say(engine.OUT_OF_MEMORY)
+            elif not self.said_error:
                 self.say("The conversion crashed." if crashed else
                          f"The conversion ended without a result (exit code {code}).")
-                tail = bytes(self.errors).decode("utf-8", "replace").strip().splitlines()[-STDERR_SHOWN:]
+                tail = errors.strip().splitlines()[-STDERR_SHOWN:]
                 if tail:
                     self.say("\n".join("    " + s for s in tail))
         self._progress(1.0)
@@ -499,18 +519,46 @@ class ConvertCommand:
 
 
 class MenuManipulator:
-    """Puts the command next to FreeCAD's own mesh-to-shape commands in every workbench that has them
-    (Part, Mesh), and on their toolbars."""
+    """Puts the command where it is found from any workbench: on a toolbar of its own and at the end of the Tools menu. And
+    in the menus of the workbenches that have mesh-to-shape commands of FreeCAD's own (Part, Mesh), next to those.
+
+    FreeCAD asks for these at each change of workbench and builds its menus and toolbars anew from them, so nothing comes
+    twice; and it keeps our toolbar where the user puts it, or hidden, as it does its own."""
 
     def modifyMenuBar(self):
-        return [{"insert": COMMAND, "menuItem": "Part_ShapeFromMesh", "after": ""},
+        return [{"append": "Separator", "menuItem": "Std_DlgCustomize"},      # (an item of Tools in every workbench)
+                {"append": COMMAND, "menuItem": "Std_DlgCustomize"},
+                {"insert": COMMAND, "menuItem": "Part_ShapeFromMesh", "after": ""},
                 {"insert": COMMAND, "menuItem": "Mesh_FromPartShape", "after": ""}]
 
     def modifyToolBars(self):
-        return [{"append": COMMAND, "toolBar": "Part Tools"},
-                {"append": COMMAND, "toolBar": "Mesh Tools"}]
+        # (at its start FreeCAD passes through a workbench without toolbars before it has a window. A toolbar shown there is noted
+        # as not visible, and stays hidden from then on)
+        if Gui.activeWorkbench().GetClassName() == "Gui::NoneWorkbench":
+            return []
+        # (the list of toolbars itself has the empty name, so what is appended to that is a new toolbar: FreeCAD 1.0 to 1.1,
+        # src/Gui/ToolBarManager.cpp, ToolBarItem::findItem. Where that no longer holds, the Tools menu still has the command)
+        return [{"append": TOOLBAR, "toolBar": ""},
+                {"append": COMMAND, "toolBar": TOOLBAR}]
+
+
+def _place_toolbar(tries=20):
+    """FreeCAD puts a new toolbar behind all others, where in some workbenches it has a row to itself. Ours goes beside one of
+    FreeCAD's own, which every workbench has."""
+    window = Gui.getMainWindow()
+    bars = {b.objectName(): b for b in window.findChildren(QtWidgets.QToolBar)      # (one can also lie in the status bar)
+            if b.isVisible() and window.toolBarArea(b) != QtCore.Qt.NoToolBarArea}
+    if TOOLBAR in bars:
+        beside = next((bars[name] for name in ("Help", "Structure", "View", "File") if name in bars), None)
+        if beside is not None:
+            window.insertToolBar(beside, bars[TOOLBAR])
+    elif tries > 1:                           # (FreeCAD is still starting)
+        QtCore.QTimer.singleShot(500, lambda: _place_toolbar(tries - 1))
 
 
 def setup():
     Gui.addCommand(COMMAND, ConvertCommand())
     Gui.addWorkbenchManipulator(MenuManipulator())
+    shown = App.ParamGet("User parameter:BaseApp/MainWindow/Toolbars")       # (where FreeCAD notes which toolbars are shown)
+    if shown.GetBool(TOOLBAR, True) != shown.GetBool(TOOLBAR, False):        # (no note of ours, each answer is the default: the
+        QtCore.QTimer.singleShot(0, _place_toolbar)                          # first start with it. Later it is where the user left it)

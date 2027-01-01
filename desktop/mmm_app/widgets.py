@@ -1,8 +1,8 @@
 """Small custom-drawn controls that give the app the same look as the Mac version."""
 from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QScrollArea,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractButton, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLayout,
+                               QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
 
 from . import icons, theme
 from .theme import MEDIUM, SEMIBOLD
@@ -45,6 +45,38 @@ class KeyFocus:
             p.setPen(QPen(theme.TEXT, 1.5))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), radius, radius)
+
+
+class HandsOnTheWheel:
+    """For the controls that hold a value: the wheel over one scrolls the column it is in, and never changes it.
+
+    Qt's own take the wheel under the mouse. On the way down the settings column that made Units centimeters, then meters, then inches, and saved it: every file
+    after that came out 25 times too big. A click and the arrow keys change a value; an open list still scrolls, as it is a window of its own.
+    So no window makes Qt's own (tests/test_wheel.py)."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.focusPolicy() == Qt.FocusPolicy.WheelFocus:       # (nor does it bring the keyboard along, from the field someone is typing in)
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, e):
+        e.ignore()
+
+
+class ComboBox(HandsOnTheWheel, QComboBox):
+    pass
+
+
+class SpinBox(HandsOnTheWheel, QSpinBox):
+    pass
+
+
+class DoubleSpinBox(HandsOnTheWheel, QDoubleSpinBox):
+    pass
+
+
+class Slider(HandsOnTheWheel, QSlider):
+    pass
 
 
 class Card(QFrame):

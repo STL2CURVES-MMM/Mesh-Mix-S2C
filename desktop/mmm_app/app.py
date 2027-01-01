@@ -142,6 +142,7 @@ def main(argv=None):
     window._mutex = updater.hold_windows_mutex()
     window._server = _listen(window) if single else None
     window.show()
+    window.ask_whether_the_unit_is_meant()      # (before the files it was opened with are read in that unit)
     if files:
         window.model.add(files)
     if selftest:

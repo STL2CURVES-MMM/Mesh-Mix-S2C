@@ -1,7 +1,7 @@
 """stl2curves: convert STL meshes and 3MF projects into solid STEP files with true
 curved surfaces (see README.md). The command line is `stl2curves` (convert.main)."""
 
-__version__ = "5.0.0-test.2"
+__version__ = "5.0.0-test.3"
 
 import os as _os
 import platform as _platform
@@ -689,6 +689,9 @@ STANDING = {
     # (2026-12-31, for release 5.0.0) a ball or ring on two rows of corners becomes the cylinder or cone through them unless something in the mesh speaks for
     # a round: walls were saved as balls bulging up to 0.4 mm, and called right (mmm/tworows.py, mmm/cad.py _two_rows_asked). "0" is the way back
     "DESIGN_TWO_ROWS": "1",
+    # (2027-01-01, for release 5.0.0) a face that viewers draw as a hole, because two of its borders cross beside a corner, gets that corner parted in two at the crossing,
+    # as the last step on the saved file (mmm/cornerparted.py). "0" is the way back
+    "DESIGN_CORNER_PARTED": "1",
 }
 
 

@@ -1,4 +1,6 @@
 """What the app says must be so: its words beside what the engine does, and advice that can be followed."""
+import pytest
+
 from conftest import wait_until
 from mmm_app import bugreport
 from mmm_app.model import JobStatus
@@ -47,6 +49,28 @@ def test_the_question_on_touching_parts(window, meshes, boxes):
 
 
 # ---------------------------------------------------------------- the log
+
+@pytest.mark.parametrize("warnings", [["Some rounds in this file arrived with only 8 flat sides."] + ["Another."] * 15, []], ids=["sixteen", "none"])
+def test_the_log_opens_at_its_first_warning(window, meshes, warnings):
+    """The amber number counts the warnings, and the log opened at its first line, far above them."""
+    jp = window.preview.preview
+    (job,) = read(window, meshes["one.stl"])
+    window.model.select(job.id)
+    job.log, job.warnings = [f"line {i}" for i in range(40)], warnings
+    jp.refresh()
+    bar = jp.log_scroll.verticalScrollBar()
+    for _ in range(2):                          # (the second time the lines are there already)
+        jp.log_btn.click()
+        if not warnings:
+            assert wait_until(lambda: bar.maximum() > 0) and not wait_until(lambda: bar.value() > 0, 0.3) and jp.first_warning is None
+        else:
+            assert wait_until(lambda: bar.value() > 0) and "8 flat sides" in jp.first_warning.text()
+            seen = jp.first_warning.visibleRegion().boundingRect()
+            assert seen.top() == 0 and seen.height() > 8 and bar.value() < bar.maximum()
+        bar.setValue(0)
+        jp.log_btn.click()
+        assert not jp.log_card.isVisible()
+
 
 def test_the_engines_own_figures_lie_behind_a_fold(window, meshes):
     """"TIER1 4 of our surfaces" is for whoever reads a report. It stood between the sentences for the user."""

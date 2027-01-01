@@ -403,6 +403,7 @@ class JobPreview(QWidget):
         self.log_scroll.setWidget(self.log_body)
         self.log_card.lay.addWidget(self.log_scroll)
         self.log_card.setFixedHeight(150)
+        self.first_warning = None
         self.chips = ChipRow()
         self.log_btn = GhostButton(icon="text-left")
         self.log_btn.setToolTip("Show the conversion log")
@@ -795,16 +796,26 @@ class JobPreview(QWidget):
     def _toggle_log(self):
         self.show_log = not self.show_log
         self.refresh()
+        if self.show_log:
+            QTimer.singleShot(0, self._to_the_first_warning)        # (once the lines have their places)
+
+    def _to_the_first_warning(self):
+        """The number on the button counts the warnings, and they stand below all the engine's lines: the log opens there."""
+        if self.first_warning is not None:
+            self.log_scroll.verticalScrollBar().setValue(self.first_warning.y())
 
     def _toggle_details(self):
         self.show_details = not self.show_details
         self.refresh()
 
     def _log_lines(self, lines, color):
+        """Puts them in the log; the first one's label, or None."""
+        first = self.log_lay.count()
         for line in lines:
             lab = Label(line, 11, color=color, mono=True, wrap=True)
             lab.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self.log_lay.addWidget(lab)
+        return self.log_lay.itemAt(first).widget() if lines else None
 
     # bottom
     def _refresh_mesh_card(self):
@@ -913,7 +924,7 @@ class JobPreview(QWidget):
                 clear_layout(self.log_lay)
                 own = [line for line in j.log if getattr(line, "own", False)]
                 self._log_lines([line for line in j.log if not getattr(line, "own", False)], theme.TEXT_DIM)
-                self._log_lines(["⚠ " + w for w in j.warnings], theme.WARN)
+                self.first_warning = self._log_lines(["⚠ " + w for w in j.warnings], theme.WARN)
                 if own:
                     # (figures like "TIER1 4 of our surfaces": of use to whoever reads a report, and a wall of code words to anybody else)
                     fold = GhostButton("Details for a report", "chevron-down" if self.show_details else "chevron-right")

@@ -1,11 +1,11 @@
 """The window behind the gear, "Settings" (the Mac app's Settings window, plus updates)."""
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QSpinBox, QVBoxLayout
+from PySide6.QtWidgets import QCheckBox, QDialog, QVBoxLayout
 
 from . import __version__, system, theme
 from .settings import ACCENTS, PRESETS, THEMES
 from .settings_panel import number_room, set_checked, set_combo
-from .widgets import Card, GhostButton, Label, SectionLabel, hbox, vbox
+from .widgets import Card, ComboBox, GhostButton, Label, SectionLabel, SpinBox, hbox, vbox
 
 
 def _dot(color):
@@ -29,24 +29,24 @@ class PreferencesDialog(QDialog):
         self.setFixedWidth(440)
         s = settings
 
-        self.accent = QComboBox()
+        self.accent = ComboBox()
         for a in ACCENTS:
             self.accent.addItem(a.title, a.value)
         self.accent.currentIndexChanged.connect(lambda: setattr(s, "accent", self.accent.currentData()))
-        self.theme = QComboBox()
+        self.theme = ComboBox()
         for t in THEMES:
             self.theme.addItem(t.title, t.value)
         self.theme.currentIndexChanged.connect(lambda: setattr(s, "theme", self.theme.currentData()))
         appearance = self._group("Appearance", hbox(Label("Theme", 12), None, self.theme),
                                  hbox(Label("Accent color", 12), None, self.accent))
 
-        self.preset = QComboBox()
+        self.preset = ComboBox()
         for p in PRESETS:
             self.preset.addItem(p.title, p.value)
         for box in (self.accent, self.theme, self.preset):
             box.setFixedWidth(150)          # ("Matte blue" beside its dot was cut off)
         self.preset.currentIndexChanged.connect(lambda: setattr(s, "preset", self.preset.currentData()))
-        self.parallel = QSpinBox()
+        self.parallel = SpinBox()
         self.parallel.setRange(1, 6)
         self.parallel.setFixedWidth(64)
         number_room(self.parallel)

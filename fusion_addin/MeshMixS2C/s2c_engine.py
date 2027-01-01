@@ -120,11 +120,22 @@ def clean_env(temp=None, env=None):
     env = dict(os.environ if env is None else env)
     for name in ("PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP"):
         env.pop(name, None)
+    # (as the app does: each of the engine's processes takes memory for every thread it may use, and with 32 processors and 4 GB it ended before it had begun)
+    env.setdefault("OMP_NUM_THREADS", "4")
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     if temp:
         env["TMP"] = env["TEMP"] = env["TMPDIR"] = temp
     return env
+
+
+OUT_OF_MEMORY = f"There isn't enough free memory for this part. Close other programs and try again, or convert it in the {APP_NAME} app."
+
+
+def out_of_memory(errors):
+    """Whether the engine's error output says that it ended for want of memory: a library of its ends the whole program, in its own words, before the engine can
+    say so itself, and Windows refuses to load one (1455; of a Python module it gives the sentence alone, in the computer's own language: here the English one)."""
+    return any(words in errors for words in ("OpenBLAS error: Memory allocation", "MemoryError", "[WinError 1455]", "paging file is too small"))
 
 
 def engine_version(command, env=None):
@@ -137,6 +148,8 @@ def engine_version(command, env=None):
     lines = [s.strip() for s in r.stdout.splitlines() if s.strip()]
     if r.returncode == 0 and lines and parse_version(lines[-1]):
         return lines[-1], ""
+    if out_of_memory(r.stderr):
+        return None, OUT_OF_MEMORY
     said = [s for s in (r.stderr or r.stdout).splitlines() if s.strip()]
     return None, said[-1] if said else f"exit code {r.returncode}"
 
@@ -229,6 +242,8 @@ def summary(result):
 def error_text(event):
     """What an error event says, for the log."""
     text = event.get("message") or "Something went wrong while converting."
+    if text.startswith("Ran out of memory"):        # (the engine goes on to speak of the app's own settings)
+        return OUT_OF_MEMORY
     if event.get("reason"):
         text += " " + event["reason"]
     return text

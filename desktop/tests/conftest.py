@@ -107,6 +107,35 @@ def window(qapp, tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def freecad_plug_in(qapp, monkeypatch):
+    """The FreeCAD add-on's module (meshmix_freecad), with stand-ins for what it takes from FreeCAD. ``settings`` in it: what it finds stored."""
+    import importlib
+    import types
+
+    import PySide6
+    from PySide6 import QtCore, QtGui, QtWidgets
+
+    from mmm_app import freecad_addon
+
+    kept = {"Method": "cad", "Quality": 70, "QualityByHand": True}
+    get = lambda name, default=None: kept.get(name, default)                # noqa: E731
+    put = kept.__setitem__
+    params = types.SimpleNamespace(GetString=get, GetInt=get, GetBool=get, SetString=put, SetInt=put, SetBool=put)
+    app = types.SimpleNamespace(ParamGet=lambda path: params, Placement=lambda: None, ActiveDocument=None, listDocuments=dict)
+    for name, module in (("FreeCAD", app), ("FreeCADGui", types.SimpleNamespace(getMainWindow=lambda: None)), ("PySide", PySide6),
+                         ("PySide.QtCore", QtCore), ("PySide.QtGui", QtGui), ("PySide.QtWidgets", QtWidgets)):
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.syspath_prepend(freecad_addon.bundled_folder())
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    own = ("meshmix_freecad", "s2c_engine")
+    for name in own:
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    yield importlib.import_module("meshmix_freecad")
+    for name in own:
+        sys.modules.pop(name, None)
+
+
+@pytest.fixture
 def boxes(monkeypatch):
     """Message boxes answered at once, without being shown: ``answers`` holds the start of a button's text for each, in order
     (none left: the button Escape stands for), ``asked`` what they said."""

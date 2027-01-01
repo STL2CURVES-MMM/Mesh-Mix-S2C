@@ -113,6 +113,23 @@ def how_to_start_the_engine():
     return engine_command()
 
 
+def same_files(bundled, installed, leave_out=()):
+    """Whether an installed copy holds every file of the bundled one, unchanged; but for those to leave out."""
+    for folder, subfolders, names in os.walk(bundled):
+        subfolders[:] = [d for d in subfolders if d != "__pycache__"]
+        for name in names:
+            if name in leave_out:
+                continue
+            path = os.path.join(folder, name)
+            try:
+                with open(path, "rb") as a, open(os.path.join(installed, os.path.relpath(path, bundled)), "rb") as b:
+                    if a.read() != b.read():
+                        return False
+            except OSError:
+                return False
+    return True
+
+
 class NotOurs(Exception):
     pass
 
@@ -140,7 +157,8 @@ class FreecadAddon:
         if not os.path.isfile(os.path.join(self.installed_folder, MANIFEST)):
             return NOT_INSTALLED, None, ours
         have = version_of(self.installed_folder)
-        if have is None or is_older(have, ours):
+        # (the same number over other files: a test build's add-on has the number of the release it is a test of)
+        if have is None or is_older(have, ours) or have == ours and not same_files(self.bundled, self.installed_folder):
             return UPDATE_AVAILABLE, have or "unknown", ours
         return INSTALLED, have, ours
 

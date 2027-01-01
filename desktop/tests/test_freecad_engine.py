@@ -141,6 +141,49 @@ def test_the_engines_environment_is_its_own(tmp_path):
     assert env["TMP"] == env["TEMP"] == env["TMPDIR"] == str(tmp_path)
 
 
+OPENBLAS = "OpenBLAS error: Memory allocation still failed after 10 retries, giving up.\n"
+
+
+@pytest.mark.parametrize("plug_in", ["freecad_addon", "fusion_addin"])
+def test_little_memory(tmp_path, plug_in):
+    """On 4 GB with 32 processors the engine ended before it had begun, and the user read twelve lines of OpenBLAS."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("an_engine_side", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", plug_in, "MeshMixS2C", "s2c_engine.py"))
+    side = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(side)
+    assert side.clean_env(env={"PATH": "p"})["OMP_NUM_THREADS"] == "4" and side.clean_env(env={"OMP_NUM_THREADS": "2"})["OMP_NUM_THREADS"] == "2"
+    assert side.out_of_memory(OPENBLAS * 12) and side.out_of_memory("numpy._core._exceptions._ArrayMemoryError: Unable to allocate 3 GiB")
+    assert side.out_of_memory("ImportError: DLL load failed while importing _multiarray_umath: The paging file is too small for this operation to complete.")
+    assert not side.out_of_memory("") and not side.out_of_memory("ValueError: the mesh is empty")
+    said = {"message": "Ran out of memory. Move the slider toward Faster, or convert fewer files at once (Advanced → Files at once).", "reason": "Very big meshes need a lot."}
+    assert side.error_text(said) == side.OUT_OF_MEMORY and "Close other programs" in side.OUT_OF_MEMORY and "slider" not in side.OUT_OF_MEMORY
+    assert side.error_text({"message": "The disk is full.", "reason": "Really."}) == "The disk is full. Really."
+    script = tmp_path / "engine.py"
+    script.write_text(f"import sys\nsys.stderr.write({OPENBLAS!r} * 12)\nsys.exit(1)\n")
+    assert side.engine_version([sys.executable, str(script)]) == (None, side.OUT_OF_MEMORY)
+
+
+def test_the_engines_words_for_it_are_the_ones_looked_for():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "engine", "mmm", "cli.py"), encoding="utf-8") as f:
+        assert 'msg = "Ran out of memory. ' in f.read()
+
+
+@pytest.mark.parametrize("errors, says, not_that", [(OPENBLAS * 12, "isn't enough free memory", "OpenBLAS"), ("KeyError: 'x'\n", "ended without a result (exit code 1)", "memory")],
+                         ids=["no memory", "another failure"])
+def test_what_the_window_in_freecad_says_when_the_engine_ends(freecad_plug_in, tmp_path, monkeypatch, errors, says, not_that):
+    from conftest import wait_until
+    script = tmp_path / "engine.py"
+    script.write_text(f"import sys\nif sys.argv[1] == 'version':\n    print('5.0.0')\n    sys.exit()\nsys.stderr.write({errors!r})\nsys.exit(1)\n")
+    monkeypatch.setenv("MMM_ENGINE_SCRIPT", str(script))
+    d = freecad_plug_in.ConvertDialog([], [str(tmp_path / "part.stl")], None)
+    d.show()
+    d.start()
+    assert wait_until(lambda: d.job is None and not d.running())
+    text = d.log.toPlainText()
+    assert says in text and not_that not in text and text.rstrip().endswith("Not converted: part.")
+    d.close()
+
+
 def test_the_engine_has_every_option_the_add_on_sends():
     """Read from the engine's own command line (engine/mmm/cli.py), which needs its packages to run."""
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")

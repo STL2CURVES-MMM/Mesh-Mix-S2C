@@ -1,6 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <!-- left: a faceted arc (the mesh); right: the same arc as a true curve (the solid) -->
-  <path d="M6 54 L6 40 L9 28 L15 18 L24 11 L32 9 L32 54 Z" fill="#c9ced6" stroke="#4a5160" stroke-width="2" stroke-linejoin="round"/>
-  <path d="M9 28 L32 54 M15 18 L32 54 M24 11 L32 54 M6 40 L32 54" stroke="#4a5160" stroke-width="1.2" fill="none"/>
-  <path d="M32 9 A26 45 0 0 1 58 54 L32 54 Z" fill="#4f8de6" stroke="#1f4f99" stroke-width="2" stroke-linejoin="round"/>
+<!-- Mesh Mix-S2C: left the mesh, right the smooth solid, as on the app's own icon -->
+<defs><radialGradient id="g" gradientUnits="userSpaceOnUse" cx="40" cy="22" r="38"><stop offset="0" stop-color="#4fd6e4"/><stop offset=".55" stop-color="#179cae"/><stop offset="1" stop-color="#0b5b69"/></radialGradient></defs>
+<path d="M32.00 6.00 L19.00 9.50 L21.50 21.50 Z" fill="#f1f3f6" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M32.00 6.00 L21.50 21.50 L32.00 18.00 Z" fill="#e3e6eb" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M19.00 9.50 L9.50 19.00 L21.50 21.50 Z" fill="#dfe3e8" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M9.50 19.00 L6.00 32.00 L16.50 35.00 Z" fill="#bcc2cc" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M9.50 19.00 L16.50 35.00 L21.50 21.50 Z" fill="#cfd4dc" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M21.50 21.50 L16.50 35.00 L32.00 32.00 Z" fill="#dbdfe5" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M32.00 18.00 L21.50 21.50 L32.00 32.00 Z" fill="#c6ccd5" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M6.00 32.00 L9.50 45.00 L16.50 35.00 Z" fill="#a3abb8" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M9.50 45.00 L19.00 54.50 L24.50 45.00 Z" fill="#8d96a5" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M9.50 45.00 L24.50 45.00 L16.50 35.00 Z" fill="#b0b7c3" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M16.50 35.00 L24.50 45.00 L32.00 32.00 Z" fill="#bfc5cf" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M32.00 32.00 L24.50 45.00 L32.00 46.00 Z" fill="#a8b0bc" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M19.00 54.50 L32.00 58.00 L24.50 45.00 Z" fill="#7f8898" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M32.00 46.00 L24.50 45.00 L32.00 58.00 Z" fill="#99a1af" stroke="#2b303a" stroke-width="1.30" stroke-linejoin="round"/>
+<path d="M32.00 6.00 A26.00 26.00 0 0 1 32.00 58.00 Z" fill="url(#g)"/>
+<path d="M32.00 6.00 L19.00 9.50 L9.50 19.00 L6.00 32.00 L9.50 45.00 L19.00 54.50 L32.00 58.00 A26.00 26.00 0 0 0 32.00 6.00 Z" fill="none" stroke="#1d222b" stroke-width="2.00" stroke-linejoin="round"/>
+<path d="M32.00 2.50 L32.00 61.50" stroke="#22d3ee" stroke-width="3.20" stroke-linecap="round"/>
 </svg>

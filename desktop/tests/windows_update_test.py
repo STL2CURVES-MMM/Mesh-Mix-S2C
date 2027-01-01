@@ -81,6 +81,9 @@ def uninstall():
 def remove_while_open(problems):
     """The app is open and is removed: the files in use stayed behind, the others were gone, and so was the way to remove the rest."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("MMM_")}
+    # (the planted unit isn't millimeters: the app asks about it after the update, and that window would lie over this one. Here it is answered)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, SETTINGS) as k:
+        winreg.SetValueEx(k, "unitIsMeant", 0, winreg.REG_SZ, "true")
     p = subprocess.Popen([EXE], env=dict(env, MMM_UPDATE_URL="http://127.0.0.1:9/latest"))
     end = time.time() + 120
     while not app_is_open() and p.poll() is None and time.time() < end:

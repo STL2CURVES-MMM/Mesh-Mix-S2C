@@ -69,6 +69,65 @@ def test_linux_and_freecads_own_variables(tmp_path, monkeypatch):
     assert fc.find_mod_folder({**env, "FREECAD_USER_DATA": str(tmp_path / "gone")}, str(tmp_path)) == str(tmp_path / "xdg" / "FreeCAD" / "Mod")
 
 
+def test_the_same_number_over_other_files_is_an_update(tmp_path):
+    """A test build's add-on has the release's number: whoever installed it is still offered the release's."""
+    a = fc.FreecadAddon(str(tmp_path / "Mod"), fc.bundled_folder(), ["engine"])
+    a.install()
+    folder = tmp_path / "Mod" / fc.FOLDER
+    (folder / "__pycache__").mkdir()
+    (folder / "__pycache__" / "x.pyc").write_bytes(b"FreeCAD's own")
+    (folder / fc.SWITCHED_OFF).write_text("")
+    ours = fc.version_of(fc.bundled_folder())
+    assert a.status() == (fc.INSTALLED, ours, ours)
+    icon = folder / "Resources" / "icons" / "MeshMixS2C.svg"
+    icon.write_text("<svg/>")
+    assert a.status() == (fc.UPDATE_AVAILABLE, ours, ours)
+    icon.unlink()
+    assert a.status() == (fc.UPDATE_AVAILABLE, ours, ours)
+    a.install()
+    assert a.status() == (fc.INSTALLED, ours, ours)
+
+
+def test_where_freecad_shows_the_command(monkeypatch):
+    """On a toolbar of its own and in Tools, in every workbench but the empty one FreeCAD starts through; FreeCAD's answers stand in."""
+    import importlib
+    import types
+
+    import PySide6
+    from PySide6 import QtCore, QtGui, QtWidgets
+    asked = []
+    workbench = types.SimpleNamespace(GetClassName=lambda: workbench.kind, kind="Gui::NoneWorkbench")
+    gui = types.SimpleNamespace(activeWorkbench=lambda: workbench, addCommand=lambda name, command: asked.append(name),
+                                addWorkbenchManipulator=asked.append)
+    notes = {}
+    app_ = types.SimpleNamespace(ParamGet=lambda path: types.SimpleNamespace(GetBool=lambda name, default: notes.get(name, default)))
+    for name, module in (("FreeCAD", app_), ("FreeCADGui", gui), ("PySide", PySide6), ("PySide.QtCore", QtCore),
+                         ("PySide.QtGui", QtGui), ("PySide.QtWidgets", QtWidgets)):
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.syspath_prepend(fc.bundled_folder())
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    later = []
+    monkeypatch.setattr(QtCore.QTimer, "singleShot", lambda ms, what: later.append(what))
+    for name in ("meshmix_freecad", "s2c_engine"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    try:
+        plug = importlib.import_module("meshmix_freecad")
+        plug.setup()
+        command, places = asked
+        assert command == plug.COMMAND and os.path.isfile(plug.ICON) and later == [plug._place_toolbar]
+        assert places.modifyToolBars() == []
+        workbench.kind = "PartDesignGui::Workbench"
+        assert places.modifyToolBars() == [{"append": plug.TOOLBAR, "toolBar": ""}, {"append": command, "toolBar": plug.TOOLBAR}]
+        assert {"append": command, "menuItem": "Std_DlgCustomize"} in places.modifyMenuBar()
+        for shown in (True, False):           # (FreeCAD has noted it: it stays where the user left it)
+            notes[plug.TOOLBAR] = shown
+            plug.setup()
+        assert len(later) == 1
+    finally:
+        for name in ("meshmix_freecad", "s2c_engine"):
+            sys.modules.pop(name, None)
+
+
 def test_a_failed_move_leaves_the_old_copy_working(tmp_path, monkeypatch):
     mod = tmp_path / "Mod"
     a = fc.FreecadAddon(str(mod), fc.bundled_folder())
@@ -131,13 +190,18 @@ def test_the_settings_row(tmp_path, monkeypatch):
     assert shown() == ("Not installed", ["Install"]) and not mod.exists()
     row.install.click()
     v = fc.version_of(fc.bundled_folder())
-    assert shown() == (f"Installed (version {v})", ["Remove"]) and "next start" in row.note.text()
+    assert shown() == (f"Installed (version {v})", ["Remove"])
+    assert all(word in row.note.text() for word in ("next start", "every workbench", "Tools > Mesh to Curved Solid"))
     manifest = mod / fc.FOLDER / "package.xml"
     manifest.write_text(manifest.read_text(encoding="utf-8").replace(f"<version>{v}<", "<version>0.0.1<"), encoding="utf-8")
     row.refresh()
     assert shown() == (f"Update available (0.0.1 → {v})", ["Update", "Remove"])
     row.update_btn.click()
     assert shown() == (f"Installed (version {v})", ["Remove"])
+    (mod / fc.FOLDER / "InitGui.py").write_text("# an older one with the same number")
+    row.refresh()
+    assert shown() == ("Update available", ["Update", "Remove"])      # (the note of the last click still stands in this row)
+    assert "isn’t the same as this app’s" in FreecadAddonRow().note.text()
     row.remove.click()
     assert shown() == ("Not installed", ["Install"]) and not (mod / fc.FOLDER).exists()
     monkeypatch.delenv("MMM_FREECAD_MOD")

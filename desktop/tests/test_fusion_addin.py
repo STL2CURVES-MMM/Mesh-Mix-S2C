@@ -45,6 +45,24 @@ def test_the_add_in_offers_the_apps_two_methods_and_no_repair_choice():
     assert E.convert_args("a.stl", "a.step", "smooth", 0.4)[-2:] == ["--quality", "0.40"]
 
 
+def test_the_same_number_over_other_files_is_an_update(tmp_path):
+    """A test build's add-in has the release's number. What Fusion itself writes, in the manifest, is no other add-in."""
+    a = fa.FusionAddin(str(tmp_path), fa.bundled_folder())
+    a.install()
+    ours = fa.version_of(fa.bundled_folder())
+    folder = tmp_path / fa.FOLDER
+    (folder / "__pycache__").mkdir(exist_ok=True)
+    (folder / "__pycache__" / "x.pyc").write_bytes(b"Fusion's own")
+    manifest = folder / fa.MANIFEST
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace('"runOnStartup": true', '"runOnStartup": false'), encoding="utf-8")
+    assert '"runOnStartup": false' in manifest.read_text(encoding="utf-8") and a.status() == (fa.INSTALLED, ours, ours)
+    with open(folder / "s2c_engine.py", "a", encoding="utf-8") as f:
+        f.write("# an older one")
+    assert a.status() == (fa.UPDATE_AVAILABLE, ours, ours)
+    a.install()
+    assert a.status() == (fa.INSTALLED, ours, ours)
+
+
 def test_the_closing_message_leaves_out_the_stages_whatever_they_are_called(monkeypatch):
     """The add-in knew the stages by a list of the engine's words: a stage that was renamed, or new, came up among the lines that matter."""
     import importlib.util
@@ -76,4 +94,9 @@ def test_the_closing_message_leaves_out_the_stages_whatever_they_are_called(monk
     assert "Getting the surfaces ready" in lines
     text = addin.report(lines)
     assert "Getting the surfaces ready" not in text and "Warning: Look at one face" in text and "Using the engine" in text
+    # memory that ran out is told in words, not in OpenBLAS's
+    for errors, says in ((b"OpenBLAS error: Memory allocation still failed after 10 retries, giving up.\n" * 12, "isn't enough free memory"), (b"KeyError\n", "exit code 1")):
+        run.errors, events.feed, lines = errors, lambda data, last: [], []
+        addin._follow(run, events, "no such file", "a part", progress, 0, 1, lines.append)
+        assert says in "\n".join(lines) and ("OpenBLAS" in "\n".join(lines)) is False
     monkeypatch.delitem(sys.modules, "s2c_engine", raising=False)

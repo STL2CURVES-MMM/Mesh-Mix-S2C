@@ -193,6 +193,9 @@ class Settings(QObject):
     autoQuality = Field(True)
     removeDebris = Field(True)
     unit = Field("mm", _values(UNITS))
+    # (not a setting anyone sees: whether the unit is known to be meant. In settings written before 5.0.0 it isn't: see
+    # MainWindow.ask_whether_the_unit_is_meant)
+    unitIsMeant = Field(False)
     useCustomTolerance = Field(False)
     customTolerance = Field(0.05, lo=0.0)
     maxFaces = Field(0, lo=0)

@@ -12,6 +12,8 @@ import shutil
 import sys
 import uuid
 
+from .freecad_addon import same_files
+
 FOLDER = "MeshMixS2C"
 MANIFEST = "MeshMixS2C.manifest"
 
@@ -120,7 +122,9 @@ class FusionAddin:
         if not os.path.isfile(os.path.join(self.installed_folder, MANIFEST)):
             return NOT_INSTALLED, None, ours
         have = version_of(self.installed_folder)
-        if have is None or is_older(have, ours):
+        # (the same number over other files: a test build's add-in has the number of the release it is a test of. Its manifest is left out, as Fusion writes in it:
+        # whether it starts the add-in by itself)
+        if have is None or is_older(have, ours) or have == ours and not same_files(self.bundled, self.installed_folder, (MANIFEST,)):
             return UPDATE_AVAILABLE, have or "unknown", ours
         return INSTALLED, have, ours
 

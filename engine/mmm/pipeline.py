@@ -1,3 +1,5 @@
+# Modified 2027-01-01 (DESIGN_CORNER_PARTED): _save_checked's last step: a face that the saved file shows as a hole, because two of its borders cross beside a
+# corner, gets that corner parted in two (cornerparted.py).
 # Modified 2026-12-31 (words only): the user is told of a true round that the file draws in eight flat sides or fewer, deep enough to show
 # (_say_few_sides, fewsides.py).
 # Modified 2026-12-30 (with EFF_SAVED_ONCE=1, speed only): the saved file is read once for its two checks (_save_checked), and which way round a shape is
@@ -921,6 +923,14 @@ def _save_checked(items, path, write, verify, tol, report, stage):
             report.log("The STEP file was repaired and now reads back without problems.")
         elif needs_repair(check):
             report.log("Some problems couldn't be repaired automatically.")
+    from . import cornerparted
+    if cornerparted.ON:
+        try:
+            items, check, parted = cornerparted.mended_file(items, path, check, write, verify, report)
+            done = list(done) + [cornerparted.STEP] * parted        # (told in the result; and its counts and the preview are then the mended shape's)
+        except Exception as e:      # (the file stands as it was: the new one takes its place only once it has been checked)
+            faults.caught(e)
+            report.log(f"The look for faces that are drawn as holes stopped ({e}); the file is as it was.")
     from . import readback
     if readback.ON:
         check = dict(check)

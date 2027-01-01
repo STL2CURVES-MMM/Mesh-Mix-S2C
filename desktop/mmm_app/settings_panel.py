@@ -4,15 +4,15 @@ import sys
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDoubleSpinBox, QLineEdit, QRadioButton, QScrollArea,
-                               QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QLineEdit, QRadioButton, QScrollArea, QSizePolicy, QVBoxLayout,
+                               QWidget)
 
 from . import detail, system, theme
 from .model import JobStatus, own_preset
 from .settings import (MAX_FACES, OUTPUT_MODES, PLATE_LAYOUTS, PRESETS, UNITS, choice, preset_title)
 from .theme import MEDIUM, SEMIBOLD
-from .widgets import (AccentButton, Card, ElidedLabel, GhostButton, IconLabel, Label, PresetCard, SectionLabel, Divider,
-                      ThinProgress, hbox, vbox)
+from .widgets import (AccentButton, Card, ComboBox, DoubleSpinBox, ElidedLabel, GhostButton, IconLabel, Label, PresetCard,
+                      SectionLabel, Divider, Slider, SpinBox, ThinProgress, hbox, vbox)
 
 
 RUN_BAR_MS = 400        # how often the bar of a run is moved on, in milliseconds
@@ -36,7 +36,7 @@ def breakable(text):
 
 
 def combo(options, current, width=None):
-    c = QComboBox()
+    c = ComboBox()
     for o in options:
         c.addItem(o.title, o.value)
     i = c.findData(current)
@@ -159,7 +159,8 @@ class FusionAddinRow(QWidget):
         from . import fusion_addin as fa
         state, have, ours = fa.FusionAddin.current().status()
         text = {fa.FUSION_NOT_FOUND: "Fusion not found", fa.NOT_INSTALLED: "Not installed",
-                fa.INSTALLED: f"Installed (version {have})", fa.UPDATE_AVAILABLE: f"Update available ({have} → {ours})",
+                fa.INSTALLED: f"Installed (version {have})",
+                fa.UPDATE_AVAILABLE: "Update available" + (f" ({have} → {ours})" if have != ours else ""),
                 fa.NOT_BUNDLED: "Not included in this build"}[state]
         self.state.setText(text)
         self.state.set_color(theme.GOOD if state == fa.INSTALLED else theme.WARN if state == fa.UPDATE_AVAILABLE
@@ -171,8 +172,9 @@ class FusionAddinRow(QWidget):
             where = "this PC" if sys.platform == "win32" else "this Mac"
             note = {fa.FUSION_NOT_FOUND: f"Fusion’s add-ins folder wasn’t found on {where}. Start Fusion once, then come "
                                          "back here.",
-                    fa.UPDATE_AVAILABLE: "This app has a newer add-in than the one in Fusion. It isn’t replaced until "
-                                         "you press Update."}.get(state, "")
+                    fa.UPDATE_AVAILABLE: ("This app has a newer add-in than the one in Fusion." if have != ours else
+                                          "The add-in in Fusion isn’t the same as this app’s.")
+                                         + " It isn’t replaced until you press Update."}.get(state, "")
             self.note.set_color(theme.TEXT_FAINT)
             self.note.setText(note)
         self.note.setVisible(bool(self.note.text()))
@@ -193,7 +195,8 @@ class FreecadAddonRow(QWidget):
     """Advanced: the FreeCAD add-on's state, with Install, Update and Remove (freecad_addon.py). Opt-in: nothing is
     copied into FreeCAD until one is pressed."""
 
-    INSTALLED_NOTE = "Installed. FreeCAD shows it in the Part and Mesh workbenches at its next start."
+    INSTALLED_NOTE = ("Installed. From its next start, FreeCAD has it in every workbench: the button with the ball, half mesh and "
+                      "half smooth, in the toolbars at the top, and Tools > Mesh to Curved Solid.")
     REMOVED_NOTE = "Removed. FreeCAD stops showing it at its next start."
 
     def __init__(self, parent=None):
@@ -221,7 +224,8 @@ class FreecadAddonRow(QWidget):
         addon = fc.FreecadAddon.current()
         state, have, ours = addon.status()
         text = {fc.FREECAD_NOT_FOUND: "FreeCAD not found", fc.NOT_INSTALLED: "Not installed",
-                fc.INSTALLED: f"Installed (version {have})", fc.UPDATE_AVAILABLE: f"Update available ({have} → {ours})",
+                fc.INSTALLED: f"Installed (version {have})",
+                fc.UPDATE_AVAILABLE: "Update available" + (f" ({have} → {ours})" if have != ours else ""),
                 fc.NOT_BUNDLED: "Not included in this build"}[state]
         self.state.setText(text)
         self.state.set_color(theme.GOOD if state == fc.INSTALLED else theme.WARN if state == fc.UPDATE_AVAILABLE
@@ -234,8 +238,9 @@ class FreecadAddonRow(QWidget):
         if self._message is None:
             note = {fc.FREECAD_NOT_FOUND: "FreeCAD’s folder wasn’t found. Start FreeCAD once, then come back here."
                                           + (" (A Flatpak or Snap FreeCAD can’t use the add-on.)" if system.IS_LINUX else ""),
-                    fc.UPDATE_AVAILABLE: "This app has a newer add-on than the one in FreeCAD. It isn’t replaced until "
-                                         "you press Update."}.get(state, "")
+                    fc.UPDATE_AVAILABLE: ("This app has a newer add-on than the one in FreeCAD." if have != ours else
+                                          "The add-on in FreeCAD isn’t the same as this app’s.")
+                                         + " It isn’t replaced until you press Update."}.get(state, "")
             self.note.set_color(theme.TEXT_FAINT)
             self.note.setText(note)
         self.note.setVisible(bool(self.note.text()))
@@ -270,7 +275,7 @@ class SettingsPanel(QWidget):
 
         # speed / quality
         self.quality_word = Label("", 11, SEMIBOLD)
-        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider = Slider(Qt.Orientation.Horizontal)
         self.slider.setRange(0, 1000)
         self.slider.setAccessibleName("Speed versus quality")
         self.slider.valueChanged.connect(self._slider_moved)
@@ -348,7 +353,7 @@ class SettingsPanel(QWidget):
                                    "chosen automatically from the part's size.")
         self.custom_tol.toggled.connect(lambda on: setattr(s, "useCustomTolerance", on))
         body.addWidget(self.custom_tol)
-        self.tol = QDoubleSpinBox()
+        self.tol = DoubleSpinBox()
         self.tol.setDecimals(4)
         self.tol.setRange(0.0, 1000.0)
         self.tol.setSingleStep(0.01)
@@ -367,7 +372,7 @@ class SettingsPanel(QWidget):
         mf_row.setLayout(hbox(Label("Smooth surface limit", 12), None, self.max_faces))
         mf_row.setToolTip("The most surfaces the Smooth preset may create. Fewer means smaller files but less detail.")
         body.addWidget(mf_row)
-        self.parallel = QSpinBox()
+        self.parallel = SpinBox()
         self.parallel.setRange(1, 6)
         self.parallel.setFixedWidth(64)
         for box in (self.tol, self.parallel):
